@@ -8,7 +8,7 @@
 6. Every app gets its own MCP server.
 7. Every GUI integration is sketched before it is built.
 8. Apps can be self-hosted and are available on the web.
-9. Apps should also run on phones, so the framework must in theory work everywhere.
+9. Apps are desktop only for now, with phones later. The framework must still in theory work everywhere.
 10. Everything is listed only once, like a normalized database.
 11. Everything is always up to date.
 12. No passwords, tokens or personal data in the repository, including in recorded test responses.
