@@ -1,0 +1,37 @@
+# Apps
+
+Each app is one package that services plug into.
+
+| App | Package |
+| --- | --- |
+| Mail | `connectivity-mail` |
+| Aliases | `connectivity-aliases` |
+| Calendar | `connectivity-calendar` |
+| Tasks | `connectivity-tasks` |
+| Contacts | `connectivity-contacts` |
+| Drive | `connectivity-drive` |
+| Backup | `connectivity-backup` |
+| Photos | `connectivity-photos` |
+| Docs | `connectivity-docs` |
+| Notes | `connectivity-notes` |
+| Passwords | `connectivity-passwords` |
+| Chat | `connectivity-chat` |
+| Meet | `connectivity-meet` |
+| Social | `connectivity-social` |
+| News | `connectivity-news` |
+| Music | `connectivity-music` |
+| Video | `connectivity-video` |
+| Reading | `connectivity-reading` |
+| Games | `connectivity-games` |
+| Share | `connectivity-share` |
+| Screen | `connectivity-screen` |
+| Devices | `connectivity-devices` |
+| Home | `connectivity-home` |
+| Maps | `connectivity-maps` |
+| Find | `connectivity-find` |
+| Health | `connectivity-health` |
+| Wallet | `connectivity-wallet` |
+| Code | `connectivity-code` |
+| AI | `connectivity-ai` |
+| Translate | `connectivity-translate` |
+| VPN | `connectivity-vpn` |
