@@ -16,7 +16,7 @@ Each picture shows the desktop app, the phone app and the phone app with one ite
 The sketches are drawn for [WCAG 2.2](https://www.w3.org/TR/WCAG22/) level AA:
 
 - Text and control borders are drawn with enough contrast.
-- Color is never the only signal. Unread, overdue and offline are also written as words, and the services have text labels.
+- Color is never the only signal. Unread, overdue and offline are also written as words. Services have text labels, except in the month view, where Proton events are filled and iCloud events are outlined. The open event names its service.
 - Buttons are 44 pixels high, and checkboxes are 24 pixels.
 - Fields have visible labels, and swiping always has a button alternative.
 
