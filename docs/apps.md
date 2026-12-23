@@ -4,6 +4,7 @@ Each app is one package that services plug into.
 
 | App | Package |
 | --- | --- |
+| Accounts | `connectivity-accounts` |
 | Mail | `connectivity-mail` |
 | Aliases | `connectivity-aliases` |
 | Calendar | `connectivity-calendar` |
@@ -35,3 +36,5 @@ Each app is one package that services plug into.
 | AI | `connectivity-ai` |
 | Translate | `connectivity-translate` |
 | VPN | `connectivity-vpn` |
+
+Accounts is where users sign in. The other apps get their credentials from it, so there is one place to see every signed-in account.

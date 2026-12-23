@@ -1,0 +1,13 @@
+# Project rules
+
+1. Everything is written in Rust.
+2. Everything is tested, including that every API call behaves exactly as expected.
+3. Everything tested is documented, and all API docs come from real tests.
+4. All testing uses a test account, never a main account.
+5. No existing bridges or projects in between. We build our own from scratch.
+6. Every app gets its own MCP server.
+7. Every GUI integration is sketched before it is built.
+8. Apps can be self-hosted and are available on the web.
+9. Apps should also run on phones, so the framework must in theory work everywhere.
+10. Everything is listed only once, like a normalized database.
+11. Everything is always up to date.
