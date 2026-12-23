@@ -11,3 +11,5 @@
 9. Apps should also run on phones, so the framework must in theory work everywhere.
 10. Everything is listed only once, like a normalized database.
 11. Everything is always up to date.
+12. No passwords, tokens or personal data in the repository, including in recorded test responses.
+13. Established encryption libraries are allowed. We never write our own cryptography.
