@@ -13,3 +13,5 @@
 11. Everything is always up to date.
 12. No passwords, tokens or personal data in the repository, including in recorded test responses.
 13. Established encryption libraries are allowed. We never write our own cryptography.
+14. Design follows [WCAG 2.0](https://www.w3.org/TR/WCAG20/).
+15. Rust code follows the [Google Rust style guide](https://google.github.io/styleguide/rustguide.html).
