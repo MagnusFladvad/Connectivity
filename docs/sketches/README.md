@@ -1,16 +1,33 @@
 # App sketches
 
-Desktop wireframes for the first nine apps, with Proton and iCloud as the services, in light and dark mode. They show layout and features, not final styling. All names, addresses and files in them are made up. There are no phone sketches for now.
+Desktop wireframes for the first nine apps, with Proton, iCloud, Google and Microsoft as the services, in light and dark mode. They show layout and features, not final styling. All names, addresses and files in them are made up. There are no phone sketches for now.
 
-[features.md](features.md) lists every feature found in the services' web apps and help pages, and the sketch that shows it.
+[features.md](features.md) lists every feature found for the services, which service has it, and the sketch that shows it.
+
+Google is in Mail only, as Gmail. Its calendar, contacts, tasks, notes, files and photos are not drawn.
+
+## Several accounts
+
+Every app can hold several accounts for each service. The sketches use two for each.
+
+- **See:** each app opens with everything from all accounts together. The sidebar lists every account, and a menu above the list narrows it to one. Drive opens the default account instead, because folders from different accounts do not mix well. It has combined views for recent, shared and deleted files.
+- **Tell apart:** each item carries its account's name, such as "Proton Work". The user can change the name in Accounts.
+- **Create:** a new message, event, contact, task, note, upload or album shows which account it goes to, and the user can change it. Accounts holds the default for each app. A reply uses the address that received the mail.
+- **Move:** something can be copied or moved to another account. The app first says what would be lost, because the services differ.
+- **Settings:** they belong to one account at a time.
+- **Problems:** when one account fails, the others keep working.
+
+## Options differ between services
+
+- A menu or panel shows only the options that the item's own account has. When items from several accounts are selected, it shows only what all of them have.
+- The sketches named "for each service" put the options of the services next to each other. They are an overview for building the apps, not views in the apps.
+- A service label on a button or setting means that only that service has it. "Paid" means that the service asks for a paid plan.
 
 ## Shared layout
 
 - Sidebar, list and open item, with search and the main action at the top. Calendar and Photos use the list area for the calendar and the photo grid.
-- Items from both services appear together, and each one is labelled with its service.
-- A Proton or iCloud label on a button or setting means that only that service has it. No label means that both have it, or that the whole view belongs to one service. "Paid" means that the service asks for a paid plan.
 - Some sketches show menus, notices and dialogs open at the same time, so that every feature can be seen. In the app they appear one at a time.
-- "Open in browser" is at the top of every app. It opens the same item or view on the service's web page, or the service's start page if the item has no web address of its own. When a view holds items from both services, it lets the user choose which one to open.
+- "Open in browser" is at the top of every app. It opens the same item or view on the service's web page, in the right account, or the service's start page if the item has no web address of its own. When a view holds items from several accounts, it lets the user choose which one to open.
 - When something breaks, the app says what happened, keeps unsent work, and offers the same link next to "Try again". [When something breaks](#when-something-breaks) shows this for Mail, and the other apps do the same.
 - "Manage accounts" opens the Accounts app. No other app has its own sign-in.
 
@@ -19,7 +36,7 @@ Desktop wireframes for the first nine apps, with Proton and iCloud as the servic
 The sketches are drawn for [WCAG 2.2](https://www.w3.org/TR/WCAG22/) level AA, in both modes:
 
 - Text has a contrast of at least 4.5 to 1, and control borders at least 3 to 1. This was measured in every sketch.
-- Color is never the only signal. Unread, overdue and offline are also written as words. In the calendar, Proton events are filled and iCloud events are outlined.
+- Color is never the only signal. Unread, overdue and offline are also written as words. In the calendar, Proton events are filled, iCloud events are outlined and Microsoft events are dashed.
 - Buttons, checkboxes and switches are at least 24 pixels high and wide.
 - Fields have visible labels.
 
@@ -37,7 +54,7 @@ Keyboard use, focus, screen readers and text resizing can only be checked in the
 
 Accounts uses the login that is already in the user's browser. This works on desktop only.
 
-- When the browsers hold several accounts for a service, the user picks which one to use.
+- When the browsers hold several accounts for a service, the user picks one or more of them.
 - When an account is missing, the user signs in to the service in the browser, and Accounts looks again.
 - The login gives full access to the account, so the app asks the user to confirm. The other apps share it.
 - It is the same login as in the browser, so signing out in one place may also sign the user out in the other.
@@ -47,11 +64,11 @@ Accounts uses the login that is already in the user's browser. This works on des
 
 ![Add an account, dark](dark/accounts-2-sign-in.png)
 
-### Security and recovery
+### Proton security and recovery
 
-![Security and recovery, light](light/accounts-3-security.png)
+![Proton security and recovery, light](light/accounts-3-security.png)
 
-![Security and recovery, dark](dark/accounts-3-security.png)
+![Proton security and recovery, dark](dark/accounts-3-security.png)
 
 ### Proton plan, preferences and import
 
@@ -65,7 +82,21 @@ Accounts uses the login that is already in the user's browser. This works on des
 
 ![iCloud settings, dark](dark/accounts-5-icloud-settings.png)
 
+### Google and Microsoft settings
+
+![Google and Microsoft settings, light](light/accounts-6-google-microsoft.png)
+
+![Google and Microsoft settings, dark](dark/accounts-6-google-microsoft.png)
+
+### Default account for each app
+
+![Default account for each app, light](light/accounts-7-default-accounts.png)
+
+![Default account for each app, dark](dark/accounts-7-default-accounts.png)
+
 ## Mail
+
+Proton, iCloud, Gmail and Outlook.
 
 ### Read and sort mail
 
@@ -79,37 +110,63 @@ Accounts uses the login that is already in the user's browser. This works on des
 
 ![Write mail, dark](dark/mail-2-write.png)
 
-### Search, filters and newsletters
+### Search and newsletters
 
-![Search, filters and newsletters, light](light/mail-3-search-newsletters.png)
+![Search and newsletters, light](light/mail-3-search-newsletters.png)
 
-![Search, filters and newsletters, dark](dark/mail-3-search-newsletters.png)
+![Search and newsletters, dark](dark/mail-3-search-newsletters.png)
 
-### Settings: reading and writing
+### Message options for each service
 
-![Settings: reading and writing, light](light/mail-4-settings-reading.png)
+![Message options for each service, light](light/mail-4-message-options.png)
 
-![Settings: reading and writing, dark](dark/mail-4-settings-reading.png)
+![Message options for each service, dark](dark/mail-4-message-options.png)
 
-### Settings: addresses, filters and keys
+### Writing, view and filter options for each service
 
-![Settings: addresses, filters and keys, light](light/mail-5-settings-addresses.png)
+![Writing, view and filter options for each service, light](light/mail-5-writing-options.png)
 
-![Settings: addresses, filters and keys, dark](dark/mail-5-settings-addresses.png)
+![Writing, view and filter options for each service, dark](dark/mail-5-writing-options.png)
+
+### Settings: Proton
+
+![Settings: Proton, light](light/mail-6-settings-proton.png)
+
+![Settings: Proton, dark](dark/mail-6-settings-proton.png)
+
+### Settings: iCloud
+
+![Settings: iCloud, light](light/mail-7-settings-icloud.png)
+
+![Settings: iCloud, dark](dark/mail-7-settings-icloud.png)
+
+### Settings: Gmail
+
+![Settings: Gmail, light](light/mail-8-settings-gmail.png)
+
+![Settings: Gmail, dark](dark/mail-8-settings-gmail.png)
+
+### Settings: Outlook
+
+![Settings: Outlook, light](light/mail-9-settings-outlook.png)
+
+![Settings: Outlook, dark](dark/mail-9-settings-outlook.png)
 
 ### When something breaks
 
-![When something breaks, light](light/mail-6-problems.png)
+![When something breaks, light](light/mail-10-problems.png)
 
-![When something breaks, dark](dark/mail-6-problems.png)
+![When something breaks, dark](dark/mail-10-problems.png)
 
 ## Calendar
 
-### See your calendar
+Proton, iCloud and Outlook.
 
-![See your calendar, light](light/calendar-1-month.png)
+### See your calendars
 
-![See your calendar, dark](dark/calendar-1-month.png)
+![See your calendars, light](light/calendar-1-month.png)
+
+![See your calendars, dark](dark/calendar-1-month.png)
 
 ### Week and day view
 
@@ -123,21 +180,27 @@ Accounts uses the login that is already in the user's browser. This works on des
 
 ![Create or edit an event, dark](dark/calendar-2-edit-event.png)
 
-### Calendars, sharing and import
+### Event options for each service
 
-![Calendars, sharing and import, light](light/calendar-3-calendars-sharing.png)
+![Event options for each service, light](light/calendar-3-event-options.png)
 
-![Calendars, sharing and import, dark](dark/calendar-3-calendars-sharing.png)
+![Event options for each service, dark](dark/calendar-3-event-options.png)
+
+### Calendars and sharing for each service
+
+![Calendars and sharing for each service, light](light/calendar-4-calendars-sharing.png)
+
+![Calendars and sharing for each service, dark](dark/calendar-4-calendars-sharing.png)
 
 ### Booking pages and settings
 
-![Booking pages and settings, light](light/calendar-4-booking-settings.png)
+![Booking pages and settings, light](light/calendar-5-booking-settings.png)
 
-![Booking pages and settings, dark](dark/calendar-4-booking-settings.png)
+![Booking pages and settings, dark](dark/calendar-5-booking-settings.png)
 
 ## Contacts
 
-Proton Contacts is a panel inside the other Proton apps, but is a full app here.
+Proton, iCloud and Outlook. Proton Contacts is a panel inside the other Proton apps, but is a full app here.
 
 ### See contacts
 
@@ -145,39 +208,71 @@ Proton Contacts is a panel inside the other Proton apps, but is a full app here.
 
 ![See contacts, dark](dark/contacts-1-view.png)
 
-### Edit, groups, import and export
+### Create or edit a contact
 
-![Edit, groups, import and export, light](light/contacts-2-edit.png)
+![Create or edit a contact, light](light/contacts-2-edit.png)
 
-![Edit, groups, import and export, dark](dark/contacts-2-edit.png)
+![Create or edit a contact, dark](dark/contacts-2-edit.png)
+
+### Contact options for each service
+
+![Contact options for each service, light](light/contacts-3-options.png)
+
+![Contact options for each service, dark](dark/contacts-3-options.png)
 
 ## Tasks
 
-iCloud Reminders only. Proton has no such service.
+iCloud Reminders and Microsoft To Do. Proton has no such service.
 
-### Reminders
+### All tasks and an iCloud reminder
 
-![Reminders, light](light/tasks-1-reminders.png)
+![All tasks and an iCloud reminder, light](light/tasks-1-reminders.png)
 
-![Reminders, dark](dark/tasks-1-reminders.png)
+![All tasks and an iCloud reminder, dark](dark/tasks-1-reminders.png)
+
+### A Microsoft To Do task
+
+![A Microsoft To Do task, light](light/tasks-2-microsoft.png)
+
+![A Microsoft To Do task, dark](dark/tasks-2-microsoft.png)
+
+### Task options for each service
+
+![Task options for each service, light](light/tasks-3-options.png)
+
+![Task options for each service, dark](dark/tasks-3-options.png)
 
 ## Notes
 
-iCloud only. Proton has no such service.
+iCloud Notes and Microsoft OneNote. Proton has no such service.
 
-### Write and sort notes
+### All notes and an iCloud note
 
-![Write and sort notes, light](light/notes-1-write.png)
+![All notes and an iCloud note, light](light/notes-1-write.png)
 
-![Write and sort notes, dark](dark/notes-1-write.png)
+![All notes and an iCloud note, dark](dark/notes-1-write.png)
 
-### Share, unlock and recover notes
+### Share, unlock and recover iCloud notes
 
-![Share, unlock and recover notes, light](light/notes-2-share-lock.png)
+![Share, unlock and recover iCloud notes, light](light/notes-2-share-lock.png)
 
-![Share, unlock and recover notes, dark](dark/notes-2-share-lock.png)
+![Share, unlock and recover iCloud notes, dark](dark/notes-2-share-lock.png)
+
+### A Microsoft OneNote page
+
+![A Microsoft OneNote page, light](light/notes-3-microsoft.png)
+
+![A Microsoft OneNote page, dark](dark/notes-3-microsoft.png)
+
+### Note options for each service
+
+![Note options for each service, light](light/notes-4-options.png)
+
+![Note options for each service, dark](dark/notes-4-options.png)
 
 ## Drive
+
+Proton Drive, iCloud Drive and OneDrive.
 
 ### Files and folders
 
@@ -197,15 +292,21 @@ iCloud only. Proton has no such service.
 
 ![Versions, trash, computers and import, dark](dark/drive-3-versions-trash.png)
 
+### Drive options for each service
+
+![Drive options for each service, light](light/drive-4-options.png)
+
+![Drive options for each service, dark](dark/drive-4-options.png)
+
 ## Photos
 
-Proton Photos is part of Proton Drive, but is shown here with iCloud Photos.
+iCloud Photos, and the photo parts of Proton Drive and OneDrive.
 
-### Library
+### All photos from all accounts
 
-![Library, light](light/photos-1-library.png)
+![All photos from all accounts, light](light/photos-1-library.png)
 
-![Library, dark](dark/photos-1-library.png)
+![All photos from all accounts, dark](dark/photos-1-library.png)
 
 ### Open photo and information
 
@@ -219,9 +320,15 @@ Proton Photos is part of Proton Drive, but is shown here with iCloud Photos.
 
 ![Albums and sharing, dark](dark/photos-3-albums-sharing.png)
 
+### Photo options for each service
+
+![Photo options for each service, light](light/photos-4-options.png)
+
+![Photo options for each service, dark](dark/photos-4-options.png)
+
 ## Find
 
-iCloud Find Devices only. Proton has no such service. It covers your own and your family's devices.
+iCloud Find Devices, and Find my device in a Microsoft account. Proton has no such service.
 
 ### Find devices
 
@@ -229,15 +336,16 @@ iCloud Find Devices only. Proton has no such service. It covers your own and you
 
 ![Find devices, dark](dark/find-1-map.png)
 
-### Sound, lost mode, erase and remove
+### Device actions for each service
 
-![Sound, lost mode, erase and remove, light](light/find-2-actions.png)
+![Device actions for each service, light](light/find-2-actions.png)
 
-![Sound, lost mode, erase and remove, dark](dark/find-2-actions.png)
+![Device actions for each service, dark](dark/find-2-actions.png)
 
 ## Not decided yet
 
 - Whether the login from the browser is enough to decrypt Proton data. If it is not, another way to sign in to Proton is needed sooner.
+- Whether one browser profile can hold two iCloud logins at once. If not, the second account needs its own browser profile.
 - Which items have a web address of their own in each service. This is not checked yet.
 - Which map Find uses.
 - How the apps connect to the rest of KDE, such as Drive files in Dolphin.
