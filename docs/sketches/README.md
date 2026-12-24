@@ -107,6 +107,19 @@ For these services, Accounts uses the login that is already in the user's browse
 
 ![Default account for each app, dark](dark/accounts-7-default-accounts.png)
 
+### Account protection
+
+A service can block an account when an app's calls look wrong to it. When there is a sign of that, Connectivity pauses the account:
+
+- It stops all calls for that account, in every app. The other accounts keep working.
+- It says what happened and offers "Open in browser", so that the user can check the account.
+- The account's data stays visible, and changes wait on the computer.
+- Only the user can resume the account. It never resumes by itself.
+
+![Account protection, light](light/accounts-8-protection.png)
+
+![Account protection, dark](dark/accounts-8-protection.png)
+
 ## Mail
 
 Proton, iCloud, Gmail and Outlook.
@@ -361,4 +374,5 @@ iCloud Find Devices, and Find my device in a Microsoft account. Proton has no su
 - Whether one browser profile can hold two iCloud logins at once. If not, the second account needs its own browser profile.
 - Which items have a web address of their own in each service. This is not checked yet.
 - Which map Find uses.
+- Which answers from each service mean that an account is about to be blocked, and how many it takes to pause it.
 - How the apps connect to the rest of KDE, such as Drive files in Dolphin.

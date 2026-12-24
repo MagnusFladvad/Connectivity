@@ -32,6 +32,10 @@ The steps of signing in happen in the browser, so the sketch only names them. **
 | ☑ | Open the same item or view on the service's web page, in the right account | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [When something breaks](README.md#when-something-breaks) |
 | ☑ | Offer the web page when something breaks | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [When something breaks](README.md#when-something-breaks) |
 | ☑ | Try again, and keep unsent work | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [When something breaks](README.md#when-something-breaks) |
+| ☑ | Pause one account in every app when the service blocks calls or something looks wrong | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Account protection](README.md#account-protection) |
+| ☑ | Say why an account is paused, and keep changes until it resumes | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Account protection](README.md#account-protection) |
+| ☑ | Resume a paused account by hand only, after a check in the browser | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Account protection](README.md#account-protection) |
+| ☑ | Alerts and history for paused accounts | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Account protection](README.md#account-protection) |
 
 ## Accounts
 
