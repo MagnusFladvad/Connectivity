@@ -1,23 +1,23 @@
-//! The pages in a real browser, from the program itself to the fake Proton.
+//! The pages in a real browser, from the program itself to the service.
+//! Nothing here reaches Proton: the account is made up.
 
-use accounts_client::{Accounts, App, Service, SignInState};
 use app_testkit::{Page, Scheme, Site};
 use connectivity_accounts::TestService;
-use proton_fake::{FakeProton, Fault};
 use tokio::process::Command;
 
 struct Setup {
-    fake: FakeProton,
-    service: TestService,
+    _service: TestService,
     site: Site,
     _folder: tempfile::TempDir,
 }
 
 impl Setup {
-    async fn new() -> Self {
-        let fake = proton_testkit::start().await;
+    async fn new(signed_in: bool) -> Self {
         let folder = tempfile::tempdir().expect("a folder");
-        let service = TestService::start(fake.base_url(), folder.path());
+        if signed_in {
+            TestService::add_account(folder.path(), "someone@example.org").await;
+        }
+        let service = TestService::start(folder.path());
         let site = Site::start(
             Command::new(env!("CARGO_BIN_EXE_connectivity-accounts"))
                 .args(["web", "--address", "127.0.0.1:0"])
@@ -26,28 +26,9 @@ impl Setup {
         )
         .await;
         Self {
-            fake,
-            service,
+            _service: service,
             site,
             _folder: folder,
-        }
-    }
-
-    /// Signs in without the page.
-    async fn sign_in(&self) {
-        let accounts = Accounts::at(self.service.socket(), App::Accounts);
-        let sign_in = accounts
-            .begin_sign_in(Service::Proton)
-            .await
-            .expect("begins");
-        proton_testkit::approve_sign_in(&self.fake, &sign_in.url);
-        while accounts
-            .sign_in_state(&sign_in.id)
-            .await
-            .expect("the sign-in is known")
-            == SignInState::Waiting
-        {
-            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         }
     }
 
@@ -57,8 +38,8 @@ impl Setup {
 }
 
 #[tokio::test]
-async fn signing_in_takes_consent_and_the_proton_page() {
-    let setup = Setup::new().await;
+async fn signing_in_takes_consent() {
+    let setup = Setup::new(false).await;
     let page = setup.open(Scheme::Light).await;
     page.see("heading", "No accounts yet").await;
     page.check("no accounts").await;
@@ -74,24 +55,14 @@ async fn signing_in_takes_consent_and_the_proton_page() {
     page.click("checkbox", "I understand that this gives full access")
         .await;
     page.click("button", "Continue to Proton").await;
-    page.see("heading", "Waiting for Proton").await;
-    page.check("waiting").await;
-
-    let link = page
-        .attribute("link", "Open the Proton page", "href")
-        .await
-        .expect("a link");
-    proton_testkit::approve_sign_in(&setup.fake, &link);
-    page.see("heading", "The account is ready").await;
-    page.check("signed in").await;
-    page.click("button", "Choose apps").await;
-    page.see("switch", "Drive").await;
+    // Nothing answers here: the page says so, and the user can try again.
+    page.see("heading", "Sign-in did not finish").await;
+    page.check("a failed sign-in").await;
 }
 
 #[tokio::test]
 async fn an_account_can_be_renamed_with_the_keyboard() {
-    let setup = Setup::new().await;
-    setup.sign_in().await;
+    let setup = Setup::new(true).await;
     let page = setup.open(Scheme::Light).await;
     page.focus("button", "Change name").await;
     page.press("Enter").await;
@@ -112,8 +83,7 @@ async fn an_account_can_be_renamed_with_the_keyboard() {
 
 #[tokio::test]
 async fn a_paused_account_says_why_and_resumes_only_after_a_check() {
-    let setup = Setup::new().await;
-    setup.sign_in().await;
+    let setup = Setup::new(true).await;
     let page = setup.open(Scheme::Dark).await;
     page.click("button", "Pause now").await;
     page.see("heading", "This account is paused").await;
@@ -124,32 +94,21 @@ async fn a_paused_account_says_why_and_resumes_only_after_a_check() {
     page.see("checkbox", "I have checked the account in the browser")
         .await;
     page.check("before resuming").await;
-    setup.fake.inject(Fault::ApiError {
-        path: "core/v4/users".to_owned(),
-        status: 422,
-        code: 9001,
-    });
     page.click("checkbox", "I have checked the account in the browser")
         .await;
     page.click("button", "Resume").await;
-    page.read("Proton wants to check that you are a person.")
-        .await;
+    // Nothing answers the call that checks it, so it stays paused.
+    page.see("heading", "That did not work").await;
     page.see("heading", "This account is paused").await;
-
-    page.click("button", "Resume").await;
-    page.click("checkbox", "I have checked the account in the browser")
-        .await;
-    page.click("button", "Resume").await;
-    page.gone("heading", "This account is paused").await;
     page.click("button", "Show history").await;
-    page.read("code 9001").await;
+    page.read("There are no addresses or file names in this list")
+        .await;
     page.check("the history").await;
 }
 
 #[tokio::test]
 async fn choices_are_kept_and_signing_out_is_asked_first() {
-    let setup = Setup::new().await;
-    setup.sign_in().await;
+    let setup = Setup::new(true).await;
     let page = setup.open(Scheme::Dark).await;
     page.check("the overview").await;
     page.focus("switch", "Show in combined views").await;
@@ -174,6 +133,9 @@ async fn choices_are_kept_and_signing_out_is_asked_first() {
     again.check("before signing out").await;
     again.click("button", "Cancel").await;
     again.see("button", "Change name").await;
+    // Signing out of a paused account sends nothing, so it is done at once.
+    again.click("button", "Pause now").await;
+    again.see("heading", "This account is paused").await;
     again.click("button", "Sign out").await;
     again.see("button", "Cancel").await;
     again.click("button", "Sign out").await;

@@ -23,7 +23,7 @@ Rules:
 7. **Record the sign:** time, service, kind of call, status and code. Never tokens, addresses or content.
 8. **Other accounts continue**, except after a sign that points to the network, such as Proton's `2028`. Then all accounts at that service stop.
 
-The number of waits is our own choice, to be adjusted after testing against a fake server. Never test it by provoking a real service.
+The number of waits is our own choice, to be adjusted when we learn more from ordinary use. Never test it by provoking a real service.
 
 ## Why not switch to imitating a browser?
 

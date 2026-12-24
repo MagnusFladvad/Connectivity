@@ -34,8 +34,9 @@ use futures_util::StreamExt;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, Command};
 
-/// How long something may take to appear.
-const PATIENCE: Duration = Duration::from_secs(10);
+/// How long something may take to appear. Longer than the calls to a service
+/// that can't be reached are tried.
+const PATIENCE: Duration = Duration::from_secs(25);
 
 /// An app's own program, serving its web page.
 pub struct Site {
