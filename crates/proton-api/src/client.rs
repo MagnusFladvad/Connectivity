@@ -102,10 +102,12 @@ pub(crate) enum Auth {
 pub(crate) enum Body {
     Empty,
     Json(Vec<u8>),
-    /// The single-request small upload: JSON `Metadata` plus an optional block.
+    /// The single-request small upload: JSON `Metadata`, an optional block and
+    /// an optional thumbnail.
     SmallUpload {
         metadata: Vec<u8>,
         block: Option<Bytes>,
+        thumbnail: Option<Bytes>,
     },
 }
 
@@ -275,9 +277,15 @@ impl ApiClient {
                         Body::Json(json) => request
                             .header(CONTENT_TYPE, HeaderValue::from_static("application/json"))
                             .body(json.clone()),
-                        Body::SmallUpload { metadata, block } => {
-                            request.multipart(small_upload_form(metadata, block.as_ref()))
-                        }
+                        Body::SmallUpload {
+                            metadata,
+                            block,
+                            thumbnail,
+                        } => request.multipart(small_upload_form(
+                            metadata,
+                            block.as_ref(),
+                            thumbnail.as_ref(),
+                        )),
                     }
                 })
                 .await?;
@@ -564,17 +572,21 @@ fn session_headers(session: &Session) -> HeaderMap {
     headers
 }
 
-fn small_upload_form(metadata: &[u8], block: Option<&Bytes>) -> multipart::Form {
+fn small_upload_form(
+    metadata: &[u8],
+    block: Option<&Bytes>,
+    thumbnail: Option<&Bytes>,
+) -> multipart::Form {
     let metadata = multipart::Part::bytes(metadata.to_vec())
         .file_name("Metadata")
         .mime_str("application/json")
         .expect("static MIME type is valid");
     let mut form = multipart::Form::new().part("Metadata", metadata);
-    if let Some(block) = block {
-        form = form.part(
-            "ContentBlock",
-            multipart::Part::stream(block.clone()).file_name("ContentBlock"),
-        );
+    // The number is the thumbnail's type: 1 is the smallest.
+    for (name, part) in [("ContentBlock", block), ("ThumbnailBlockType_1", thumbnail)] {
+        if let Some(part) = part {
+            form = form.part(name, multipart::Part::stream(part.clone()).file_name(name));
+        }
     }
     form
 }

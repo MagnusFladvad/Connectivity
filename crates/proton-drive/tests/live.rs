@@ -9,9 +9,12 @@
 use std::collections::BTreeSet;
 use std::time::{Duration, UNIX_EPOCH};
 
+use accounts_client::App;
 use proton_api::LinkId;
-use proton_drive::{BLOCK_SIZE, Drive, DriveError, FileContent, Listing, Node, Resume};
-use proton_testkit::in_test_folder;
+use proton_drive::{
+    BLOCK_SIZE, ComputerSystem, Drive, DriveError, FileContent, Listing, Node, Resume,
+};
+use proton_testkit::{Maker, TestAccount, in_test_folder};
 use sha1::{Digest, Sha1};
 
 fn bytes(size: usize) -> Vec<u8> {
@@ -209,6 +212,55 @@ async fn the_trash_gives_back_and_deletes_only_what_is_named() {
         assert!(refused.iter().all(|item| item.result.is_err()));
         let left = drive.list_folder(folder).await.expect("lists");
         assert_eq!(names(&left), BTreeSet::from(["back", "stays"]));
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "calls Proton, on the test account"]
+async fn a_computer_is_listed_renamed_and_removed() {
+    let account = TestAccount::find(App::Drive).await;
+    let drive = account.drive().await;
+    let maker = Maker::new(&account).await;
+    let name = format!("Connectivity test {:08x}", rand::random::<u32>());
+    maker
+        .with_computer(&name, async |id| {
+            let find = async || {
+                let listed = drive.computers().await.expect("lists");
+                listed.into_iter().find(|computer| computer.id == id)
+            };
+            let computer = find().await.expect("it is listed");
+            assert_eq!(computer.name, name);
+            assert_eq!(computer.system, ComputerSystem::Linux);
+            let folder = drive.create_folder(&computer.root, "Documents").await;
+            folder.expect("makes a folder in it");
+            let inside = drive.list_folder(&computer.root).await.expect("lists");
+            assert_eq!(names(&inside), BTreeSet::from(["Documents"]));
+            let new = format!("{name} renamed");
+            let renamed = drive.rename_computer(&computer, &new).await;
+            renamed.expect("renames");
+            assert_eq!(find().await.expect("it is listed").name, new);
+            drive.remove_computer(&computer).await.expect("removes");
+            assert!(find().await.is_none());
+        })
+        .await;
+}
+
+#[tokio::test]
+#[ignore = "calls Proton, on the test account"]
+async fn a_thumbnail_is_read() {
+    let account = TestAccount::find(App::Drive).await;
+    let maker = Maker::new(&account).await;
+    in_test_folder(async |drive, folder| {
+        maker.picture(folder, "a.png", b"large", b"small").await;
+        let file = drive.list_folder(folder).await.expect("lists").nodes;
+        let thumbnail = drive.thumbnail(&file[0]).await.expect("reads");
+        assert_eq!(thumbnail.as_deref(), Some(&b"small"[..]));
+        // The manifest covers the thumbnail too.
+        assert_eq!(read(drive, &file[0]).await, b"large");
+        let plain = drive.upload_file(folder, "b.txt", content(b"b")).await;
+        let plain = load(drive, &plain.expect("uploads").link_id).await;
+        assert_eq!(drive.thumbnail(&plain).await.expect("asks"), None);
     })
     .await;
 }

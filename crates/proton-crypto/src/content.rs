@@ -174,6 +174,22 @@ pub fn decrypt_block(
     })
 }
 
+/// Encrypts a thumbnail with the content key. Unlike a block's, its signature
+/// is inside (SDK `encryptThumbnailBlock`).
+pub fn encrypt_thumbnail(
+    data: &[u8],
+    content_key: &ContentKey,
+    signer: &PrivateKey,
+) -> Result<Vec<u8>, CryptoError> {
+    let failed = |e| CryptoError::encrypt("encrypt a thumbnail", e);
+    let message = Encryptor::new(HAZARD_AEAD_PROFILE.clone())
+        .with_session_key(&content_key.0)
+        .with_signing_key(signer)
+        .encrypt(data)
+        .map_err(failed)?;
+    Ok(message.as_data_packet().map_err(failed)?.to_vec())
+}
+
 /// Decrypts a thumbnail. Its hash is part of the manifest, but the manifest
 /// isn't at hand when only the thumbnail is fetched, so its own signature is
 /// checked against `signers`.

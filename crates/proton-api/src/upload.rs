@@ -334,15 +334,17 @@ impl ApiClient {
     }
 
     /// `POST drive/v2/volumes/{vol}/files/small`: a whole new small file in one
-    /// request. `block` is the encrypted content (`None` for an empty file).
+    /// request. `block` is the encrypted content (`None` for an empty file),
+    /// `thumbnail` an encrypted small picture of it.
     pub async fn upload_small_file(
         &self,
         volume: &VolumeId,
         metadata: &NewSmallFile,
         block: Option<Bytes>,
+        thumbnail: Option<Bytes>,
     ) -> Result<FileDraft, ApiError> {
         let path = format!("drive/v2/volumes/{volume}/files/small");
-        self.small_upload(&path, metadata, block).await
+        self.small_upload(&path, metadata, block, thumbnail).await
     }
 
     /// `POST …/files/{link}/revisions/small`: a new version of a small file in
@@ -355,7 +357,7 @@ impl ApiClient {
         block: Option<Bytes>,
     ) -> Result<FileDraft, ApiError> {
         let path = format!("drive/v2/volumes/{volume}/files/{link}/revisions/small");
-        self.small_upload(&path, metadata, block).await
+        self.small_upload(&path, metadata, block, None).await
     }
 
     async fn small_upload(
@@ -363,6 +365,7 @@ impl ApiClient {
         path: &str,
         metadata: &impl Serialize,
         block: Option<Bytes>,
+        thumbnail: Option<Bytes>,
     ) -> Result<FileDraft, ApiError> {
         let mut metadata = serde_json::to_value(metadata)
             .map_err(|e| ApiError::Decode(format!("can't encode metadata: {e}")))?;
@@ -375,7 +378,11 @@ impl ApiClient {
         self.call(
             Method::POST,
             path,
-            Body::SmallUpload { metadata, block },
+            Body::SmallUpload {
+                metadata,
+                block,
+                thumbnail,
+            },
             Auth::Session,
         )
         .await

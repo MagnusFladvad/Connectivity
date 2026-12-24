@@ -28,7 +28,7 @@ use chromiumoxide::cdp::browser_protocol::input::{
 use chromiumoxide::cdp::browser_protocol::page::{
     CaptureScreenshotFormat, CaptureScreenshotParams,
 };
-use chromiumoxide::cdp::js_protocol::runtime::CallFunctionOnParams;
+use chromiumoxide::cdp::js_protocol::runtime::{CallArgument, CallFunctionOnParams};
 use chromiumoxide::layout::Point;
 use futures_util::StreamExt;
 use tokio::io::{AsyncBufReadExt, BufReader};
@@ -327,6 +327,42 @@ impl Page {
             .execute(InsertTextParams::new(text))
             .await
             .expect("the text is written");
+    }
+
+    /// Sets a field that isn't typed into: an entry of a list, by its words, or
+    /// a day as 2026-12-31.
+    ///
+    /// # Panics
+    ///
+    /// If there is no such field or entry.
+    pub async fn set(&self, role: &str, name: &str, value: &str) {
+        const SET: &str = "function(value) {
+            if (this.options) {
+                const entry = [...this.options].find((one) => one.text.trim() === value);
+                if (!entry) { return false; }
+                this.value = entry.value;
+            } else {
+                this.value = value;
+            }
+            for (const kind of ['input', 'change']) {
+                this.dispatchEvent(new Event(kind, { bubbles: true }));
+            }
+            return true;
+        }";
+        let node = self.find(role, name).await;
+        let object = ResolveNodeParams::builder().backend_node_id(node).build();
+        let object = self.tab.execute(object).await.expect("it is there");
+        let id = object.result.object.object_id.clone().expect("it is there");
+        let call = CallFunctionOnParams::builder()
+            .function_declaration(SET)
+            .object_id(id)
+            .argument(CallArgument::builder().value(value).build())
+            .return_by_value(true)
+            .build()
+            .expect("the call is whole");
+        let set = self.tab.execute(call).await.expect("it is set");
+        let set = set.result.result.value.clone();
+        assert_eq!(set, Some(true.into()), "\"{name}\" has no {value}");
     }
 
     /// Chooses a file in the file field with this ID, as the browser's own

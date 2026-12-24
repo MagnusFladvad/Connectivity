@@ -8,6 +8,9 @@
 //! Tests that call Proton are marked `#[ignore]`, so that `cargo test` never
 //! does. How to run them is in `docs/testing.md`.
 
+mod made;
+mod receiver;
+
 use std::panic::{AssertUnwindSafe, resume_unwind};
 use std::sync::Arc;
 
@@ -16,6 +19,9 @@ use futures_util::FutureExt;
 use proton_api::{ApiClient, LinkId};
 use proton_auth::AccountKeys;
 use proton_drive::{Drive, DriveError};
+
+pub use made::Maker;
+pub use receiver::{Received, Receiver, receiver_address};
 
 const VARIABLE: &str = "CONNECTIVITY_TEST_ACCOUNT";
 
@@ -48,6 +54,25 @@ impl TestAccount {
             // The other accounts are not named: they are private.
             .expect("the test account is signed in, and Drive may use it");
         Self { accounts, info }
+    }
+
+    /// Finds the test account for tests of a whole app, which shows every
+    /// account it may use. They don't run if that is any other account too:
+    /// what is in it is private.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::find`], or if the app may use another account.
+    pub async fn alone(app: App) -> Self {
+        let found = Self::find(app).await;
+        let listed = found.accounts.list().await.expect("lists the accounts");
+        assert!(
+            listed.len() == 1,
+            "{0} may use other accounts too, and these tests would look into them. \
+             In Accounts, turn {0} off for all but the test account.",
+            app.name()
+        );
+        found
     }
 
     /// A client for the test account, and its keys.

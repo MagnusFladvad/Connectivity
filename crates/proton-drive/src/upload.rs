@@ -198,8 +198,12 @@ impl Drive {
             };
             let created = self
                 .freeing_own_draft(parent, &file.hash, || {
-                    self.api()
-                        .upload_small_file(self.volume_id(), &metadata, small.block.clone())
+                    self.api().upload_small_file(
+                        self.volume_id(),
+                        &metadata,
+                        small.block.clone(),
+                        None,
+                    )
                 })
                 .await?;
             let revision = small.revision(created.revision_id, email);

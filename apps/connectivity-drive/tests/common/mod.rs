@@ -7,6 +7,7 @@
 
 use std::panic::{AssertUnwindSafe, resume_unwind};
 use std::path::PathBuf;
+use std::process::Stdio;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
@@ -15,7 +16,9 @@ use connectivity_drive::{
     Content, DriveService, Hub, IfTaken, Item, ItemId, Job, Problem, Transfer, Transfers,
 };
 use futures_util::FutureExt;
-use proton_testkit::TestAccount;
+use proton_testkit::{Maker, TestAccount};
+use serde_json::Value;
+use tokio::io::AsyncWriteExt;
 
 /// The test's own places: one at Proton, one on this computer.
 pub struct Live {
@@ -23,6 +26,8 @@ pub struct Live {
     pub account: AccountInfo,
     pub files: Arc<dyn DriveService>,
     pub transfers: Transfers,
+    /// Makes what Drive only reads.
+    pub maker: Maker,
     /// The test's folder.
     pub folder: Item,
     /// A folder on this computer.
@@ -31,7 +36,9 @@ pub struct Live {
 
 /// Runs a test, and deletes its folder also when it fails.
 pub async fn live(test: impl AsyncFnOnce(&Live)) {
-    let TestAccount { accounts, info } = TestAccount::find(App::Drive).await;
+    let test_account = TestAccount::alone(App::Drive).await;
+    let maker = Maker::new(&test_account).await;
+    let TestAccount { accounts, info } = test_account;
     let local = tempfile::tempdir().expect("a folder");
     let hub = Arc::new(Hub::new(accounts, local.path().join("drive")));
     let files = hub.files(&info.id).await.expect("the drive opens");
@@ -40,6 +47,7 @@ pub async fn live(test: impl AsyncFnOnce(&Live)) {
     let live = Live {
         transfers: Transfers::new(Arc::clone(&hub)),
         hub,
+        maker,
         account: info,
         files,
         folder: folder.expect("the test folder is made"),
@@ -106,6 +114,45 @@ impl Live {
 
     pub async fn run(&self, job: Job) -> Transfer {
         self.over(self.transfers.start(job)).await
+    }
+
+    /// Runs the program as in a terminal. `typed` is its standard input.
+    pub async fn output(&self, words: &[&str], typed: &str) -> std::process::Output {
+        let mut program = tokio::process::Command::new(env!("CARGO_BIN_EXE_connectivity-drive"))
+            .args(words)
+            .current_dir(self.local.path())
+            .env("XDG_DATA_HOME", self.local.path().join("data"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("starts");
+        let mut input = program.stdin.take().expect("is open");
+        // A program that reads nothing may be gone already.
+        let _ = input.write_all(typed.as_bytes()).await;
+        drop(input);
+        program.wait_with_output().await.expect("ends")
+    }
+
+    /// What a command that works prints.
+    pub async fn says(&self, words: &[&str]) -> String {
+        let output = self.output(words, "").await;
+        let errors = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{}: {errors}", words[0]);
+        String::from_utf8(output.stdout).expect("text")
+    }
+
+    /// What a command answers a script.
+    pub async fn json(&self, words: &[&str]) -> Value {
+        let text = self.says(&[&["--json"], words].concat()).await;
+        serde_json::from_str(&text).expect("JSON")
+    }
+
+    /// Why a command doesn't work.
+    pub async fn refuses(&self, words: &[&str]) -> String {
+        let output = self.output(words, "").await;
+        assert!(!output.status.success(), "{} worked", words[0]);
+        String::from_utf8(output.stderr).expect("text")
     }
 
     /// Writes a file on this computer.

@@ -706,6 +706,25 @@ impl ApiClient {
             .items)
     }
 
+    /// `POST drive/v2/urls/{token}/bookmark`: saves a public link. `password`
+    /// is its whole password, encrypted to the address key.
+    pub async fn save_link(
+        &self,
+        token: &str,
+        password: &str,
+        address: &AddressId,
+        address_key: &str,
+    ) -> Result<(), ApiError> {
+        let body = serde_json::json!({ "BookmarkShareURL": {
+            "EncryptedUrlPassword": password,
+            "AddressID": address,
+            "AddressKeyID": address_key,
+        } });
+        let path = format!("drive/v2/urls/{token}/bookmark");
+        let _: Empty = self.post(&path, &body).await?;
+        Ok(())
+    }
+
     /// `DELETE drive/v2/urls/{token}/bookmark`: forgets a saved link.
     pub async fn delete_saved_link(&self, token: &str) -> Result<(), ApiError> {
         self.delete_empty(&format!("drive/v2/urls/{token}/bookmark"))

@@ -2,11 +2,11 @@
 
 use proton_crypto::{
     CryptoError, FileXattr, NodeKind, PrivateKey, PublicKey, Verification, decrypt_block,
-    decrypt_content_key, decrypt_hash_key, decrypt_name, decrypt_node_key, decrypt_xattr,
-    encrypt_block, encrypt_name, encrypt_passphrase, encrypt_xattr, generate_content_key,
-    generate_hash_key, generate_node_key, import_public_key, key_passphrase, lookup_hash, manifest,
-    name_session_key, sign_manifest, unlock_address_key, unlock_user_key, verification_token,
-    verify_manifest,
+    decrypt_content_key, decrypt_hash_key, decrypt_name, decrypt_node_key, decrypt_thumbnail,
+    decrypt_xattr, encrypt_block, encrypt_name, encrypt_passphrase, encrypt_thumbnail,
+    encrypt_xattr, generate_content_key, generate_hash_key, generate_node_key, import_public_key,
+    key_passphrase, lookup_hash, manifest, name_session_key, sign_manifest, unlock_address_key,
+    unlock_user_key, verification_token, verify_manifest,
 };
 use proton_rpgp::{AsPublicKeyRef, DEFAULT_PROFILE, DataEncoding, Encryptor, KeyGenerator, Signer};
 
@@ -372,4 +372,17 @@ fn a_block_with_any_header_byte_changed_is_refused_not_a_crash() {
             assert!(kept, "byte {at} set to {value}: other content");
         }
     }
+}
+
+#[test]
+fn a_thumbnail_round_trips_and_shows_who_made_it() {
+    let (parent, address) = root();
+    let node = generate_node_key(NodeKind::File, &parent, &address).expect("a key");
+    let content = generate_content_key(&node.keys.key).expect("a content key");
+    let encrypted = encrypt_thumbnail(b"picture", &content.key, &address).expect("encrypts");
+    let opened = decrypt_thumbnail(&encrypted, &content.key, &[public(&address)]).expect("opens");
+    assert_eq!(opened.value, b"picture");
+    assert!(opened.verification.is_valid());
+    let other = decrypt_thumbnail(&encrypted, &content.key, &[public(&parent)]).expect("opens");
+    assert!(!other.verification.is_valid());
 }

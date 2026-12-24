@@ -277,20 +277,30 @@ pub fn lock_link(
         .with_passphrase(passphrase.as_bytes())
         .encrypt_session_key(session_key)
         .map_err(|e| CryptoError::encrypt("lock a link", e))?;
-    let armored_password = Encryptor::new(DEFAULT_PROFILE.clone())
-        .with_encryption_key(address_key.as_public_key())
-        .encrypt(password.as_bytes())
-        .and_then(|message| message.armor())
-        .map_err(|e| CryptoError::encrypt("encrypt a link's password", e))?;
     let verifier = proton_srp::SRPAuth::generate_verifier_with_pgp(password, None, modulus)
         .map_err(|e| CryptoError::encrypt("make a link's verifier", e))?;
     Ok(LinkLock {
-        armored_password: utf8(armored_password, "link password")?,
+        armored_password: encrypt_link_password(password, address_key)?,
         share_key_packet: BASE64.encode(share_key_packet),
         share_password_salt: salt,
         verifier: BASE64.encode(verifier.verifier),
         verifier_salt: BASE64.encode(verifier.salt),
     })
+}
+
+/// Encrypts the whole password of a public link to an address key, so that the
+/// account can show the link again.
+pub fn encrypt_link_password(
+    password: &str,
+    address_key: &PrivateKey,
+) -> Result<String, CryptoError> {
+    let failed = |e| CryptoError::encrypt("encrypt a link's password", e);
+    let armored = Encryptor::new(DEFAULT_PROFILE.clone())
+        .with_encryption_key(address_key.as_public_key())
+        .encrypt(password.as_bytes())
+        .and_then(|message| message.armor())
+        .map_err(failed)?;
+    utf8(armored, "link password")
 }
 
 /// Reads a public link's whole password back with the owner's address keys.

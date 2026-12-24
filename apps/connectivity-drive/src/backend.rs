@@ -17,6 +17,8 @@ pub struct Ready {
     pub hub: Arc<Hub>,
     /// The transfers.
     pub transfers: Transfers,
+    /// The folder on this computer that downloads go to from a window.
+    pub downloads: PathBuf,
 }
 
 /// The app behind its pages. It connects when it is first needed.
@@ -30,6 +32,23 @@ struct Inner {
     received: Mutex<HashMap<String, Arc<TempDir>>>,
 }
 
+impl From<Ready> for Backend {
+    /// A backend that is connected already.
+    fn from(ready: Ready) -> Self {
+        Self(Arc::new(Inner {
+            ready: OnceCell::new_with(Some(ready)),
+            received: Mutex::default(),
+        }))
+    }
+}
+
+/// The user's folder for downloads.
+fn downloads() -> PathBuf {
+    dirs::download_dir()
+        .or_else(dirs::home_dir)
+        .unwrap_or_else(|| ".".into())
+}
+
 impl Backend {
     /// Connects to Accounts, the first time.
     pub async fn ready(&self) -> Result<Ready, Problem> {
@@ -40,6 +59,7 @@ impl Backend {
             Ok::<_, Problem>(Ready {
                 transfers: Transfers::new(Arc::clone(&hub)),
                 hub,
+                downloads: downloads(),
             })
         });
         Ok(ready.await?.clone())
