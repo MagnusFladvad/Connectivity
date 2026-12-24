@@ -6,6 +6,7 @@ mod command_line;
 use std::process::ExitCode;
 
 use clap::Parser;
+use connectivity_drive::Backend;
 
 fn main() -> ExitCode {
     // stdout belongs to the commands (and to MCP): the log goes to stderr.
@@ -17,6 +18,10 @@ fn main() -> ExitCode {
         )
         .init();
     let arguments = command_line::Arguments::parse();
+    if arguments.is_window() {
+        // The window needs the main thread and brings its own runtime.
+        app_ui::desktop::run(&connectivity_drive::ui::program(Backend::default()));
+    }
     let runtime = match tokio::runtime::Runtime::new() {
         Ok(runtime) => runtime,
         Err(error) => {

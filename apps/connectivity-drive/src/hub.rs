@@ -121,6 +121,14 @@ impl Hub {
         Ok(files)
     }
 
+    /// The page of an item at its service. Nothing is opened for it.
+    #[must_use]
+    pub fn web_page(&self, account: &AccountId, item: &Item) -> Option<String> {
+        // Taken only while an account is opened for the first time.
+        let open = self.open.try_lock().ok()?;
+        open.get(account)?.web_page(item)
+    }
+
     /// Names this install to the service, so that uploads it left behind can
     /// be told from those of another device.
     fn client_uid(&self) -> Result<String, Problem> {

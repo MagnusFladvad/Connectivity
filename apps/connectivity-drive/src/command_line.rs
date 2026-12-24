@@ -1,16 +1,18 @@
 //! The command line.
 
 use std::io::{IsTerminal, Write};
+use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use accounts_client::AccountInfo;
+use app_ui::web::{Options, Web};
 use app_ui::words;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use connectivity_drive::mcp::{self, DriveTools};
 use connectivity_drive::{
-    Each, Hub, IfTaken, Invite, Item, Job, Kind, LinkSettings, Place, Problem, Role, Status,
-    Together, Transfers, View, described, written,
+    Backend, Each, Hub, IfTaken, Invite, Item, Job, Kind, LinkSettings, Place, Problem, Role,
+    Status, Together, Transfers, View, described, written,
 };
 use serde_json::Value;
 
@@ -32,7 +34,14 @@ pub struct Arguments {
     #[arg(long, global = true)]
     json: bool,
     #[command(subcommand)]
-    command: Command,
+    command: Option<Command>,
+}
+
+impl Arguments {
+    /// Whether to open the window: without a command.
+    pub fn is_window(&self) -> bool {
+        self.command.is_none()
+    }
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -221,6 +230,21 @@ enum Command {
     Storage,
     /// Serve an AI assistant with MCP on stdin and stdout
     Mcp,
+    /// Show Drive in a browser, for a server or another device
+    Web {
+        /// Where to listen
+        #[arg(long, default_value = "127.0.0.1:8841")]
+        address: SocketAddr,
+        /// The address browsers use, if something in front adds HTTPS
+        #[arg(long)]
+        public: Option<String>,
+    },
+    /// Write the files a package needs
+    #[command(hide = true)]
+    PackageFiles {
+        /// The package's root
+        folder: PathBuf,
+    },
 }
 
 /// Shows answers, for people or for scripts.
@@ -313,14 +337,20 @@ fn agrees(question: &str) -> bool {
 
 /// Runs a command.
 pub async fn run(arguments: Arguments) -> Outcome {
-    if matches!(arguments.command, Command::Mcp) {
-        return Ok(app_mcp::serve(&DriveTools::default()).await?);
+    let Some(command) = arguments.command else {
+        return Ok(());
+    };
+    match command {
+        Command::Mcp => return Ok(app_mcp::serve(&DriveTools::default()).await?),
+        Command::Web { address, public } => return web(address, public).await,
+        Command::PackageFiles { folder } => return Ok(connectivity_drive::ENTRY.write(&folder)?),
+        _ => {}
     }
     let hub = Arc::new(Hub::connect().await?);
     let out = Out {
         json: arguments.json,
     };
-    match arguments.command {
+    match command {
         command @ (Command::Get { .. }
         | Command::Put { .. }
         | Command::Mv { .. }
@@ -340,6 +370,22 @@ pub async fn run(arguments: Arguments) -> Outcome {
         | Command::Decline { .. }) => change(&hub, &out, command).await,
         command => show(&hub, &out, command).await,
     }
+}
+
+async fn web(address: SocketAddr, public: Option<String>) -> Outcome {
+    let options = Options {
+        address,
+        public,
+        key_file: connectivity_drive::files::data_folder().join("web-key"),
+    };
+    let backend = Backend::default();
+    let routes = connectivity_drive::web::routes(backend.clone());
+    let web = Web::bind(connectivity_drive::ui::program(backend), &options, routes).await?;
+    println!(
+        "Open this link. Whoever has it can use your files:\n\n{}",
+        web.link()
+    );
+    Ok(web.run().await?)
 }
 
 async fn show(hub: &Hub, out: &Out, command: Command) -> Outcome {

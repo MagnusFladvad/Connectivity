@@ -29,6 +29,7 @@ dioxus = { version = "0.7.10", default-features = false, features = ["macro", "h
 dioxus-desktop = { version = "0.7.10", default-features = false, features = ["tokio_runtime", "devtools"] }
 dioxus-liveview = { version = "0.7.10", default-features = false, features = ["axum", "multi-thread"] }
 dioxus-ssr = "0.7.10"
+dirs = "7"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 hex = "0.4.3"
 hmac = "0.12"
@@ -52,6 +53,7 @@ tracing-subscriber = { version = "0.3.20", features = ["env-filter"] }
 webpki-roots = "1"
 zbus = { version = "5", default-features = false, features = ["tokio"] }
 zeroize = { version = "1.8.0", features = ["zeroize_derive"] }
+zip = { version = "9.10.1", default-features = false }
 
 account-guard = { path = "crates/account-guard" }
 accounts-client = { path = "crates/accounts-client" }
