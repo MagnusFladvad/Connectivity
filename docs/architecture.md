@@ -16,7 +16,7 @@ Each crate says at the top of its `lib.rs` what it is for. In short:
 | For every service | `account-guard`, `accounts-client` |
 | For every app | `app-ui`, `app-mcp`, `app-testkit` |
 | Proton | `proton-api` (calls), `proton-crypto` (keys), `proton-auth` (sign-in), `proton-drive` |
-| Proton, for tests | `proton-fake`, `proton-testkit` |
+| Tests against the real Proton | `proton-testkit` |
 | Apps | The folders in `apps/` |
 
 A service's crates know nothing about the apps, the desktop or how accounts are stored, so they work on any platform. The Proton crates started as [pdsync](https://github.com/MagnusFladvad/pdsync)'s.

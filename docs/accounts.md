@@ -53,4 +53,3 @@ Without a keyring, as on most servers, set `CONNECTIVITY_SECRETS=files`. The sec
 | `CONNECTIVITY_SECRETS=files` | Keep secrets in files instead of the keyring |
 | `CONNECTIVITY_ACCOUNTS_SOCKET` | Another socket for the background service, for a second, separate set of accounts. Give that set its own `XDG_DATA_HOME` too |
 | `CONNECTIVITY_LOG` | What is written to the log, such as `debug`. Our own lines never hold tokens, addresses or file names |
-| `CONNECTIVITY_TEST_PROTON` | A [fake Proton](testing.md#try-an-app-without-an-account) on this computer instead of the real one |

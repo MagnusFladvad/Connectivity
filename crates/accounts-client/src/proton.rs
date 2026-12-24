@@ -79,6 +79,16 @@ fn session(tokens: &Tokens) -> Session {
 }
 
 impl Accounts {
+    /// What lets an account's calls through: a client for any service asks it
+    /// before every call. Sends nothing itself.
+    #[must_use]
+    pub fn gate(&self, account: &AccountId) -> Arc<dyn Gate> {
+        Arc::new(RemoteGate {
+            accounts: self.clone(),
+            account: account.clone(),
+        })
+    }
+
     /// A client for a Proton account, and the account's unlocked keys. The
     /// client asks the service before every call and gets renewed sessions
     /// from it. Calls: 2 (the keys).

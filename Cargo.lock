@@ -1000,8 +1000,7 @@ dependencies = [
  "oo7",
  "proton-api",
  "proton-auth",
- "proton-drive",
- "proton-fake",
+ "proton-crypto",
  "proton-testkit",
  "rand 0.9.5",
  "serde",
@@ -4981,7 +4980,6 @@ dependencies = [
  "account-guard",
  "base64 0.22.1",
  "bytes",
- "proton-fake",
  "reqwest 0.12.28",
  "rustls",
  "rustls-webpki",
@@ -5002,9 +5000,6 @@ dependencies = [
  "base64 0.22.1",
  "proton-api",
  "proton-crypto",
- "proton-fake",
- "proton-rpgp",
- "proton-testkit",
  "serde",
  "serde_json",
  "thiserror 2.0.24",
@@ -5043,30 +5038,12 @@ dependencies = [
  "proton-api",
  "proton-auth",
  "proton-crypto",
- "proton-fake",
- "proton-rpgp",
  "proton-testkit",
- "serde_json",
  "sha1",
  "thiserror 2.0.24",
  "tokio",
  "tracing",
  "zeroize",
-]
-
-[[package]]
-name = "proton-fake"
-version = "0.1.0-alpha"
-dependencies = [
- "aes-gcm",
- "axum",
- "base64 0.22.1",
- "bytes",
- "futures-util",
- "rand 0.9.5",
- "serde_json",
- "sha2",
- "tokio",
 ]
 
 [[package]]
@@ -5113,15 +5090,12 @@ dependencies = [
 name = "proton-testkit"
 version = "0.1.0-alpha"
 dependencies = [
- "account-guard",
- "base64 0.22.1",
+ "accounts-client",
+ "futures-util",
  "proton-api",
  "proton-auth",
- "proton-crypto",
- "proton-fake",
- "proton-rpgp",
- "serde_json",
- "tokio",
+ "proton-drive",
+ "rand 0.9.5",
 ]
 
 [[package]]
