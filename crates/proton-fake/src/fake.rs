@@ -129,6 +129,12 @@ impl FakeProton {
         }
     }
 
+    /// Changes the user's ID, so that the next sign-in counts as another
+    /// account. It has the same keys and files.
+    pub fn set_user_id(&self, id: &str) {
+        self.lock().account.user["ID"] = id.into();
+    }
+
     /// Creates a session directly, skipping login. Returns (uid, access, refresh).
     #[must_use]
     pub fn create_session(&self) -> (String, String, String) {
