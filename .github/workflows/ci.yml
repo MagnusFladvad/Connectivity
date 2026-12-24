@@ -1,0 +1,198 @@
+# Checks every pull request and every push to main, and publishes main's
+# packages (docs/packaging.md). Actions are pinned to commits, because a tag
+# can be moved to other code; Dependabot updates the pins.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  # Daily, so a vulnerability published since the last push still shows.
+  schedule:
+    - cron: "17 3 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # Not on main, where it could stop a deployment halfway.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  rust:
+    name: Format, clippy, tests
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    # Every capability, or gnome-keyring-daemon refuses to run as root.
+    container:
+      image: archlinux:base-devel
+      options: --privileged
+    steps:
+      - name: Packages
+        run: |
+          pacman-key --init && pacman-key --populate archlinux
+          pacman -Syu --noconfirm --needed git rustup chromium dbus gnome-keyring gtk3 webkit2gtk-4.1 xdotool
+          rustup toolchain install stable --profile minimal -c clippy,rustfmt
+          rustup default stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # The ignored tests too: they need this container's pacman, or a
+      # keyring, here a throwaway one.
+      - name: Tests
+        run: |
+          export XDG_RUNTIME_DIR=$(mktemp -d)
+          mkdir -p "$HOME/.local/share/keyrings"
+          printf login >"$HOME/.local/share/keyrings/default"
+          dbus-run-session -- sh -c 'printf ci | gnome-keyring-daemon --unlock --components=secrets >/dev/null && cargo test --workspace --locked -- --include-ignored'
+      - name: Oldest supported Rust
+        run: |
+          oldest=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
+          rustup toolchain install "$oldest" --profile minimal
+          cargo "+$oldest" check --workspace --all-targets --locked
+
+  security:
+    name: Dependencies and secrets
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Packages
+        run: |
+          pacman-key --init && pacman-key --populate archlinux
+          pacman -Syu --noconfirm --needed git rust cargo-deny gitleaks
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Dependencies
+        run: cargo deny --locked check advisories bans licenses sources
+      - name: Secrets
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          gitleaks git --redact --no-banner .
+
+  packages:
+    name: Build the packages
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - name: Packages
+        run: |
+          pacman-key --init && pacman-key --populate archlinux
+          pacman -Syu --noconfirm --needed git namcap
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            /tmp/target
+            /tmp/cargo
+          key: packages-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: |
+            packages-${{ hashFiles('Cargo.lock') }}-
+            packages-
+      # The recipe as it is, but git gives it this commit as GitHub's main.
+      - name: Build
+        env:
+          CARGO_HOME: /tmp/cargo
+          CARGO_TARGET_DIR: /tmp/target
+        run: |
+          git config --system --add safe.directory '*'
+          # makepkg reads no other git settings than these.
+          git config --file /etc/makepkg.d/gitconfig --add safe.directory '*'
+          git config --file /etc/makepkg.d/gitconfig "url.file://$GITHUB_WORKSPACE.insteadOf" https://github.com/MagnusFladvad/Connectivity.git
+          git checkout -B main
+          useradd -m builder
+          echo 'builder ALL=(ALL) NOPASSWD: ALL' >/etc/sudoers.d/builder
+          mkdir -p /tmp/target /tmp/cargo /tmp/packages
+          cp packaging/arch/PKGBUILD /tmp/packages/
+          chown -R builder /tmp/target /tmp/cargo /tmp/packages
+          su builder -c 'cd /tmp/packages && makepkg --syncdeps --noconfirm'
+          su builder -c "cd $GITHUB_WORKSPACE && cargo build --release --locked -p connectivity-publish --target-dir /tmp/target"
+          mkdir /tmp/upload
+          cp /tmp/packages/*.pkg.tar.zst /tmp/target/release/connectivity-publish /tmp/upload/
+      - name: Look for mistakes in the packages
+        run: |
+          namcap /tmp/upload/*.pkg.tar.zst | tee /tmp/namcap
+          ! grep ' E: ' /tmp/namcap
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: /tmp/upload/
+          retention-days: 7
+
+  # The README's own commands, on clean systems, against a copy of the
+  # repository signed with a throwaway key.
+  install:
+    name: Install on ${{ matrix.system }}
+    needs: [packages]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        system: ["archlinux:latest", "cachyos/cachyos:latest"]
+    container: ${{ matrix.system }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: /tmp/new
+      - name: Install, open and remove the apps
+        run: bash packaging/test-install.sh /tmp/new
+
+  # Only main, and only once the repository has the signing key.
+  publish:
+    name: Publish the packages
+    needs: [rust, security, install]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+    env:
+      SITE: https://magnusfladvad.github.io/Connectivity
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: /tmp/new
+      - name: Build the site
+        id: site
+        env:
+          SIGNING_KEY: ${{ secrets.PACKAGE_SIGNING_KEY }}
+        run: |
+          if [ -z "$SIGNING_KEY" ]; then
+            echo "::warning::No PACKAGE_SIGNING_KEY secret yet, so nothing is published."
+            exit 0
+          fi
+          chmod +x /tmp/new/connectivity-publish
+          /tmp/new/connectivity-publish site "$SITE" /tmp/new /tmp/site
+          # The README's command trusts one key; publish with no other.
+          fingerprint=$(gpg --show-keys --with-colons /tmp/site/connectivity-packages.asc | awk -F: '$1 == "fpr" { print $10; exit }')
+          grep -q "lsign-key $fingerprint;" README.md || { echo "The README trusts another key than $fingerprint."; exit 1; }
+          echo "ready=true" >>"$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        if: steps.site.outputs.ready
+        with:
+          path: /tmp/site
+      - uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
+        if: steps.site.outputs.ready
+      - name: Check the live site
+        if: steps.site.outputs.ready
+        run: /tmp/new/connectivity-publish check "$SITE" /tmp/site
