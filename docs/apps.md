@@ -14,6 +14,8 @@ Each app is one package that services plug into.
 | Backup | `connectivity-backup` |
 | Photos | `connectivity-photos` |
 | Docs | `connectivity-docs` |
+| Sheets | `connectivity-sheets` |
+| Slides | `connectivity-slides` |
 | Notes | `connectivity-notes` |
 | Passwords | `connectivity-passwords` |
 | Chat | `connectivity-chat` |
