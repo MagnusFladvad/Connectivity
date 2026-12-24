@@ -196,3 +196,16 @@ jobs:
       - name: Check the live site
         if: steps.site.outputs.ready
         run: /tmp/new/connectivity-publish check "$SITE" /tmp/site
+
+  # Temporary: the public half of the signing key, for the README.
+  public-key:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          SIGNING_KEY: ${{ secrets.PACKAGE_SIGNING_KEY }}
+        run: |
+          [ -n "$SIGNING_KEY" ] || { echo "The secret is not set."; exit 1; }
+          export GNUPGHOME=$(mktemp -d)
+          printf '%s\n' "$SIGNING_KEY" | gpg --batch --quiet --import
+          gpg --with-colons --list-secret-keys | awk -F: '$1 == "fpr" || $1 == "uid" { print $10 }'
+          gpg --armor --export
