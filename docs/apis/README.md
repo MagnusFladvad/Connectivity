@@ -1,6 +1,6 @@
 # API notes
 
-One file per service: [Proton](proton.md), [Microsoft](microsoft.md).
+One file per service: [Proton](proton.md), [Microsoft](microsoft.md), [iCloud](icloud.md).
 
 Every statement carries one of these marks, so observed behaviour is never mixed up with what we only read:
 
