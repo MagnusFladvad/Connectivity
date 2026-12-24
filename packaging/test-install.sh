@@ -3,41 +3,47 @@
 # commands, opens them, and removes them. CI runs it in containers; it changes
 # the system it runs on, so don't run it on your own.
 #
-# Usage: test-install.sh <folder with the packages and connectivity-publish>
+# Usage: test-install.sh [<folder with the packages and connectivity-publish>]
+# Without a folder it installs from the published repository.
 set -euo pipefail
 
-new=$1
+new=${1:-}
 readme=$(dirname "$0")/../README.md
 apps=(connectivity-accounts)
-site=http://localhost:8000
 
+mkdir /tmp/work
 pacman-key --init
 pacman-key --populate
 pacman -Syu --noconfirm --needed desktop-file-utils fish python sudo xorg-server-xvfb
 
-echo '== A repository with these packages, signed with a throwaway key'
-export GNUPGHOME=$(mktemp -d)
-gpg --batch --quiet --passphrase '' --quick-gen-key 'Test' ed25519 sign never
-fingerprint=$(gpg --with-colons --list-keys | awk -F: '$1 == "fpr" { print $10; exit }')
-mkdir /tmp/empty /tmp/work
-python -m http.server 8000 --directory /tmp/empty >/dev/null 2>&1 &
-server=$!
-trap 'kill $server' EXIT
-sleep 2
-chmod +x "$new/connectivity-publish"
-SIGNING_KEY=$(gpg --armor --export-secret-keys) "$new/connectivity-publish" site $site "$new" /tmp/site
-kill $server
-python -m http.server 8000 --directory /tmp/site >/dev/null 2>&1 &
-server=$!
-sleep 2
-"$new/connectivity-publish" check $site /tmp/site
-unset GNUPGHOME
-
-# The README's commands, for that repository. No input, so a question fails.
-mapfile -t commands < <(sed -n '/^```bash$/,/^```$/{/^```/!p}' "$readme" |
-  sed -E "s|https://magnusfladvad.github.io/Connectivity|$site|g; s|[0-9A-F]{40}|$fingerprint|")
+# The README's commands. No input, so a question fails.
+mapfile -t commands < <(sed -n '/^```bash$/,/^```$/{/^```/!p}' "$readme")
 [ ${#commands[@]} -eq 2 ] || { echo "The README has ${#commands[@]} commands, not two."; exit 1; }
-[[ ${commands[0]} == *"$fingerprint"* && ${commands[0]} == *"$site"* ]]
+
+if [ -n "$new" ]; then
+  site=http://localhost:8000
+  echo '== A repository with these packages, signed with a throwaway key'
+  export GNUPGHOME=$(mktemp -d)
+  gpg --batch --quiet --passphrase '' --quick-gen-key 'Test' ed25519 sign never
+  fingerprint=$(gpg --with-colons --list-keys | awk -F: '$1 == "fpr" { print $10; exit }')
+  mkdir /tmp/empty
+  python -m http.server 8000 --directory /tmp/empty >/dev/null 2>&1 &
+  server=$!
+  trap 'kill $server' EXIT
+  sleep 2
+  chmod +x "$new/connectivity-publish"
+  SIGNING_KEY=$(gpg --armor --export-secret-keys) "$new/connectivity-publish" site $site "$new" /tmp/site
+  kill $server
+  python -m http.server 8000 --directory /tmp/site >/dev/null 2>&1 &
+  server=$!
+  sleep 2
+  "$new/connectivity-publish" check $site /tmp/site
+  unset GNUPGHOME
+
+  # The first command, for that repository.
+  commands[0]=$(sed -E "s|https://magnusfladvad.github.io/Connectivity|$site|g; s|[0-9A-F]{40}|$fingerprint|" <<<"${commands[0]}")
+  [[ ${commands[0]} == *"$fingerprint"* && ${commands[0]} == *"$site"* ]]
+fi
 
 echo '== The first command, twice, in bash and fish: one repository is added'
 bash -c "${commands[0]}" </dev/null

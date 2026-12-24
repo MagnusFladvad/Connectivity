@@ -58,6 +58,6 @@ GitHub also needs *Settings ▸ Pages ▸ Source* set to *GitHub Actions*.
 | --- | --- |
 | pacman installs packages from a published site, refuses them before the key is trusted, and refuses a changed package. Old versions are dropped after five | `tools/connectivity-publish/tests/publish.rs` |
 | The recipe builds every package, and `namcap` finds no errors in them | CI, *Build the packages* |
-| The README's two commands run without questions on a clean Arch Linux and a clean CachyOS. Each app then opens its window, answers over MCP, and is removed without leaving files | `packaging/test-install.sh`, run by CI |
+| The README's two commands run without questions on a clean Arch Linux and a clean CachyOS. Each app then opens its window, answers over MCP, and is removed without leaving files | `packaging/test-install.sh`, run by CI before publishing, and again from the published repository after |
 
 Not covered, because containers have no desktop: the launcher and icons in Plasma, KWallet, and signing in through the browser.

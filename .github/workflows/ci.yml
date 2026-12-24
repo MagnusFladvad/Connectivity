@@ -164,6 +164,8 @@ jobs:
       id-token: write
     environment:
       name: github-pages
+    outputs:
+      ready: ${{ steps.site.outputs.ready }}
     env:
       SITE: https://magnusfladvad.github.io/Connectivity
     steps:
@@ -196,3 +198,15 @@ jobs:
       - name: Check the live site
         if: steps.site.outputs.ready
         run: /tmp/new/connectivity-publish check "$SITE" /tmp/site
+
+  # The README's commands exactly as users run them.
+  published:
+    name: Install from the published repository
+    needs: [publish]
+    if: needs.publish.outputs.ready
+    runs-on: ubuntu-latest
+    container: cachyos/cachyos:latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install, open and remove the apps
+        run: bash packaging/test-install.sh
