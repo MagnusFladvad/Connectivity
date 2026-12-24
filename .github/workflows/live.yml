@@ -1,0 +1,11 @@
+name: Live
+on:
+  push:
+    branches: [claude/project-thread-dz9vk9]
+jobs:
+  published:
+    runs-on: ubuntu-latest
+    container: cachyos/cachyos:latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: bash packaging/test-install.sh
