@@ -175,15 +175,15 @@ pub fn share_session_key(
     })
 }
 
-/// Encrypts a share's session key to `invitee` and signs it as `inviter`.
+/// Encrypts a share's session key to `invitee` and signs it as `signer`.
 pub fn encrypt_invitation(
     session_key: &SessionKey,
     invitee: &PublicKey,
-    inviter: &PrivateKey,
+    signer: &PrivateKey,
 ) -> Result<Invitation, CryptoError> {
     let packet = packet_for(session_key, invitee)?;
     Ok(Invitation {
-        signature: sign_for(&packet, inviter, INVITER)?,
+        signature: sign_for(&packet, signer, INVITER)?,
         key_packet: BASE64.encode(packet),
     })
 }

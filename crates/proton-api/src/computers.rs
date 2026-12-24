@@ -62,7 +62,22 @@ pub struct Share {
     /// The address the passphrase is encrypted to, if the account owns it.
     #[serde(rename = "AddressID")]
     pub address_id: Option<crate::AddressId>,
+    /// This account's memberships of it.
+    #[serde(default)]
+    pub memberships: Vec<ShareMembership>,
 }
+
+/// This account's membership of a share.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct ShareMembership {
+    /// The membership.
+    #[serde(rename = "MemberID")]
+    pub member_id: String,
+}
+
+#[derive(Deserialize)]
+struct Empty {}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
@@ -121,6 +136,21 @@ impl ApiClient {
                 old_name: share.name.filter(|name| !name.is_empty()),
             })
             .collect())
+    }
+
+    /// `PUT drive/devices/{id}`: clears the unencrypted name an older app gave
+    /// a computer. Its name is the encrypted name of its root folder.
+    pub async fn clear_old_computer_name(&self, id: &str) -> Result<(), ApiError> {
+        let body = serde_json::json!({ "Share": { "Name": "" } });
+        let _: Empty = self.put(&format!("drive/devices/{id}"), &body).await?;
+        Ok(())
+    }
+
+    /// `DELETE drive/devices/{id}`: removes a computer and what it synced from
+    /// the drive. The files on the computer itself stay.
+    pub async fn remove_computer(&self, id: &str) -> Result<(), ApiError> {
+        let _: Empty = self.delete(&format!("drive/devices/{id}")).await?;
+        Ok(())
     }
 
     /// `GET drive/shares/{share}`: a share and its locked key.

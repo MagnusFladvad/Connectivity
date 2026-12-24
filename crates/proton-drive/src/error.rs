@@ -58,6 +58,12 @@ pub enum DriveError {
     /// The root folder can't be renamed or moved.
     #[error("the root folder can't be renamed or moved")]
     IsRoot,
+    /// Only items in one's own drive can have a public link.
+    #[error("only your own files can have a public link")]
+    NotOwner,
+    /// The person has access or an invitation already.
+    #[error("{0} was invited already")]
+    AlreadyInvited(String),
     /// Reading the content to upload, or writing a download, failed.
     #[error("can't read or write the file: {0}")]
     Io(#[from] std::io::Error),

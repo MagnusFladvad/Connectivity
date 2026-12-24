@@ -94,6 +94,7 @@ impl SmallUpload {
             encrypted_size: self.block.as_ref().map_or(0, |b| len64(b.len())),
             signature_email: Some(signature_email.to_owned()),
             attributes_verified: Verification::Valid,
+            thumbnails: Vec::new(),
         }
     }
 }
@@ -559,6 +560,7 @@ impl Drive {
             encrypted_size: totals.encrypted_size,
             signature_email: Some(self.signer().email.clone()),
             attributes_verified: Verification::Valid,
+            thumbnails: Vec::new(),
         })
     }
 }

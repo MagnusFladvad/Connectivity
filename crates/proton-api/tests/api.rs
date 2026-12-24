@@ -663,9 +663,9 @@ async fn rename_checks_the_original_hash() {
         .expect("mkdir");
     let rename = RenameLink {
         name: "new-name".to_owned(),
-        hash: hash(2),
+        hash: Some(hash(2)),
         name_signature_email: ME.to_owned(),
-        original_hash: hash(1),
+        original_hash: Some(hash(1)),
     };
     api.rename_link(&vol, &folder, &rename)
         .await

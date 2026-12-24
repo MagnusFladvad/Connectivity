@@ -14,6 +14,8 @@ mod drive;
 mod error;
 mod mime;
 mod node;
+mod sharing;
+mod thumbnails;
 mod upload;
 mod versions;
 
@@ -23,7 +25,10 @@ pub use download::{Downloaded, Resume};
 pub use drive::{DetailsSource, Drive, Listing};
 pub use error::DriveError;
 pub use node::{Node, NodeType, Revision};
-pub use proton_api::ComputerSystem;
+pub use proton_api::{ComputerSystem, Role, SharedWithMe};
 pub use proton_crypto::Verification;
+pub use sharing::{
+    Access, LinkSettings, Person, ReceivedInvitation, SavedLink, SharedLink, Sharing,
+};
 pub use upload::{BLOCK_SIZE, FileContent};
 pub use versions::Version;

@@ -9,7 +9,7 @@ use proton_api::{
     CopyLink, CreateFolder, LinkId, LinkResult, MOVE_BATCH, MoveItem, MoveMultiple, RenameLink,
     TRASH_BATCH,
 };
-use proton_crypto::{NodeKind, PrivateKey};
+use proton_crypto::{NodeKind, PrivateKey, Secret};
 
 use crate::DriveError;
 use crate::drive::{self, Drive, LinkKeys};
@@ -118,6 +118,20 @@ impl Drive {
         let parent_keys = self.link_keys(&parent).await?;
         let parent_hash_key = parent_keys.folder_hash_key(&parent)?.clone();
         let parent_key = parent_keys.keys.key.clone();
+        self.rename_under(id, new_name, &keys, parent_key, Some(parent_hash_key))
+            .await
+    }
+
+    /// Renames an item under a parent whose keys are known. A root folder has
+    /// no siblings, so no hash.
+    pub(crate) async fn rename_under(
+        &self,
+        id: &LinkId,
+        new_name: &str,
+        keys: &LinkKeys,
+        parent_key: PrivateKey,
+        parent_hash_key: Option<Secret>,
+    ) -> Result<(), DriveError> {
         let signer = self.signer().key.clone();
         let old_name = keys.encrypted_name.clone();
         let plain_name = new_name.to_owned();
@@ -128,7 +142,7 @@ impl Drive {
                 proton_crypto::encrypt_name(&plain_name, &parent_key, Some(&session), &signer)?;
             Ok((
                 encrypted,
-                proton_crypto::lookup_hash(&plain_name, parent_hash_key.as_bytes()),
+                parent_hash_key.map(|key| proton_crypto::lookup_hash(&plain_name, key.as_bytes())),
             ))
         })
         .await?;
@@ -136,16 +150,16 @@ impl Drive {
             name: encrypted_name.clone(),
             hash: hash.clone(),
             name_signature_email: self.signer().email.clone(),
-            original_hash: keys.name_hash.clone().unwrap_or_default(),
+            original_hash: keys.name_hash.clone(),
         };
         self.api()
             .rename_link(self.volume_id(), id, &request)
             .await
             .map_err(DriveError::from_api)?;
-        let mut renamed = LinkKeys::clone(&keys);
+        let mut renamed = LinkKeys::clone(keys);
         new_name.clone_into(&mut renamed.name);
         renamed.encrypted_name = encrypted_name;
-        renamed.name_hash = Some(hash);
+        renamed.name_hash = hash;
         self.remember(id.clone(), renamed);
         Ok(())
     }

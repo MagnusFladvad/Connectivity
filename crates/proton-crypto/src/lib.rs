@@ -21,9 +21,8 @@ mod xattr;
 pub use account::{import_public_key, key_passphrase, unlock_address_key, unlock_user_key};
 pub use content::{
     ContentKey, EncryptedBlock, NewContentKey, block_hash, decrypt_block, decrypt_content_key,
-    decrypt_thumbnail,
-    encrypt_block, generate_content_key, manifest, sign_manifest, verification_token,
-    verify_manifest,
+    decrypt_thumbnail, encrypt_block, generate_content_key, manifest, sign_manifest,
+    verification_token, verify_manifest,
 };
 pub use error::CryptoError;
 pub use fork::{decrypt_fork_payload, new_fork_key};
