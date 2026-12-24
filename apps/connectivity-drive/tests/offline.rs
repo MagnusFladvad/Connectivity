@@ -119,6 +119,66 @@ async fn menus_and_questions_work_with_the_keyboard() {
 }
 
 #[tokio::test]
+async fn the_terminal_goes_on_without_the_service() {
+    let setup = Setup::new(&["one@example.org"]).await;
+    let says = async |arguments: &[&str]| {
+        let output = setup.program().args(arguments).output().await;
+        let output = output.expect("runs");
+        assert!(output.status.success(), "{arguments:?} failed");
+        String::from_utf8(output.stdout).expect("text")
+    };
+    assert!(says(&["accounts"]).await.contains("one@example.org"));
+    let accounts: serde_json::Value =
+        serde_json::from_str(&says(&["accounts", "--json"]).await).expect("JSON");
+    assert_eq!(accounts[0]["address"], "one@example.org");
+    assert!(says(&["storage"]).await.contains("Can't reach Proton"));
+
+    for command in ["accept", "decline"] {
+        let said = setup.fails(&[command, "nobody", "x"]).await;
+        assert_eq!(said, "There is no account nobody.\n");
+    }
+    let said = setup.fails(&["computers", "nobody"]).await;
+    assert_eq!(said, "There is no account nobody.\n");
+    let said = setup.fails(&["put", "a.txt", "--to", "/"]).await;
+    assert!(said.starts_with("Can't reach Proton."), "{said}");
+    // What the command itself refuses.
+    for wrong in [
+        &["unshare", "/a"][..],
+        &["link", "/a", "--remove", "--password"],
+        &["cp", "/a", "/b", "--if-taken", "overwrite"],
+        &["share", "/a", "a@example.org", "manage"],
+    ] {
+        assert!(setup.fails(wrong).await.starts_with("error: "), "{wrong:?}");
+    }
+}
+
+#[tokio::test]
+async fn an_assistant_talks_to_the_program() {
+    use tokio::io::AsyncWriteExt;
+    let setup = Setup::new(&["one@example.org"]).await;
+    let mut program = setup.program();
+    program.arg("mcp").stdin(std::process::Stdio::piped());
+    let mut program = program
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .expect("starts");
+    let call =
+        r#"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"NAME","arguments":{}}}"#;
+    let mut input = program.stdin.take().expect("is open");
+    for tool in ["list_accounts", "get_storage"] {
+        let line = format!("{}\n", call.replace("NAME", tool));
+        input.write_all(line.as_bytes()).await.expect("writes");
+    }
+    // The end of its input ends it.
+    drop(input);
+    let output = program.wait_with_output().await.expect("ends");
+    let output = String::from_utf8(output.stdout).expect("text");
+    let answers: Vec<&str> = output.lines().collect();
+    assert_eq!(answers.len(), 2, "one line for each: {output}");
+    assert!(output.contains("one@example.org") && output.contains("Can't reach Proton"));
+}
+
+#[tokio::test]
 async fn files_are_only_for_those_with_the_key() {
     let setup = Setup::new(&["one@example.org"]).await;
     let mut program = setup.program();

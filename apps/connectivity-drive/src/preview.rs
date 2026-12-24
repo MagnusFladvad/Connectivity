@@ -61,3 +61,32 @@ impl Preview {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::item;
+
+    #[test]
+    fn the_name_says_how_a_file_is_shown() {
+        for (name, media_type) in [
+            ("notes.TXT", "text/plain; charset=utf-8"),
+            // Someone's page or script is only ever text.
+            ("page.html", "text/plain; charset=utf-8"),
+            ("run.js", "text/plain; charset=utf-8"),
+            ("a.b.jpeg", "image/jpeg"),
+            ("drawing.svg", "image/svg+xml"),
+            ("paper.pdf", "application/pdf"),
+            ("song.flac", "audio/flac"),
+            ("film.mp4", "video/mp4"),
+        ] {
+            let preview = Preview::of(&item(name, Kind::File));
+            assert_eq!(preview.map(Preview::media_type), Some(media_type), "{name}");
+        }
+        for name in ["program", "archive.zip", ".", "txt"] {
+            assert_eq!(Preview::of(&item(name, Kind::File)), None, "{name}");
+        }
+        assert_eq!(Preview::of(&item("folder.txt", Kind::Folder)), None);
+        assert_eq!(Preview::of(&item("letter.txt", Kind::Document)), None);
+    }
+}

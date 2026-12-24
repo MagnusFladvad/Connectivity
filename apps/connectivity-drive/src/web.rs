@@ -148,3 +148,14 @@ async fn receive(
     drop::<Arc<_>>(folder);
     Ok(StatusCode::NO_CONTENT)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::encoded;
+
+    #[test]
+    fn names_are_safe_in_an_address() {
+        assert_eq!(encoded("a-B._9"), "a-B._9");
+        assert_eq!(encoded("\r\n\"&/=å"), "%0D%0A%22%26%2F%3D%C3%A5");
+    }
+}

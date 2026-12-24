@@ -241,3 +241,65 @@ where
         }
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::{account, item};
+    use crate::{ItemId, Kind};
+
+    fn named(of: &str, name: &str, kind: Kind) -> Here {
+        Here {
+            account: account(of),
+            item: item(name, kind),
+        }
+    }
+
+    #[test]
+    fn folders_come_first_in_every_order() {
+        let mut small = named("one", "b", Kind::File);
+        small.item.changed = 9;
+        let mut large = named("one", "a", Kind::File);
+        large.item.size = Some(5);
+        let mut loaded = Loaded {
+            groups: vec![(None, vec![large, small, named("one", "Z", Kind::Folder)])],
+            ..Loaded::default()
+        };
+        for (order, expected) in [
+            (Order::Name, ["Z", "a", "b"]),
+            (Order::Changed, ["Z", "b", "a"]),
+            (Order::Size, ["Z", "a", "b"]),
+        ] {
+            loaded.sort(order);
+            let names: Vec<&str> = loaded.items().map(|here| &*here.item.name).collect();
+            assert_eq!(names, expected, "{order:?}");
+        }
+    }
+
+    #[test]
+    fn each_account_is_asked_once() {
+        let items = [
+            named("one", "a", Kind::File),
+            named("two", "b", Kind::File),
+            named("one", "c", Kind::File),
+        ];
+        let groups = by_account(&items);
+        let ids = |names: &[&str]| -> Vec<ItemId> {
+            names.iter().map(|name| ItemId::new("my", name)).collect()
+        };
+        assert_eq!(groups[0], (account("one"), ids(&["a", "c"])));
+        assert_eq!(groups[1], (account("two"), ids(&["b"])));
+    }
+
+    #[test]
+    fn several_results_make_one_answer() {
+        let of = |result| (ItemId::new("my", "a"), result);
+        assert_eq!(settle(vec![of(Ok(())), of(Ok(()))]), Ok(()));
+        assert_eq!(settle(vec![of(Err(Problem::Gone))]), Err(Problem::Gone));
+        let some = settle(vec![of(Ok(())), of(Err(Problem::Full))]);
+        assert_eq!(
+            some.expect_err("a problem").to_string(),
+            "1 of 2 did not work. The first: The account has no storage left."
+        );
+    }
+}

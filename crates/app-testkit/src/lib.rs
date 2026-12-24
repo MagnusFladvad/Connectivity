@@ -244,6 +244,22 @@ impl Page {
         self.ask("document.body.innerText").await
     }
 
+    /// Waits until a script is true. For what has no role, such as a picture
+    /// that has loaded.
+    ///
+    /// # Panics
+    ///
+    /// If it stays false.
+    pub async fn until(&self, what: &str, script: &str) {
+        let script = format!("String(Boolean({script}))");
+        let seen = tokio::time::timeout(PATIENCE, async {
+            while self.ask(&script).await != "true" {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        });
+        assert!(seen.await.is_ok(), "not in time: {what}");
+    }
+
     async fn ask(&self, script: &str) -> String {
         self.tab
             .evaluate(script)
