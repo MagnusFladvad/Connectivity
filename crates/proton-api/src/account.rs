@@ -141,6 +141,9 @@ pub struct Address {
     pub id: AddressId,
     /// The email address.
     pub email: String,
+    /// The name the user gave it, shown to others.
+    #[serde(default)]
+    pub display_name: Option<String>,
     /// 1 enabled, 0 disabled.
     #[serde(default)]
     pub status: u8,
