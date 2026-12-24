@@ -25,7 +25,7 @@ chrono = { version = "0.4.42", default-features = false, features = ["clock", "s
 clap = { version = "4.6", features = ["derive"] }
 # Dioxus draws the windows, and the same pages in a browser (liveview).
 dioxus = { version = "0.7.10", default-features = false, features = ["macro", "html", "signals", "hooks", "launch"] }
-dioxus-desktop = { version = "0.7.10", default-features = false, features = ["tokio_runtime"] }
+dioxus-desktop = { version = "0.7.10", default-features = false, features = ["tokio_runtime", "devtools"] }
 dioxus-liveview = { version = "0.7.10", default-features = false, features = ["axum", "multi-thread"] }
 dioxus-ssr = "0.7.10"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }

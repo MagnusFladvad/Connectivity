@@ -6,11 +6,13 @@
 
 mod files;
 mod hub;
+pub mod mcp;
 mod notices;
 mod registry;
 mod secrets;
 mod server;
 pub mod setup;
+pub mod ui;
 pub mod words;
 
 use std::io;
@@ -24,27 +26,16 @@ pub use server::Server;
 /// The app's ID on the desktop.
 pub const APP_ID: &str = "io.github.magnusfladvad.connectivity.accounts";
 
-/// Opens a page in the user's browser. False if there is no way to.
-#[must_use]
-pub fn open_in_browser(url: &str) -> bool {
-    let opened = tokio::process::Command::new("xdg-open")
-        .arg(url)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .process_group(0)
-        .spawn();
-    match opened {
-        Ok(mut child) => {
-            tokio::spawn(async move { child.wait().await });
-            true
-        }
-        Err(error) => {
-            tracing::warn!(%error, "can't open the browser");
-            false
-        }
-    }
-}
+/// How desktops show Accounts.
+pub const ENTRY: app_ui::package::Entry = app_ui::package::Entry {
+    id: APP_ID,
+    name: "Connectivity Accounts",
+    comment: "Sign in once, for every Connectivity app",
+    program: "connectivity-accounts",
+    categories: "Network;Settings;",
+    keywords: "account;sign in;login;proton;",
+    icon: include_str!("icon.svg"),
+};
 
 /// The service in this process, for tests of any app that uses accounts:
 ///

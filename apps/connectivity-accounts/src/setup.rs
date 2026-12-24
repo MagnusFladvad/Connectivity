@@ -16,7 +16,8 @@ const PROTON_VARIABLE: &str = "CONNECTIVITY_TEST_PROTON";
 pub const IDLE: Duration = Duration::from_mins(10);
 
 /// The user's data folder for Accounts.
-fn folder() -> PathBuf {
+#[must_use]
+pub fn folder() -> PathBuf {
     let data = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())

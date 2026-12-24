@@ -7,8 +7,7 @@ use std::process::ExitCode;
 
 use clap::Parser;
 
-#[tokio::main]
-async fn main() -> ExitCode {
+fn main() -> ExitCode {
     // stdout belongs to the commands (and to MCP): the log goes to stderr.
     tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
@@ -17,7 +16,19 @@ async fn main() -> ExitCode {
                 .unwrap_or_else(|_| "warn,connectivity_accounts=info".into()),
         )
         .init();
-    match command_line::run(command_line::Arguments::parse()).await {
+    let arguments = command_line::Arguments::parse();
+    if arguments.is_window() {
+        // The window needs the main thread and brings its own runtime.
+        app_ui::desktop::run(&connectivity_accounts::ui::program());
+    }
+    let runtime = match tokio::runtime::Runtime::new() {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            eprintln!("{error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    match runtime.block_on(command_line::run(arguments)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("{error}");
