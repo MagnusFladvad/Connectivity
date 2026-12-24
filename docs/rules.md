@@ -3,7 +3,7 @@
 1. Everything is written in Rust.
 2. Everything is tested, including that every API call behaves exactly as expected.
 3. Everything tested is documented, and all API docs come from real tests.
-4. All testing uses a test account, never a main account.
+4. Testing may use real accounts, guarded: back up first, and tests may change or delete only items they created themselves.
 5. No existing bridges or projects in between. We build our own from scratch.
 6. Every app gets its own MCP server.
 7. Every GUI integration is sketched before it is built.
