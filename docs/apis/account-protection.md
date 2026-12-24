@@ -8,7 +8,7 @@ No warning sign was triggered on purpose. All signs are **Read** in the sense of
 
 | Level | When | What happens |
 | --- | --- | --- |
-| Wait | One `429` or `503`, or a "try again later" answer | All calls for the account wait as long as the service asks, or 10 seconds if it does not say, plus a random extra. Then one call is tried |
+| Wait | One `429` or `503`, or a "try again later" answer | All calls for the account wait as described in [Rate limits](rate-limits.md#rules-for-our-apps). Then one call is tried |
 | Sign in again | The session has expired, and renewing it once was refused | All calls stop. The user is asked to sign in |
 | Stop | A stop sign from the tables below, a third wait in a row, or a refusal we do not recognise during sign-in | All calls stop. The user sees what the service answered |
 
@@ -85,8 +85,6 @@ The `AADSTS` codes come from [Microsoft's list](https://learn.microsoft.com/en-u
 | "Invalid credentials" or "Username and password not accepted" | App password wrong or withdrawn | Sign in again |
 | Any other refused IMAP sign-in, above all one that asks for a sign-in in the browser | Google wants to check the user | Stop |
 | `429`, a captcha page, or a redirect to the sign-in page in web calls | Assumed from how the web works in general. Not found in a Gmail source | Stop |
-
-Google also has a page on daily transfer limits for Gmail. We could not open it, so the limits are not listed here.
 
 ## Not block signs
 
