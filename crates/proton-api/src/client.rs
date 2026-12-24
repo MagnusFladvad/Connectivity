@@ -340,6 +340,16 @@ impl ApiClient {
         }
     }
 
+    /// Makes sure the session is newer than one whose access token was
+    /// refused, and returns it. Costs a call only if it isn't already.
+    pub async fn renewed_session(&self, refused_access_token: &str) -> Result<Session, ApiError> {
+        let session = self.session().ok_or(ApiError::LoginRequired)?;
+        if session.access_token == refused_access_token {
+            self.refresh(&session, CallKind::Call).await?;
+        }
+        self.session().ok_or(ApiError::LoginRequired)
+    }
+
     /// Exchanges the refresh token for new tokens. Only one refresh runs at a
     /// time; callers that lost the race just pick up the new session.
     async fn refresh(&self, failed: &Session, kind: CallKind) -> Result<(), ApiError> {

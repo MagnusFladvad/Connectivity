@@ -1,0 +1,25 @@
+[package]
+name = "accounts-client"
+description = "How the apps reach the accounts the user signed in to in Accounts"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+account-guard.workspace = true
+async-trait.workspace = true
+proton-api.workspace = true
+proton-auth.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["process"] }
+tracing.workspace = true
+zeroize.workspace = true
+
+[lints]
+workspace = true
