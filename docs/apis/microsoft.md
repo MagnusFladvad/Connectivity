@@ -1,6 +1,6 @@
 # Microsoft
 
-Marks are explained in the [README](README.md). Observed on 2026-12-24 in Outlook and OneDrive on the web, signed in with a work or school account. A personal account uses other addresses and has not been observed.
+Marks are explained in the [README](README.md). Observed on 2026-12-24 in Outlook on the web with a personal account and with a work or school account, and in OneDrive with a work or school account only.
 
 ## Main finding (Read)
 
@@ -50,20 +50,25 @@ These are internal calls of Microsoft's own web apps. They are undocumented and 
 
 ### Outlook
 
-Most mailbox work goes through one address, POST `outlook.cloud.microsoft/owa/service.svc`, where the `action` header names the operation. Operations seen:
+Most mailbox work goes through one address, where the `action` header names the operation. Both account types use the same interface, so one client can serve both:
 
-| Area | Operations |
+| Account | Address |
 | --- | --- |
-| Mail | `GetFolderChangeDigest`, `GetAttachmentPreviews`, `GetMailboxJunkEmailConfiguration` |
-| Calendar | `GetCalendarProcessing`, `GetMailboxCalendarConfiguration`, `GetPersonalSchedulingPage` |
-| People | `FindItem`, `GetPersonalListsMapping`, `GetUnifiedGroupsSettings` |
-| Account and updates | `GetAccountInformation`, `GetExtensibilityContext`, `SubscribeToNotification` |
+| Personal | POST `outlook.live.com/owa/0/service.svc` |
+| Work or school | POST `outlook.cloud.microsoft/owa/service.svc` |
 
-The operations are grouped by their names and by the screen that was open. Those that loaded the first message list and the events were not captured.
+| Area | Operations with a personal account | Seen only with a work or school account |
+| --- | --- | --- |
+| Mail | `GetFolderChangeDigest`, `GetMailboxJunkEmailConfiguration`, `GetInboxRule` | `GetAttachmentPreviews` |
+| Calendar | `GetMailboxCalendarConfiguration` | `GetCalendarProcessing`, `GetPersonalSchedulingPage` |
+| People | `FindItem`, `GetPersonalListsMapping`, `GetUnifiedGroupsSettings` | |
+| Account and updates | `GetMailboxByIdentity`, `SubscribeToNotification` | `GetAccountInformation`, `GetExtensibilityContext` |
 
-Header names on these calls: `action`, `authorization`, `content-type`, `ms-cv`, `prefer`, `traceparent`, `tracestate`, `x-anchormailbox`, `x-client-version`, `x-owa-actionsource`, `x-owa-correlationid`, `x-owa-hosted-ux`, `x-owa-sessionid`, `x-owa-urlpostdata`, `x-req-source`, `x-tenantid`. Not every call sends all of them.
+The operations are grouped by their names and by the screen that was open. "Seen only" does not mean that the other account type lacks the operation. Those that loaded the first message list and the events were not captured. To Do could not be recorded.
 
-Outlook on the web also calls the public Graph API itself: `graph.microsoft.com/v1.0/me/drive`, `/v1.0/users` and `/v1.0/organization`.
+Header names on these calls, the same for both: `action`, `authorization`, `content-type`, `ms-cv`, `prefer`, `traceparent`, `tracestate`, `x-anchormailbox`, `x-client-version`, `x-owa-actionsource`, `x-owa-correlationid`, `x-owa-hosted-ux`, `x-owa-sessionid`, `x-owa-urlpostdata`, `x-req-source`, `x-tenantid`. Not every call sends all of them.
+
+With a work or school account, Outlook also calls the public Graph API itself: `graph.microsoft.com/v1.0/me/drive`, `/v1.0/users` and `/v1.0/organization`.
 
 ### OneDrive
 
@@ -76,7 +81,7 @@ With a work or school account, OneDrive is a SharePoint site at `{tenant}-my.sha
 | Documented and versioned | Yes | No |
 | Needs our own client ID | Yes | No, but the client then poses as Microsoft's web app |
 | Sign-in | On Microsoft's page, with limited permissions | Would have to reuse the web app's session, which gives full access |
-| Same calls for personal and work accounts | Mostly | No |
+| Same calls for personal and work accounts | Mostly | Outlook yes, at different addresses. OneDrive not known |
 
 ## Existing projects
 
