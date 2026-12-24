@@ -11,6 +11,14 @@ Sources, all read on 2026-12-23: the web apps themselves, looked at without chan
 
 The steps of signing in happen on the service's own page, so the sketch only names them.
 
+## All apps
+
+| | Feature | Proton | iCloud | Drawn in |
+|---|---|---|---|---|
+| ☑ | Open the same item or view on the service's web page | New in Connectivity | New in Connectivity | [When something breaks](README.md#when-something-breaks) |
+| ☑ | Offer the web page when something breaks | New in Connectivity | New in Connectivity | [When something breaks](README.md#when-something-breaks) |
+| ☑ | Try again, and keep unsent work | New in Connectivity | New in Connectivity | [When something breaks](README.md#when-something-breaks) |
+
 ## Accounts
 
 | | Feature | Proton | iCloud | Drawn in |

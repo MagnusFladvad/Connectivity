@@ -10,6 +10,8 @@ Desktop wireframes for the first nine apps, with Proton and iCloud as the servic
 - Items from both services appear together, and each one is labelled with its service.
 - A Proton or iCloud label on a button or setting means that only that service has it. No label means that both have it, or that the whole view belongs to one service. "Paid" means that the service asks for a paid plan.
 - Some sketches show menus, notices and dialogs open at the same time, so that every feature can be seen. In the app they appear one at a time.
+- "Open in browser" is at the top of every app. It opens the same item or view on the service's web page, or the service's start page if the item has no web address of its own. When a view holds items from both services, it lets the user choose which one to open.
+- When something breaks, the app says what happened, keeps unsent work, and offers the same link next to "Try again". [When something breaks](#when-something-breaks) shows this for Mail, and the other apps do the same.
 - "Manage accounts" opens the Accounts app. No other app has its own sign-in.
 
 ## Accessibility
@@ -99,6 +101,12 @@ Optional, desktop only, and only when the user starts it. It copies the session 
 ![Settings: addresses, filters and keys, light](light/mail-5-settings-addresses.png)
 
 ![Settings: addresses, filters and keys, dark](dark/mail-5-settings-addresses.png)
+
+### When something breaks
+
+![When something breaks, light](light/mail-6-problems.png)
+
+![When something breaks, dark](dark/mail-6-problems.png)
 
 ## Calendar
 
@@ -235,5 +243,6 @@ iCloud Find Devices only. Proton has no such service. It covers your own and you
 ## Not decided yet
 
 - Whether a session imported from a browser is enough to decrypt Proton data.
+- Which items have a web address of their own in each service. This is not checked yet.
 - Which map Find uses.
 - How the apps connect to the rest of KDE, such as Drive files in Dolphin.
