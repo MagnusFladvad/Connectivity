@@ -1,6 +1,6 @@
 # Account protection
 
-When a service starts to block or question our calls, all calls for that account stop until the user starts them again. An ordinary "slow down" answer only pauses them. This is a design, not built yet.
+When a service starts to block or question our calls, all calls for that account stop until the user starts them again. An ordinary "slow down" answer only pauses them. The crate `account-guard` does this for every service, and the [Accounts service](../architecture.md#the-accounts-service) keeps the state. Built for Proton so far.
 
 No warning sign was triggered on purpose. All signs are **Read** in the sense of the [README](README.md) unless marked Observed.
 
@@ -10,7 +10,7 @@ No warning sign was triggered on purpose. All signs are **Read** in the sense of
 | --- | --- | --- |
 | Wait | One `429` or `503`, or a "try again later" answer | All calls for the account wait as described in [Rate limits](rate-limits.md#rules-for-our-apps). Then one call is tried |
 | Sign in again | The session has expired, and renewing it once was refused | All calls stop. The user is asked to sign in |
-| Stop | A stop sign from the tables below, a third wait in a row, or a refusal we do not recognise during sign-in | All calls stop. The user sees what the service answered |
+| Stop | A stop sign from the tables below, a third wait in a row, or a third refusal in a row that we do not recognise | All calls stop. The user sees what the service answered |
 
 Rules:
 

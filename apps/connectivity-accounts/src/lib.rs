@@ -32,7 +32,7 @@ pub const ENTRY: app_ui::package::Entry = app_ui::package::Entry {
     name: "Connectivity Accounts",
     comment: "Sign in once, for every Connectivity app",
     program: "connectivity-accounts",
-    categories: "Network;Settings;",
+    categories: "Settings;",
     keywords: "account;sign in;login;proton;",
     icon: include_str!("icon.svg"),
 };
