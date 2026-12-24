@@ -24,7 +24,7 @@ No limit was provoked. Everything here is **Read** in the sense of the [README](
 
 ### Starting values
 
-These are our own choices, not limits of the services. They are at or below what the services' own or other clients use, and should be settings in one place in the code.
+These are our own choices, not limits of the services. They are at or below what the services' own or other clients use, and are kept in one place in the code, `account_guard::Limits`. Built for Proton so far.
 
 | | Calls at once | Calls per second | Checks for changes |
 | --- | --- | --- | --- |

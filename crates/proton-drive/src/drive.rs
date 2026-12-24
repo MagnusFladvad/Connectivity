@@ -73,14 +73,14 @@ impl KeyBook {
                         |key| match proton_crypto::import_public_key(&key.public_key) {
                             Ok(key) => Some(key),
                             Err(error) => {
-                                tracing::warn!(%email, %error, "skipping an unreadable public key");
+                                tracing::warn!(%error, "skipping an unreadable public key");
                                 None
                             }
                         },
                     )
                     .collect(),
                 Err(error @ ApiError::Api { .. }) => {
-                    tracing::warn!(%email, %error, "can't get a signer's public keys");
+                    tracing::warn!(%error, "can't get a signer's public keys");
                     Vec::new()
                 }
                 Err(error) => return Err(error.into()),

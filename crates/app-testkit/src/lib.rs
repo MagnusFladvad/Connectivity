@@ -93,7 +93,7 @@ pub enum Scheme {
 
 /// A page in a browser of its own.
 pub struct Page {
-    page: chromiumoxide::Page,
+    tab: chromiumoxide::Page,
     _browser: Browser,
     _profile: tempfile::TempDir,
 }
@@ -140,9 +140,9 @@ impl Page {
             .expect("the settings are right");
         let (browser, mut events) = Browser::launch(config).await.expect("the browser starts");
         tokio::spawn(async move { while events.next().await.is_some() {} });
-        let page = browser.new_page("about:blank").await.expect("a page");
+        let tab = browser.new_page("about:blank").await.expect("a page");
         let page = Self {
-            page,
+            tab,
             _browser: browser,
             _profile: profile,
         };
@@ -154,8 +154,8 @@ impl Page {
         let media = SetEmulatedMediaParams::builder()
             .feature(MediaFeature::new("prefers-color-scheme", scheme))
             .build();
-        page.page.execute(media).await.expect("the scheme is set");
-        page.page.goto(link).await.expect("the page opens");
+        page.tab.execute(media).await.expect("the scheme is set");
+        page.tab.goto(link).await.expect("the page opens");
         page
     }
 
@@ -165,7 +165,7 @@ impl Page {
     ///
     /// If the browser is gone.
     pub async fn resize(&self, width: i64, height: i64) {
-        self.page
+        self.tab
             .execute(SetDeviceMetricsOverrideParams::new(
                 width, height, 1.0, false,
             ))
@@ -175,7 +175,7 @@ impl Page {
 
     async fn nodes(&self, role: &str, name: Option<&str>) -> Vec<AxNode> {
         // The page may be changing right now: then nothing is found this time.
-        let Ok(document) = self.page.execute(GetDocumentParams::default()).await else {
+        let Ok(document) = self.tab.execute(GetDocumentParams::default()).await else {
             return Vec::new();
         };
         let mut query = QueryAxTreeParams::builder()
@@ -184,7 +184,7 @@ impl Page {
         if let Some(name) = name {
             query = query.accessible_name(name);
         }
-        let Ok(found) = self.page.execute(query.build()).await else {
+        let Ok(found) = self.tab.execute(query.build()).await else {
             return Vec::new();
         };
         let mut nodes = found.result.nodes;
@@ -231,9 +231,11 @@ impl Page {
                 tokio::time::sleep(Duration::from_millis(20)).await;
             }
         });
-        if seen.await.is_err() {
-            panic!("\"{text}\" is not in:\n{}", self.text().await);
-        }
+        assert!(
+            seen.await.is_ok(),
+            "\"{text}\" is not in:\n{}",
+            self.text().await
+        );
     }
 
     /// All text on the page.
@@ -242,7 +244,7 @@ impl Page {
     }
 
     async fn ask(&self, script: &str) -> String {
-        self.page
+        self.tab
             .evaluate(script)
             .await
             .ok()
@@ -282,18 +284,18 @@ impl Page {
     pub async fn click(&self, role: &str, name: &str) {
         let node = self.find(role, name).await;
         let scroll = ScrollIntoViewIfNeededParams::builder().backend_node_id(node);
-        self.page
+        self.tab
             .execute(scroll.build())
             .await
             .expect("it can be scrolled to");
         let place = GetBoxModelParams::builder().backend_node_id(node).build();
-        let place = self.page.execute(place).await.expect("it has a place");
+        let place = self.tab.execute(place).await.expect("it has a place");
         let corners = place.result.model.border.inner().clone();
         let point = Point {
             x: f64::midpoint(corners[0], corners[4]),
             y: f64::midpoint(corners[1], corners[5]),
         };
-        self.page.click(point).await.expect("it can be clicked");
+        self.tab.click(point).await.expect("it can be clicked");
     }
 
     /// Moves the focus to something, as the Tab key would.
@@ -303,7 +305,7 @@ impl Page {
     /// If it isn't there or can't have the focus.
     pub async fn focus(&self, role: &str, name: &str) {
         let node = self.find(role, name).await;
-        self.page
+        self.tab
             .execute(FocusParams::builder().backend_node_id(node).build())
             .await
             .expect("it takes the focus");
@@ -316,11 +318,11 @@ impl Page {
     /// If there is no such field.
     pub async fn write(&self, role: &str, name: &str, text: &str) {
         self.focus(role, name).await;
-        self.page
+        self.tab
             .evaluate("document.activeElement.select()")
             .await
             .expect("the text is selected");
-        self.page
+        self.tab
             .execute(InsertTextParams::new(text))
             .await
             .expect("the text is written");
@@ -348,7 +350,7 @@ impl Page {
             if let (Some(text), DispatchKeyEventType::KeyDown) = (text, kind) {
                 event = event.text(text);
             }
-            self.page
+            self.tab
                 .execute(event.build().expect("the event is whole"))
                 .await
                 .expect("the key is pressed");
@@ -363,7 +365,7 @@ impl Page {
     pub async fn attribute(&self, role: &str, name: &str, attribute: &str) -> Option<String> {
         let node = self.find(role, name).await;
         let object = ResolveNodeParams::builder().backend_node_id(node).build();
-        let object = self.page.execute(object).await.ok()?.result.object;
+        let object = self.tab.execute(object).await.ok()?.result.object;
         let call = CallFunctionOnParams::builder()
             .function_declaration(format!(
                 "function() {{ return this.getAttribute('{attribute}') }}"
@@ -372,7 +374,7 @@ impl Page {
             .return_by_value(true)
             .build()
             .expect("the call is whole");
-        let answer = self.page.execute(call).await.ok()?.result.result.value?;
+        let answer = self.tab.execute(call).await.ok()?.result.result.value?;
         answer.as_str().map(str::to_owned)
     }
 
@@ -390,12 +392,11 @@ impl Page {
                 tokio::time::sleep(Duration::from_millis(20)).await;
             }
         });
-        if right.await.is_err() {
-            panic!(
-                "the focus is on \"{}\", not \"{name}\"",
-                self.ask(NAME).await
-            );
-        }
+        assert!(
+            right.await.is_ok(),
+            "the focus is on \"{}\", not \"{name}\"",
+            self.ask(NAME).await
+        );
     }
 
     /// A picture of the page, as PNG.
@@ -407,7 +408,7 @@ impl Page {
         let settings = CaptureScreenshotParams::builder()
             .format(CaptureScreenshotFormat::Png)
             .build();
-        self.page.screenshot(settings).await.expect("a picture")
+        self.tab.screenshot(settings).await.expect("a picture")
     }
 
     /// Checks what every page needs under WCAG 2.2 AA, as far as a program
