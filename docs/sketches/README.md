@@ -50,19 +50,32 @@ Keyboard use, focus, screen readers and text resizing can only be checked in the
 
 ![Accounts and app access, dark](dark/accounts-1-overview.png)
 
-### Add an account
+### Add a Proton account
 
-Accounts uses the login that is already in the user's browser. This works on desktop only.
+Accounts opens Proton's own sign-in page in the browser. The user signs in and allows Connectivity there.
+
+- Connectivity gets its own session and the key to the user's data. It never sees the password, and it does not read the login that is stored in the browser.
+- Signing out in Connectivity does not sign the user out in the browser.
+- The session gives full access to the account, so the app asks the user to confirm. The other apps share it.
+- Several Proton accounts are added one at a time.
+- A sign-in window inside Accounts, and sign-in on phones and on the web, come later if they are needed.
+
+![Add a Proton account, light](light/accounts-2-sign-in.png)
+
+![Add a Proton account, dark](dark/accounts-2-sign-in.png)
+
+### Add an iCloud, Google or Microsoft account
+
+For these services, Accounts uses the login that is already in the user's browser. This works on desktop only.
 
 - When the browsers hold several accounts for a service, the user picks one or more of them.
 - When an account is missing, the user signs in to the service in the browser, and Accounts looks again.
 - The login gives full access to the account, so the app asks the user to confirm. The other apps share it.
 - It is the same login as in the browser, so signing out in one place may also sign the user out in the other.
-- A sign-in window inside Accounts, and sign-in on phones and on the web, come later if they are needed.
 
-![Add an account, light](light/accounts-2-sign-in.png)
+![Add an iCloud, Google or Microsoft account, light](light/accounts-2b-browser-login.png)
 
-![Add an account, dark](dark/accounts-2-sign-in.png)
+![Add an iCloud, Google or Microsoft account, dark](dark/accounts-2b-browser-login.png)
 
 ### Proton security and recovery
 
@@ -344,7 +357,7 @@ iCloud Find Devices, and Find my device in a Microsoft account. Proton has no su
 
 ## Not decided yet
 
-- Whether the login from the browser is enough to decrypt Proton data. If it is not, another way to sign in to Proton is needed sooner.
+- Whether the session from Proton's sign-in page also works for Mail, Calendar and Contacts. This way of signing in comes from a Proton Drive app and is not tested for the others.
 - Whether one browser profile can hold two iCloud logins at once. If not, the second account needs its own browser profile.
 - Which items have a web address of their own in each service. This is not checked yet.
 - Which map Find uses.
