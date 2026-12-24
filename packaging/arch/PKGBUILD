@@ -4,7 +4,7 @@
 # their code, so they are compiled together and packaged separately.
 
 pkgbase=connectivity
-pkgname=('connectivity-accounts')
+pkgname=('connectivity-accounts' 'connectivity-drive')
 pkgver=0.1.0_alpha.r0.g0000000
 pkgrel=1
 arch=('x86_64')
@@ -60,4 +60,10 @@ package_connectivity-accounts() {
   pkgdesc='Sign in to your services once, for all Connectivity apps'
   optdepends=('kwallet: keeps your sign-ins in the keyring (or gnome-keyring)')
   _package_app connectivity-accounts
+}
+
+package_connectivity-drive() {
+  pkgdesc='Your cloud files, from the accounts in Connectivity Accounts'
+  depends+=('connectivity-accounts' 'xdg-utils')
+  _package_app connectivity-drive
 }

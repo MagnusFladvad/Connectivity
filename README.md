@@ -14,13 +14,13 @@ For CachyOS and other Arch-based systems (x86_64). Paste each command into a ter
 sudo sh -c 'set -e; key=$(mktemp); curl -fsSL https://magnusfladvad.github.io/Connectivity/connectivity-packages.asc -o "$key"; pacman-key --add "$key"; pacman-key --lsign-key 461FD82090A9617ED272ED7C43BB6E4D0F5003AE; rm "$key"; grep -q "^\[connectivity\]" /etc/pacman.conf || printf "\n[connectivity]\nSigLevel = Required DatabaseRequired\nServer = https://magnusfladvad.github.io/Connectivity/x86_64\n" >> /etc/pacman.conf'
 ```
 
-**2. Install the apps.** So far there is one, Accounts.
+**2. Install the apps.**
 
 ```bash
-sudo pacman -Syu --needed --noconfirm connectivity-accounts
+sudo pacman -Syu --needed --noconfirm connectivity-accounts connectivity-drive
 ```
 
-Then open **Connectivity Accounts** from the application launcher and sign in.
+Then open **Connectivity Accounts** from the application launcher and sign in. **Connectivity Drive** then shows your files.
 
 The apps update with the rest of the system (`sudo pacman -Syu`). To remove one, run `sudo pacman -Rs` with its package name.
 

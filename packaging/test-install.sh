@@ -9,7 +9,7 @@ set -euo pipefail
 
 new=${1:-}
 readme=$(dirname "$0")/../README.md
-apps=(connectivity-accounts)
+apps=(connectivity-accounts connectivity-drive)
 
 mkdir /tmp/work
 pacman-key --init
