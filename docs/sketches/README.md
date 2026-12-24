@@ -35,22 +35,17 @@ Keyboard use, focus, screen readers and text resizing can only be checked in the
 
 ### Add an account
 
-The service's normal sign-in page opens in a window inside Accounts. You sign in there once, and the other apps share that session. Accounts does not save the password.
+Accounts uses the login that is already in the user's browser. This works on desktop only.
+
+- When the browsers hold several accounts for a service, the user picks which one to use.
+- When an account is missing, the user signs in to the service in the browser, and Accounts looks again.
+- The login gives full access to the account, so the app asks the user to confirm. The other apps share it.
+- It is the same login as in the browser, so signing out in one place may also sign the user out in the other.
+- A sign-in window inside Accounts, and sign-in on phones and on the web, come later if they are needed.
 
 ![Add an account, light](light/accounts-2-sign-in.png)
 
 ![Add an account, dark](dark/accounts-2-sign-in.png)
-
-### Import from browser
-
-Optional, desktop only, and only when the user starts it. It copies the session of one service from one browser profile.
-
-- The copied session gives full access to the account, so the app asks the user to confirm.
-- It may not be enough to decrypt Proton data. The user then signs in once on the Proton page. This is not tested yet.
-
-![Import from browser, light](light/accounts-2b-browser-import.png)
-
-![Import from browser, dark](dark/accounts-2b-browser-import.png)
 
 ### Security and recovery
 
@@ -242,7 +237,7 @@ iCloud Find Devices only. Proton has no such service. It covers your own and you
 
 ## Not decided yet
 
-- Whether a session imported from a browser is enough to decrypt Proton data.
+- Whether the login from the browser is enough to decrypt Proton data. If it is not, another way to sign in to Proton is needed sooner.
 - Which items have a web address of their own in each service. This is not checked yet.
 - Which map Find uses.
 - How the apps connect to the rest of KDE, such as Drive files in Dolphin.

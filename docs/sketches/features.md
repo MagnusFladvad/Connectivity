@@ -9,7 +9,7 @@ Sources, all read on 2026-12-23: the web apps themselves, looked at without chan
 - **page not opened**: the page exists, but was not opened, so it may hold more features than the sketch shows.
 - **New in Connectivity**: not a feature of the services.
 
-The steps of signing in happen on the service's own page, so the sketch only names them.
+The steps of signing in happen in the browser, so the sketch only names them. **Later** means that it is planned for when it is needed, not for the first version.
 
 ## All apps
 
@@ -27,8 +27,9 @@ The steps of signing in happen on the service's own page, so the sketch only nam
 | ☑ | Sign out of one or all accounts | Yes | Yes | [Accounts and app access](README.md#accounts-and-app-access) |
 | ☑ | Choose which apps use an account | New in Connectivity | New in Connectivity | [Accounts and app access](README.md#accounts-and-app-access) |
 | ☑ | Username, display name and password | Yes |  | [Accounts and app access](README.md#accounts-and-app-access) |
-| ☑ | Sign in once on the service's own page, shared with the other apps | New in Connectivity | New in Connectivity | [Add an account](README.md#add-an-account) |
-| ☑ | Import a sign-in from a browser (optional, desktop only) | New in Connectivity | New in Connectivity | [Import from browser](README.md#import-from-browser) |
+| ☑ | Use the login already in a browser, shared with the other apps (desktop only) | New in Connectivity | New in Connectivity | [Add an account](README.md#add-an-account) |
+| ☑ | Choose between several accounts and browsers | New in Connectivity | New in Connectivity | [Add an account](README.md#add-an-account) |
+| ☑ | Sign-in window inside Accounts, and sign-in on phones and the web | New in Connectivity, later | New in Connectivity, later | [Add an account](README.md#add-an-account) |
 | ☑ | Sign in with name and password | Yes | Yes | [Add an account](README.md#add-an-account) |
 | ☑ | Confirm with a code | Yes | Yes | [Add an account](README.md#add-an-account) |
 | ☑ | Confirm with a security key | Yes | Yes | [Add an account](README.md#add-an-account) |
