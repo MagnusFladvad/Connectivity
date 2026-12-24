@@ -8,7 +8,7 @@ set -euo pipefail
 
 new=$1
 readme=$(dirname "$0")/../README.md
-apps=(connectivity-accounts connectivity-drive)
+apps=(connectivity-accounts)
 site=http://localhost:8000
 
 pacman-key --init

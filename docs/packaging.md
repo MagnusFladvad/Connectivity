@@ -8,10 +8,10 @@ Connectivity is installed with pacman, from its own signed repository on GitHub 
 
 - **Version:** the workspace's version, the number of commits and the commit, such as `0.1.0_alpha.r42.gabc1234`. The version itself is set only in `Cargo.toml`.
 - **Contents:** the program in `/usr/bin`, and its launcher, icons and license. The program writes those files itself (`<app> package-files <folder>`), so they always match it.
-- **Nothing is started or enabled.** Drive needs Accounts, so pacman installs it too. Accounts' background service starts when an app needs it.
+- **Nothing is started or enabled.** Accounts' background service starts when an app needs it.
 - **After an update**, an app that was open keeps running the old version until it is closed and opened again.
 
-To add an app, add its name to `pkgname` and give it a `package_<name>` function, and add it to `apps` in [`packaging/test-install.sh`](../packaging/test-install.sh) and to the README's install command.
+To add an app, add its name to `pkgname` and give it a `package_<name>` function (with `depends+=('connectivity-accounts')` if it uses accounts), and add it to `apps` in [`packaging/test-install.sh`](../packaging/test-install.sh) and to the README's install command.
 
 To build the packages on your own computer:
 
@@ -57,7 +57,7 @@ GitHub also needs *Settings ▸ Pages ▸ Source* set to *GitHub Actions*.
 | Test | Where |
 | --- | --- |
 | pacman installs packages from a published site, refuses them before the key is trusted, and refuses a changed package. Old versions are dropped after five | `tools/connectivity-publish/tests/publish.rs` |
-| The recipe builds both packages, and `namcap` finds no errors in them | CI, *Build the packages* |
+| The recipe builds every package, and `namcap` finds no errors in them | CI, *Build the packages* |
 | The README's two commands run without questions on a clean Arch Linux and a clean CachyOS. Each app then opens its window, answers over MCP, and is removed without leaving files | `packaging/test-install.sh`, run by CI |
 
 Not covered, because containers have no desktop: the launcher and icons in Plasma, KWallet, and signing in through the browser.

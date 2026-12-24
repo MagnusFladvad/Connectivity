@@ -923,14 +923,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "connectivity-drive"
-version = "0.1.0-alpha"
-dependencies = [
- "dioxus",
- "dioxus-desktop",
-]
-
-[[package]]
 name = "connectivity-publish"
 version = "0.1.0-alpha"
 dependencies = [

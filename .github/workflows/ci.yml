@@ -5,7 +5,7 @@ name: CI
 
 on:
   push:
-    branches: [main, claude/project-thread-dz9vk9]
+    branches: [main]
   pull_request:
   workflow_dispatch:
   # Daily, so a vulnerability published since the last push still shows.
