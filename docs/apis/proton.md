@@ -1,13 +1,36 @@
 # Proton
 
-Marks are explained in the [README](README.md). Observed on 2026-12-24 in the Mail, Calendar, Drive and Account web apps. Not looked at in the browser: Pass, VPN, Wallet, Docs, Meet, Lumo.
+Marks are explained in the [README](README.md). Observed on 2026-12-24 in the Mail, Calendar, Drive, Docs, Meet and Account web apps. Calls that change data were made on a test account. Not looked at in the browser: Pass, VPN, Wallet, Lumo.
 
 ## Common to every app
 
 - **Base address (Observed):** each web app calls `/api/` on its own host, for example `mail.proton.me/api/`. All requests listed here returned 200.
-- **Response envelope (Observed):** JSON with a numeric `Code` next to the data.
+- **Response envelope (Observed):** JSON with a numeric `Code` next to the data. `1000` is success. Calls that take several items answer `1001`, with one `Code` per item under `Responses`, so each item must be checked.
 - **Sign-in (Read):** SRP, starting at `core/v4/auth`, then `auth/v4/2fa` when two-factor is on. Tokens are renewed at `auth/refresh`.
 - **Encryption (Read):** message bodies, event details, file names and file contents are end-to-end encrypted with OpenPGP, so a client needs the key hierarchy as well as the HTTP calls.
+
+### Signing in through the browser
+
+Is the browser's existing Proton login enough to read encrypted data? **Yes, without typing the password again**, according to Proton's source code. We have not tested it with our own code. The keys are locked with a "key password", which is derived from the account password, and there are two ways to get it:
+
+| | Hand-over approved in the browser (Read) | Copying the browser's stored session (Read) |
+| --- | --- | --- |
+| How | Our app opens Proton's own sign-in page, and Proton hands over a new session of our own | Our app reads the browser's cookies and local storage |
+| Key password | Sent back encrypted with a one-time key that our app made | In local storage under `ps-{number}`, encrypted. The key to it comes from GET `auth/v4/sessions/local/key`, using the cookies |
+| Session | Separate, and can be revoked by itself | Shared with the browser. Refresh tokens work once, so renewing it could sign the browser out |
+| Names itself honestly | Yes | No, it is the web app's session |
+| Used by | [Proton's Drive SDK](https://github.com/ProtonDriveApps/sdk/tree/main/incubating/account/js) for third-party apps | Proton's own web apps |
+
+Cookies alone are not enough in the second way: without the local storage entry, encrypted data stays locked.
+
+The hand-over is the better choice. Its steps:
+
+1. GET `auth/v4/sessions/forks`, without a session, gives a `Selector` and a `UserCode`.
+2. Open `account.proton.me/desktop/login` with the user code, a random 32-byte key and the client ID `external-drive` in the part after `#`, which the browser does not send to the server.
+3. Ask GET `auth/v4/sessions/forks/{selector}` every 5 seconds, for at most 10 minutes. `422` means not approved yet.
+4. The answer has the tokens and a `Payload`: the key password, encrypted with AES-256-GCM.
+
+Not known: whether a session made with `external-drive` also opens Mail, Calendar and Contacts. The SDK only covers Drive. This is the first thing to test on the test account.
 
 ### Headers
 
@@ -58,7 +81,22 @@ The event feed starts at `core/v4/events/latest` and continues at `core/v5/event
 
 A list response has `Code`, `Total`, `Limit`, `Stale`, `TasksRunning` and `Conversations` or `Messages`. A conversation entry has, among others, `ID`, `Subject`, `Senders`, `Recipients`, `NumMessages`, `NumUnread`, `NumAttachments`, `Time`, `Size`, `LabelIDs`, `Labels`, `AttachmentsMetadata` and `CategoryID`.
 
-Read, not observed because they change data: `mail/v4/messages` (POST, new draft), `mail/v4/messages/{id}` (POST, send), and PUT to `mail/v4/messages/` or `mail/v4/conversations/` followed by `read`, `unread`, `label`, `unlabel` or `delete`.
+Changing data (Observed):
+
+| Request | Purpose | Body |
+| --- | --- | --- |
+| POST `mail/v4/messages` | New draft | `Message` with `ToList`, `CCList`, `BCCList`, `Subject`, `Sender`, `AddressID`, `MIMEType`, `Body` and more. A reply adds `ParentID` and `Action` |
+| PUT `mail/v4/messages/{id}` | Save the draft again | Same |
+| POST `mail/v4/attachments` | Add an attachment | Not recorded |
+| POST `mail/v4/messages/{id}` | Send | Form fields, not JSON: `Packages[{type}][Body]`, `[Type]`, `[MIMEType]`, `[Addresses][{address}]`, and `DelaySeconds` |
+| PUT `mail/v4/messages/read` | Mark as read | `IDs` |
+| PUT `mail/v4/messages/label`, `/unlabel` | Star and unstar | `LabelID`, `IDs` |
+| PUT `mail/v4/conversations/label` | Archive, label, move to trash | `LabelID`, `IDs` |
+| PUT `mail/v4/messages/delete` | Delete a draft | `IDs`, `CurrentLabelID` |
+| PUT `mail/v4/conversations/delete` | Delete for good | `IDs`, `LabelID` |
+| POST `core/v4/labels`, DELETE `core/v4/labels/{id}` | Create and delete a label | `Name`, `Color`, `Type` |
+
+Moving is the same as labelling: folders, archive, trash and starred are all label IDs. Marking as read returned an `UndoToken`. Read: `unread` works like `read`.
 
 ## Contacts (Observed)
 
@@ -66,6 +104,12 @@ Read, not observed because they change data: `mail/v4/messages` (POST, new draft
 | --- | --- |
 | `contacts/v4/contacts?Page&PageSize` | Contact list |
 | `contacts/v4/contacts/emails?Page&PageSize` | Addresses used for autocomplete and groups |
+| `contacts/v4/contacts/{id}` | One contact, with its `Cards` |
+| POST `contacts/v4/contacts` | Create: `Contacts`, `Overwrite`, `Labels` |
+| PUT `contacts/v4/contacts/{id}` | Edit: all `Cards` again |
+| PUT `contacts/v4/contacts/delete` | Delete: `IDs` |
+
+A card has `Type`, `Data` and `Signature`. Sending a mail to a new address also created a contact by itself.
 
 ## Calendar (Observed)
 
@@ -77,8 +121,17 @@ Read, not observed because they change data: `mail/v4/messages` (POST, new draft
 | `calendar/v1/timezones` | Time zones |
 | `calendar/v1/booking` | Booking pages |
 | `calendar/v1/directory?Type` | Public calendars such as holidays |
+| `calendar/v1/{id}/events`, `calendar/v1/{id}/alarms` | Events and reminders |
+| `calendar/v1/{id}/modelevents/latest`, `calendar/v1/{id}/modelevents/{id}` | Change feed per calendar |
+| PUT `calendar/v1/{id}/events/sync` | Create, edit and delete events |
 
-Read: events are at `calendar/v1/{id}/events`, are written through PUT `calendar/v1/{id}/events/sync`, and each calendar has its own feed at `calendar/v1/{id}/modelevents/{id}`. No request for events was recorded.
+One address does all three changes, told apart by the entry in `Events`:
+
+- **Create:** `Event` without an `ID`, with a new `SharedKeyPacket`.
+- **Edit:** `ID` and `Event`, without a key packet.
+- **Delete:** `ID` and `DeletionReason`, without `Event`.
+
+An event is split into `SharedEventContent` and `CalendarEventContent`, each a list of parts with `Type`, `Data` and `Signature`.
 
 ## Drive and Photos (Observed)
 
@@ -95,9 +148,59 @@ Read: events are at `calendar/v1/{id}/events`, are written through PUT `calendar
 | GET `drive/volumes/{id}/photos`, `drive/photos/albums/shared-with-me` | Photo timeline and shared albums |
 | GET `drive/volumes/{id}/events/latest`, `drive/v2/volumes/{id}/events/{id}` | Change feed per volume |
 
+Changing data (Observed):
+
+| Request | Purpose |
+| --- | --- |
+| POST `drive/v2/volumes/{id}/folders` | Create a folder |
+| PUT `drive/v2/volumes/{id}/links/{id}/rename` | Rename. Sends `OriginalHash`, the hash of the old name |
+| PUT `drive/v2/volumes/{id}/links/{id}/move` | Move |
+| POST `drive/volumes/{id}/links/{id}/copy` | Copy |
+| POST `drive/v2/volumes/{id}/trash_multiple` | Move to trash |
+| PUT `drive/v2/volumes/{id}/trash/restore_multiple` | Restore |
+| POST `drive/v2/volumes/{id}/trash/delete_multiple` | Delete for good |
+| POST `drive/photos/volumes/{id}/albums`, DELETE `drive/photos/volumes/{id}/albums/{id}` | Create and delete an album |
+| POST `drive/photos/volumes/{id}/albums/{id}/add-multiple` | Add photos to an album |
+
+**Upload (Observed)** depends on size, with the limit at 128 KiB in the SDK (Read). A 22-byte file took one call, POST `drive/v2/volumes/{id}/files/small`, as a form with `Metadata` and `ContentBlock`. A 6 MB file took these steps:
+
+1. POST `drive/v2/volumes/{id}/files` creates a draft.
+2. GET `drive/v2/volumes/{id}/links/{id}/revisions/{id}/verification` gives a `VerificationCode`.
+3. POST `drive/blocks` asks for upload addresses, with a `Verifier.Token` for each block.
+4. POST `{storage host}/storage/blocks` sends each block as a form field `Block`.
+5. PUT `drive/v2/volumes/{id}/files/{id}/revisions/{id}` finishes the file with `ManifestSignature`.
+
+A photo takes the same steps, after POST `drive/volumes/{id}/photos/duplicates`, and step 5 has `Photo` with `ContentHash`, `CaptureTime` and `Tags`. Even a tiny photo did not use the small-file call.
+
+**Download (Observed):** GET `drive/v2/volumes/{id}/files/{id}/revisions/{id}` lists the blocks, which are then fetched from `{storage host}/storage/blocks`. Thumbnails come from POST `drive/volumes/{id}/thumbnails`.
+
+Not tested: sharing and public links, because they would open a file to others.
+
 Newer lists use `AnchorID` and `More` for paging. Listing a folder takes two steps: IDs first, details second. A details entry has `Link` plus `Folder`, `File`, `Album`, `Sharing` and `Membership`, where the parts that do not apply are `null`. `Link` holds the encrypted `Name`, `NodeKey`, `NodePassphrase` and their signatures.
 
 **Coming change (Read):** Proton plans to move Drive to a new encryption model around the end of 2026 or early 2027. Clients that only know the current model will then stop working until updated.
+
+## Docs
+
+| Request | Purpose | Mark |
+| --- | --- | --- |
+| GET `docs/recent` | Recent documents | Observed |
+| POST `drive/v2/volumes/{id}/documents` | Create. A document is a Drive item, so rename, move and trash work as in Drive | Observed, method Read |
+| `docs/volumes/{id}/documents/{id}/meta`, `/tokens`, `/threads` | Details, access to live editing, and comments | Observed |
+| `docs/volumes/{id}/documents/{id}/commits/{id}`, `/lock`, `/unlock` | Saved versions and locking | Read |
+
+Typing in a document sent no normal request. The change went out as binary data over a WebSocket to `docs-rts.proton.me` (Observed). A client that edits documents therefore needs that live protocol.
+
+## Meet
+
+| Request | Purpose | Mark |
+| --- | --- | --- |
+| `meet/v1/meetings`, `meet/v1/meetings/{id}`, `meet/v1/meetings/upcoming` | Meetings | Observed |
+| `meet/v1/user-settings` | Settings | Observed |
+| `meet/v1/events/latest`, `meet/v1/events/{id}` | Change feed | Observed |
+| POST `meet/v1/meetings`, PUT `/name`, PUT `/schedule`, DELETE `meet/v1/meetings/{id}` | Create, change and delete | Read |
+
+Opening Meet for the first time creates a personal room by itself. No call was joined.
 
 ## Existing projects
 
@@ -110,4 +213,4 @@ Newer lists use `AnchorID` and `More` for paging. Listing a folder takes two ste
 | [roman-16/proton-cli](https://github.com/roman-16/proton-cli) | Go | MIT | Unofficial client for Mail, Drive, Calendar, Pass, Meet and Contacts. Shows that one third-party client can cover all of them |
 | [emersion/hydroxide](https://codeberg.org/emersion/hydroxide) | Go | MIT | Unofficial Mail and Contacts bridge |
 
-These are references to learn from. Whether code may be copied depends on each licence, and none of them is in Rust.
+These are references to learn from. Whether code may be copied depends on each licence, and none of them is in Rust. What they do differently is in [Comparison](comparison.md).

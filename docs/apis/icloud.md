@@ -35,12 +35,12 @@ For the areas that Apple supports, its route is the safer first choice. Drive, P
 | Photos | `p{n}-ckdatabasews` | CloudKit, container `com.apple.photos.cloud` |
 | Notes | `p{n}-ckdatabasews` | CloudKit, container `com.apple.notes` |
 | Tasks | `p{n}-ckdatabasews` | CloudKit, container `com.apple.reminders`. Alarms are at `p{n}-remindersws`, `/rd/alarmtriggers/` and `/rd/state` |
-| Find | `p{n}-fmipweb` | `/fmipservice/client/web/initClient` |
+| Find | `p{n}-fmipweb` | `/fmipservice/client/web/initClient`, `/fmipservice/client/web/refreshClient` |
 | Accounts | `p{n}-setup` | `/setup/ws/1/storageUsageInfo`, `/setup/web/family/getFamilyDetails` |
 
 `retrieveItemDetailsInFolders` takes `drivewsid`, `partialData` and `includeHierarchy`. It answers with `drivewsid`, `docwsid`, `zone`, `name`, `etag`, `type`, `items`, `numberOfItems` and more.
 
-`initClient` for Find Devices answered `450`, so its data calls were not seen. We think this means that Apple wants the password again, but did not test it.
+`initClient` for Find Devices answers `450` when Apple wants the password again, even in a signed-in session. After the password was entered, `refreshClient` answered `200` and the devices and their locations appeared. No regular polling was seen in the following minute. The map itself comes from Apple's MapKit, with a token from `/setup/ws/1/mapkitToken`.
 
 ### CloudKit (Observed)
 

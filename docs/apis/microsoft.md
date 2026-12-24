@@ -1,6 +1,6 @@
 # Microsoft
 
-Marks are explained in the [README](README.md). Observed on 2026-12-24 in Outlook on the web with a personal account and with a work or school account, and in OneDrive with a work or school account only.
+Marks are explained in the [README](README.md). Observed on 2026-12-24 in Outlook on the web and OneDrive, each with a personal account and with a work or school account.
 
 ## Main finding (Read)
 
@@ -59,12 +59,14 @@ Most mailbox work goes through one address, where the `action` header names the 
 
 | Area | Operations with a personal account | Seen only with a work or school account |
 | --- | --- | --- |
-| Mail | `GetFolderChangeDigest`, `GetMailboxJunkEmailConfiguration`, `GetInboxRule` | `GetAttachmentPreviews` |
-| Calendar | `GetMailboxCalendarConfiguration` | `GetCalendarProcessing`, `GetPersonalSchedulingPage` |
+| Mail | `FindItem` (the message list), `FindFolder`, `GetFolderChangeDigest`, `GetMailboxJunkEmailConfiguration`, `GetInboxRule` | `GetAttachmentPreviews` |
+| Calendar | `GetMailboxCalendarConfiguration`, `GetFolder`, `GetReminders` | `GetCalendarProcessing`, `GetPersonalSchedulingPage` |
 | People | `FindItem`, `GetPersonalListsMapping`, `GetUnifiedGroupsSettings` | |
-| Account and updates | `GetMailboxByIdentity`, `SubscribeToNotification` | `GetAccountInformation`, `GetExtensibilityContext` |
+| Account and updates | `GetMailboxByIdentity`, `SubscribeToNotification`, `GetAccountInformation`, `GetExtensibilityContext` | |
 
-The operations are grouped by their names and by the screen that was open. "Seen only" does not mean that the other account type lacks the operation. Those that loaded the first message list and the events were not captured. To Do could not be recorded.
+The operations are grouped by their names and by the screen that was open. "Seen only" does not mean that the other account type lacks the operation. The call that loads calendar events is not confirmed: opening the calendar also called POST `outlook.live.com/outlookgatewayb2/graphql`, which may be it. To Do could not be recorded.
+
+Live updates come through `/owa/0/notificationchannel/negotiate` and `/owa/0/notificationchannel`. Outlook saves view options, such as the chosen calendar view, by itself while browsing.
 
 Header names on these calls, the same for both: `action`, `authorization`, `content-type`, `ms-cv`, `prefer`, `traceparent`, `tracestate`, `x-anchormailbox`, `x-client-version`, `x-owa-actionsource`, `x-owa-correlationid`, `x-owa-hosted-ux`, `x-owa-sessionid`, `x-owa-urlpostdata`, `x-req-source`, `x-tenantid`. Not every call sends all of them.
 
@@ -74,6 +76,15 @@ With a work or school account, Outlook also calls the public Graph API itself: `
 
 With a work or school account, OneDrive is a SharePoint site at `{tenant}-my.sharepoint.com/personal/{id}/`. The start page called `_api/v2.1/graphql`, `_api/v2.1/billingPolicies`, `_api/web/lists/{id}/items` and `_api/SP.OAuth.Token/{id}`.
 
+With a personal account it is the same kind of SharePoint site, on other hosts:
+
+| Host | Calls |
+| --- | --- |
+| `onedrive.live.com/personal/{id}/` | POST `_api/web/{id}/RenderListDataAsStream` (list of files), POST `_api/v2.1/graphql`, POST `_api/contextinfo` |
+| `my.microsoftpersonalcontent.com/personal/{id}/` | GET `_api/v2.1/drives/{id}/root`, GET `_api/v2.0/drive/sharedWithMe`, GET `_api/v2.1/sites/{id}/recyclebin/items` |
+
+Header names: `authorization`, `x-requestdigest`, `accept`, `content-type`, `prefer`, `application`, `scenario`, `scenariotype` and others.
+
 ### Compared with Graph
 
 | | Graph | Web app calls |
@@ -81,7 +92,7 @@ With a work or school account, OneDrive is a SharePoint site at `{tenant}-my.sha
 | Documented and versioned | Yes | No |
 | Needs our own client ID | Yes | No, but the client then poses as Microsoft's web app |
 | Sign-in | On Microsoft's page, with limited permissions | Would have to reuse the web app's session, which gives full access |
-| Same calls for personal and work accounts | Mostly | Outlook yes, at different addresses. OneDrive not known |
+| Same calls for personal and work accounts | Mostly | Outlook yes, at different addresses. OneDrive similar, on different hosts |
 
 ## Existing projects
 
