@@ -14,12 +14,14 @@ mod error;
 mod fork;
 mod node;
 mod secret;
+mod sharing;
 mod verification;
 mod xattr;
 
 pub use account::{import_public_key, key_passphrase, unlock_address_key, unlock_user_key};
 pub use content::{
     ContentKey, EncryptedBlock, NewContentKey, block_hash, decrypt_block, decrypt_content_key,
+    decrypt_thumbnail,
     encrypt_block, generate_content_key, manifest, sign_manifest, verification_token,
     verify_manifest,
 };
@@ -31,5 +33,10 @@ pub use node::{
 };
 pub use proton_rpgp::{AsPublicKeyRef, PrivateKey, PublicKey, SessionKey};
 pub use secret::Secret;
+pub use sharing::{
+    Invitation, LINK_PASSWORD_LENGTH, LinkLock, NewShare, accept_invitation, decrypt_link_password,
+    encrypt_invitation, generate_share, lock_link, new_link_password, open_with_link_password,
+    share_session_key, sign_external_invitation, verify_external_invitation, verify_invitation,
+};
 pub use verification::{Verification, Verified};
 pub use xattr::{FileXattr, decrypt_xattr, encrypt_xattr};

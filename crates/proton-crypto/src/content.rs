@@ -174,6 +174,27 @@ pub fn decrypt_block(
     })
 }
 
+/// Decrypts a thumbnail. Its hash is part of the manifest, but the manifest
+/// isn't at hand when only the thumbnail is fetched, so its own signature is
+/// checked against `signers`.
+pub fn decrypt_thumbnail(
+    encrypted: &[u8],
+    content_key: &ContentKey,
+    signers: &[PublicKey],
+) -> Result<Verified<Vec<u8>>, CryptoError> {
+    caught("thumbnail", || {
+        let decrypted = Decryptor::new(HAZARD_AEAD_PROFILE.clone())
+            .with_session_key(&content_key.0)
+            .with_verification_keys(signers)
+            .decrypt(encrypted, DataEncoding::Unarmored)
+            .map_err(|e| CryptoError::decrypt("thumbnail", e))?;
+        Ok(Verified {
+            verification: Verification::from_result(&decrypted.verification_result),
+            value: decrypted.data,
+        })
+    })
+}
+
 /// SHA-256 of an encrypted block.
 #[must_use]
 pub fn block_hash(encrypted: &[u8]) -> [u8; 32] {

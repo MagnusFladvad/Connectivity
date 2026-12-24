@@ -1,0 +1,29 @@
+[package]
+name = "connectivity-drive"
+description = "Your files in every account: the window, the web version, the command line and the MCP server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+async-trait.workspace = true
+proton-api.workspace = true
+proton-auth.workspace = true
+proton-drive.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+futures-util.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+proton-fake.workspace = true
+proton-testkit.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true
