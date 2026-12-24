@@ -34,6 +34,7 @@ zbus.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]
+app-testkit.workspace = true
 proton-drive.workspace = true
 proton-fake.workspace = true
 proton-testkit.workspace = true

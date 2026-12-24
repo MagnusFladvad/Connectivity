@@ -34,7 +34,7 @@ Word and PowerPoint have no equivalent of the Excel cell API that we found. Edit
 - Sign-in is OAuth 2.0 at `login.microsoftonline.com`. The user signs in on Microsoft's page, so our Accounts app never handles the password.
 - Graph needs a client ID, which comes from registering an app with Microsoft. We do not register one, see [Without a client ID](#without-a-client-id).
 - Changes can be fetched with delta queries, for example `/me/drive/root/delta`, instead of listing everything again.
-- [Outlook limits](https://learn.microsoft.com/en-us/graph/throttling-limits#outlook-service-limits), per app and mailbox: 10,000 requests in 10 minutes, 4 at the same time, and 150 MB of uploads in 5 minutes.
+- Limits on calls are in [Rate limits](rate-limits.md#microsoft).
 
 ### Without a client ID
 

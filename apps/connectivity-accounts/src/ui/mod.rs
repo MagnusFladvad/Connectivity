@@ -71,7 +71,8 @@ impl Shared {
         self.problem.set(None);
         self.said.set(String::new());
         let done = done.to_owned();
-        spawn(async move {
+        // Not tied to the dialog that asked, which closes at once.
+        dioxus::core::spawn_forever(async move {
             match action(client).await {
                 Ok(()) => self.said.set(done),
                 Err(failure) => self.problem.set(Some(failure.to_string())),
@@ -119,13 +120,14 @@ async fn watch(shared: &mut Shared) -> Result<std::convert::Infallible, Failure>
 
 #[component]
 fn Root() -> Element {
+    // They belong to the whole program, since `act` outlives any part of it.
     let shared = use_context_provider(|| Shared {
-        client: Signal::new(None),
-        accounts: Signal::new(Vec::new()),
-        page: Signal::new(Page::All(None)),
-        question: Signal::new(None),
-        problem: Signal::new(None),
-        said: Signal::new(String::new()),
+        client: Signal::new_in_scope(None, ScopeId::ROOT),
+        accounts: Signal::new_in_scope(Vec::new(), ScopeId::ROOT),
+        page: Signal::new_in_scope(Page::All(None), ScopeId::ROOT),
+        question: Signal::new_in_scope(None, ScopeId::ROOT),
+        problem: Signal::new_in_scope(None, ScopeId::ROOT),
+        said: Signal::new_in_scope(String::new(), ScopeId::ROOT),
     });
     use_future(move || follow(shared));
     let mut wanted = use_signal(String::new);
