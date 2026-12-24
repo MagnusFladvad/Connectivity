@@ -1,11 +1,15 @@
 //! The command line. Every setting in the window can be changed here too.
 
+use std::net::SocketAddr;
+use std::path::PathBuf;
 use std::time::Duration;
 
 use account_guard::State;
 use accounts_client::{AccountId, AccountInfo, Accounts, App, Failure, Service, SignInState};
+use app_ui::web::{Options, Web};
 use clap::{Parser, Subcommand, ValueEnum};
-use connectivity_accounts::{Hub, Server, setup, words};
+use connectivity_accounts::mcp::AccountTools;
+use connectivity_accounts::{Hub, Server, setup, ui, words};
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
@@ -15,6 +19,13 @@ type Outcome = Result<(), Box<dyn std::error::Error>>;
 pub struct Arguments {
     #[command(subcommand)]
     command: Option<Command>,
+}
+
+impl Arguments {
+    /// Whether to open the window: without a command.
+    pub fn is_window(&self) -> bool {
+        self.command.is_none()
+    }
 }
 
 /// On or off.
@@ -109,8 +120,25 @@ enum Command {
         /// Whether to
         told: Switch,
     },
+    /// Show Accounts in a browser, for a server or another device
+    Web {
+        /// Where to listen
+        #[arg(long, default_value = "127.0.0.1:8840")]
+        address: SocketAddr,
+        /// The address browsers use, if something in front adds HTTPS
+        #[arg(long)]
+        public: Option<String>,
+    },
+    /// Serve an AI assistant with MCP on stdin and stdout
+    Mcp,
     /// Run the background service (the apps start it themselves)
     Service,
+    /// Write the files a package needs
+    #[command(hide = true)]
+    PackageFiles {
+        /// The package's root
+        folder: PathBuf,
+    },
 }
 
 /// Runs a command.
@@ -118,8 +146,12 @@ pub async fn run(arguments: Arguments) -> Outcome {
     let Some(command) = arguments.command else {
         return Ok(());
     };
-    if let Command::Service = command {
-        return service().await;
+    match command {
+        Command::Service => return service().await,
+        Command::Mcp => return Ok(app_mcp::serve(&AccountTools).await?),
+        Command::Web { address, public } => return web(address, public).await,
+        Command::PackageFiles { folder } => return Ok(connectivity_accounts::ENTRY.write(&folder)?),
+        _ => {}
     }
     let accounts = Accounts::connect(App::Accounts).await?;
     let find = async |given: &str| find(&accounts.list().await?, given);
@@ -180,7 +212,8 @@ pub async fn run(arguments: Arguments) -> Outcome {
             let on = matches!(told, Switch::On);
             accounts.set_notify(&find(&account).await?, on).await?;
         }
-        Command::Service => {}
+        // Done above, without the service.
+        Command::Service | Command::Mcp | Command::Web { .. } | Command::PackageFiles { .. } => {}
     }
     Ok(())
 }
@@ -198,6 +231,20 @@ async fn service() -> Outcome {
         _ = ended.recv() => {}
     }
     Ok(())
+}
+
+async fn web(address: SocketAddr, public: Option<String>) -> Outcome {
+    let options = Options {
+        address,
+        public,
+        key_file: setup::folder().join("web-key"),
+    };
+    let web = Web::bind(ui::program(), &options, axum::Router::new()).await?;
+    println!(
+        "Open this link. Whoever has it can use your accounts:\n\n{}",
+        web.link()
+    );
+    Ok(web.run().await?)
 }
 
 /// The account the user means: by ID, name or address. Two that fit are an
@@ -237,7 +284,7 @@ fn show(account: &AccountInfo) {
 async fn sign_in(accounts: &Accounts, no_browser: bool) -> Outcome {
     let sign_in = accounts.begin_sign_in(Service::Proton).await?;
     println!("{}", words::FULL_ACCESS);
-    if no_browser || !connectivity_accounts::open_in_browser(&sign_in.url) {
+    if no_browser || !app_ui::desktop::open(&sign_in.url) {
         println!(
             "Open this page in your browser. It is only for you:\n\n{}\n",
             sign_in.url
