@@ -177,14 +177,28 @@ impl Drive {
         new_parent: &LinkId,
         name: &str,
     ) -> Result<Node, DriveError> {
+        self.copy_file_to(id, self, new_parent, name).await
+    }
+
+    /// [`Drive::copy_file`] into a folder of another drive of the same
+    /// account: out of an item someone shares with it, for example.
+    pub async fn copy_file_to(
+        &self,
+        id: &LinkId,
+        to: &Self,
+        new_parent: &LinkId,
+        name: &str,
+    ) -> Result<Node, DriveError> {
         let keys = self.link_keys(id).await?;
         keys.file_content()?;
-        let old_parent = keys.parent.clone().ok_or(DriveError::IsRoot)?;
-        let old_parent_key = self.link_keys(&old_parent).await?.keys.key.clone();
-        let target = self.link_keys(new_parent).await?;
+        let old_parent_key = match &keys.parent {
+            Some(parent) => self.link_keys(parent).await?.keys.key.clone(),
+            None => self.root_parent_key(id),
+        };
+        let target = to.link_keys(new_parent).await?;
         let target_hash_key = target.folder_hash_key(new_parent)?.clone();
         let target_key = target.keys.key.clone();
-        let signer = self.signer().key.clone();
+        let signer = to.signer().key.clone();
         let source = Arc::clone(&keys);
         let plain_name = name.to_owned();
         let (encrypted_name, hash, passphrase, signature) = drive::blocking(move || {
@@ -209,21 +223,21 @@ impl Drive {
         // only for a key that was signed anonymously.
         let anonymous = keys.anonymous_key;
         let request = CopyLink {
-            target_volume_id: self.volume_id().clone(),
+            target_volume_id: to.volume_id().clone(),
             target_parent_link_id: new_parent.clone(),
             name: encrypted_name,
             hash,
             node_passphrase: passphrase,
-            name_signature_email: self.signer().email.clone(),
+            name_signature_email: to.signer().email.clone(),
             node_passphrase_signature: anonymous.then_some(signature),
-            signature_email: anonymous.then(|| self.signer().email.clone()),
+            signature_email: anonymous.then(|| to.signer().email.clone()),
         };
         let copy = self
             .api()
             .copy_link(self.volume_id(), id, &request)
             .await
             .map_err(DriveError::from_api)?;
-        let listing = self.load_nodes(std::slice::from_ref(&copy)).await?;
+        let listing = to.load_nodes(std::slice::from_ref(&copy)).await?;
         listing
             .nodes
             .into_iter()

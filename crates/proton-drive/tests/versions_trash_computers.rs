@@ -217,3 +217,37 @@ async fn a_thumbnail_is_checked_and_decrypted() {
         "{refused:?}"
     );
 }
+
+#[tokio::test]
+async fn stored_details_are_read_without_asking_proton() {
+    let fake = proton_testkit::start().await;
+    let (api, keys) = proton_testkit::signed_in(&fake).await;
+    let api = Arc::new(api);
+    let drive = Drive::open(Arc::clone(&api), &keys, "test")
+        .await
+        .expect("opens");
+    let root = drive.root().link_id.clone();
+    let folder = drive.create_folder(&root, "Letters").await.expect("makes");
+    let file = drive
+        .upload_file(&folder.link_id, "a.txt", content(b"a"))
+        .await
+        .expect("uploads");
+    let both = [folder.link_id.clone(), file.link_id.clone()];
+    let stored = drive.load_nodes(&both).await.expect("loads").details;
+
+    let later = Drive::open(api, &keys, "test").await.expect("opens");
+    fake.clear_requests();
+    let read = later.read_details(stored.clone()).await.expect("reads");
+    assert_eq!(read.nodes.len(), 2);
+    assert!(read.nodes.iter().any(|node| node.name == "a.txt"));
+    assert!(fake.requests().is_empty());
+
+    let other = Drive::open(Arc::clone(later.api()), &keys, "test")
+        .await
+        .expect("opens");
+    let orphan = stored
+        .into_iter()
+        .filter(|d| d.link.link_id == file.link_id);
+    let read = other.read_details(orphan.collect()).await.expect("reads");
+    assert_eq!((read.nodes.len(), read.undecryptable.len()), (0, 1));
+}

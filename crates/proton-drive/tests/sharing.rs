@@ -7,7 +7,7 @@ use std::time::{Duration, UNIX_EPOCH};
 use drive_testkit::{EDIT, Friend, VIEW};
 use proton_auth::AccountKeys;
 use proton_drive::{
-    Access, Drive, DriveError, FileContent, LinkSettings, Node, Role, Verification,
+    Access, Drive, DriveError, FileContent, Letter, LinkSettings, Node, Role, Verification,
 };
 use proton_fake::{FakeProton, Fault};
 
@@ -68,16 +68,24 @@ async fn a_folder_is_shared_with_people_who_get_other_roles_and_lose_access() {
     assert!(none.people.is_empty() && none.link.is_none());
 
     s.drive
-        .invite(id, FRIEND, Role::Viewer, Some("Have a look"))
+        .invite(
+            id,
+            FRIEND,
+            Role::Viewer,
+            Letter {
+                message: Some("Have a look"),
+                names_item: false,
+            },
+        )
         .await
         .expect("invites");
     s.drive
-        .invite(id, OUTSIDER, Role::Editor, None)
+        .invite(id, OUTSIDER, Role::Editor, Letter::default())
         .await
         .expect("invites someone without Proton");
     let again = s
         .drive
-        .invite(id, "Friend@proton.me", Role::Editor, None)
+        .invite(id, "Friend@proton.me", Role::Editor, Letter::default())
         .await;
     assert!(
         matches!(again, Err(DriveError::AlreadyInvited(_))),
@@ -147,7 +155,7 @@ async fn an_outside_invitation_is_completed_only_if_it_is_ours() {
     let folder = s.folder("Trip").await;
     let id = &folder.link_id;
     s.drive
-        .invite(id, OUTSIDER, Role::Editor, None)
+        .invite(id, OUTSIDER, Role::Editor, Letter::default())
         .await
         .expect("invites");
     s.fake.register_invited(OUTSIDER);
@@ -168,7 +176,12 @@ async fn an_outside_invitation_is_completed_only_if_it_is_ours() {
     // An address nobody here invited: its signature is another's.
     let other = s.folder("Other").await;
     s.drive
-        .invite(&other.link_id, "a@example.com", Role::Viewer, None)
+        .invite(
+            &other.link_id,
+            "a@example.com",
+            Role::Viewer,
+            Letter::default(),
+        )
         .await
         .expect("invites");
     s.fake.change_invited("a@example.com", FRIEND);
@@ -244,7 +257,7 @@ async fn stopping_ends_the_link_and_everyones_access() {
         .await
         .expect("makes a link");
     s.drive
-        .invite(id, FRIEND, Role::Viewer, None)
+        .invite(id, FRIEND, Role::Viewer, Letter::default())
         .await
         .expect("invites");
     s.drive.stop_sharing(id).await.expect("stops");
@@ -261,7 +274,7 @@ async fn an_item_shared_meanwhile_uses_that_share() {
     let s = setup().await;
     let folder = s.folder("Trip").await;
     s.drive
-        .invite(&folder.link_id, FRIEND, Role::Viewer, None)
+        .invite(&folder.link_id, FRIEND, Role::Viewer, Letter::default())
         .await
         .expect("invites");
     s.drive
@@ -276,7 +289,12 @@ async fn an_item_shared_meanwhile_uses_that_share() {
 
     let root = s
         .drive
-        .invite(&s.drive.root().link_id, FRIEND, Role::Viewer, None)
+        .invite(
+            &s.drive.root().link_id,
+            FRIEND,
+            Role::Viewer,
+            Letter::default(),
+        )
         .await;
     assert!(matches!(root, Err(DriveError::IsRoot)), "{root:?}");
     s.fake.inject(Fault::ApiError {
@@ -330,6 +348,16 @@ async fn an_invitation_is_read_accepted_used_and_left() {
         .expect("uploads");
     let listed = cabin.list_folder(&root.link_id).await.expect("lists");
     assert_eq!(listed.nodes.len(), 1);
+    // A copy in the account's own files, made by Proton.
+    let mine = s.drive.root().link_id.clone();
+    let copy = cabin
+        .copy_file_to(&file.link_id, &s.drive, &mine, "my list.txt")
+        .await
+        .expect("copies");
+    assert_eq!(copy.parent_id, Some(mine));
+    let mut out = Vec::new();
+    s.drive.download(&copy, &mut out).await.expect("downloads");
+    assert_eq!(out, b"wood");
     let mut out = Vec::new();
     cabin
         .download(&listed.nodes[0], &mut out)

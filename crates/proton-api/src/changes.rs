@@ -96,7 +96,7 @@ pub struct MoveMultiple {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct CopyLink {
-    /// The volume the copy goes to (the same one).
+    /// The volume the copy goes to.
     #[serde(rename = "TargetVolumeID")]
     pub target_volume_id: VolumeId,
     /// The folder the copy goes in.

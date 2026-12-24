@@ -60,6 +60,15 @@ impl Person {
     }
 }
 
+/// What the email of an invitation says.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Letter<'a> {
+    /// A message from the inviter.
+    pub message: Option<&'a str>,
+    /// Whether it has the item's name.
+    pub names_item: bool,
+}
+
 /// A public link, ready to show.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SharedLink {
@@ -305,15 +314,15 @@ impl Drive {
         })
     }
 
-    /// Invites someone to an item; Proton sends them an email with `message`.
-    /// Proton can read the message, but not the item's name or content.
+    /// Invites someone to an item. Proton sends them `letter` by email, and can
+    /// read it; the item's name is only in it if the letter says so.
     /// Calls: 6 or 7.
     pub async fn invite(
         &self,
         item: &LinkId,
         email: &str,
         role: Role,
-        message: Option<&str>,
+        letter: Letter<'_>,
     ) -> Result<(), DriveError> {
         let key = self.api().sharing_key(email).await?;
         let (share, session) = self.ensure_shared(item).await?;
@@ -322,8 +331,12 @@ impl Drive {
             return Err(DriveError::AlreadyInvited(email.to_owned()));
         }
         let details = InvitationEmail {
-            message: message.map(str::to_owned),
-            item_name: None,
+            message: letter.message.map(str::to_owned),
+            item_name: if letter.names_item {
+                Some(self.link_keys(item).await?.name.clone())
+            } else {
+                None
+            },
         };
         if let Some(key) = key {
             return self

@@ -608,19 +608,28 @@ dependencies = [
 name = "connectivity-drive"
 version = "0.1.0-alpha"
 dependencies = [
+ "account-guard",
+ "accounts-client",
+ "app-mcp",
  "async-trait",
+ "chrono",
+ "clap",
+ "connectivity-accounts",
+ "drive-testkit",
  "futures-util",
  "proton-api",
  "proton-auth",
  "proton-drive",
  "proton-fake",
  "proton-testkit",
+ "rand 0.9.5",
  "serde",
  "serde_json",
  "tempfile",
  "thiserror 2.0.24",
  "tokio",
  "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

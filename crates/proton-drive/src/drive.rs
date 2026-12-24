@@ -499,6 +499,32 @@ impl Drive {
         Ok(listing)
     }
 
+    /// Decrypts details that were stored earlier. Calls: none, except one per
+    /// signer not met before. What hangs from a link that isn't among them, or
+    /// known already, comes back as undecryptable.
+    pub async fn read_details(&self, stored: Vec<LinkDetails>) -> Result<Listing, DriveError> {
+        self.book
+            .resolve(&self.api, stored.iter().flat_map(signer_emails))
+            .await?;
+        let stored: HashMap<LinkId, LinkDetails> = stored
+            .into_iter()
+            .map(|details| (details.link.link_id.clone(), details))
+            .collect();
+        let mut listing = Listing::default();
+        let mut raw = stored.clone();
+        for (id, result) in self.decrypt_all(stored).await {
+            match (result, raw.remove(&id)) {
+                (Ok(node), Some(details)) => {
+                    listing.nodes.push(node);
+                    listing.details.push(details);
+                }
+                (Ok(_), None) => {}
+                (Err(error), _) => listing.undecryptable.push((id, error)),
+            }
+        }
+        Ok(listing)
+    }
+
     /// Lists a folder's children (drafts left out). Calls: one per page of
     /// children, then ⌈children/100⌉ details calls.
     pub async fn list_folder(&self, folder: &LinkId) -> Result<Listing, DriveError> {
