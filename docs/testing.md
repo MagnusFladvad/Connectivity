@@ -29,7 +29,7 @@ The tests need no account and no network. They need Chromium or Chrome for the p
 
 ## Rules for real accounts
 
-[Rules 4, 19 and 20](rules.md) apply. Writes go to the Proton test account only. Never cause a block on purpose: that is what the fake is for.
+The [development practices](development.md) and [account protection](apis/account-protection.md) apply. Writes go to the Proton test account only. Never cause a block on purpose: that is what the fake is for.
 
 ## Try an app without an account
 
