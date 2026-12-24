@@ -18,6 +18,7 @@ mod platform;
 mod program;
 pub mod theme;
 pub mod web;
+pub mod words;
 
 pub use platform::{Platform, use_platform};
 pub use program::Program;

@@ -186,6 +186,7 @@ name = "app-ui"
 version = "0.1.0-alpha"
 dependencies = [
  "axum",
+ "chrono",
  "dioxus",
  "dioxus-desktop",
  "dioxus-liveview",
@@ -929,6 +930,7 @@ dependencies = [
  "account-guard",
  "accounts-client",
  "app-mcp",
+ "app-ui",
  "async-trait",
  "chrono",
  "clap",

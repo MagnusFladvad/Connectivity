@@ -108,7 +108,7 @@ mod tests {
     fn a_long_name_is_cut_and_keeps_its_ending() {
         let name = local_name(&format!("{}.pdf", "å".repeat(300)));
         assert!(name.len() <= 240, "{}", name.len());
-        assert!(name.ends_with(".pdf"));
+        assert_eq!(&name[name.len() - 4..], ".pdf");
     }
 
     #[test]

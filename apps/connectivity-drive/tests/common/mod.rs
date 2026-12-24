@@ -37,7 +37,7 @@ pub async fn sign_in(fake: &FakeProton, service: &TestService) -> AccountId {
         match accounts.sign_in_state(&begun.id).await.expect("known") {
             SignInState::Done(id) => return id,
             SignInState::Waiting => tokio::time::sleep(Duration::from_millis(10)).await,
-            other => panic!("the sign-in ended as {other:?}"),
+            SignInState::Failed(why) => panic!("the sign-in failed: {why}"),
         }
     }
     panic!("the sign-in never ended");
