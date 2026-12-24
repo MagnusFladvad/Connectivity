@@ -37,7 +37,7 @@ cargo test --workspace -- --ignored --test-threads=1
 - `CONNECTIVITY_TEST_FRIEND` is the address of a second person who agreed to get test invitations by email. Without it, the test that invites someone sends nothing and says so.
 - They cover signing in and renewing a session, pausing and resuming, folders, files of every size, resumed downloads, renaming, moving, copying, versions, the trash, public links, invitations sent, search, transfers, and Drive's commands, MCP tools and pages.
 
-[Rules 4, 19 and 20](rules.md) apply. Never use another account, and never cause a block on purpose.
+Never use another account, and never cause a block on purpose ([account protection](apis/account-protection.md)).
 
 CI never runs these tests, because it has no account to sign in with. They run only by hand, so a green pull request says nothing about them.
 
