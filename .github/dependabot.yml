@@ -1,0 +1,23 @@
+# Weekly updates of the crates and of CI's actions, one pull request each. A
+# release is taken only once it is a week old, as bad ones are usually caught
+# and withdrawn by then.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      crates:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]

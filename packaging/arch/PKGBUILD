@@ -1,0 +1,63 @@
+# Maintainer: Magnus <https://github.com/MagnusFladvad>
+#
+# One recipe, one package per app (docs/packaging.md). The apps share most of
+# their code, so they are compiled together and packaged separately.
+
+pkgbase=connectivity
+pkgname=('connectivity-accounts')
+pkgver=0.1.0_alpha.r0.g0000000
+pkgrel=1
+arch=('x86_64')
+url='https://github.com/MagnusFladvad/Connectivity'
+license=('GPL-3.0-only')
+# What every app's window and background service need.
+depends=(
+  'dbus'
+  'gcc-libs'
+  'glibc'
+  'gtk3'
+  'hicolor-icon-theme'
+  'openssl'
+  'webkit2gtk-4.1'
+  'xdotool'
+)
+makedepends=('cargo' 'git')
+# makepkg's LTO turns the C parts of crates (ring) into GCC bitcode that Rust's
+# linker can't read. No separate debug-symbols packages.
+options=('!lto' '!debug')
+source=("$pkgbase::git+$url.git#branch=main")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd "$pkgbase"
+  local version
+  version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+  printf '%s.r%s.g%s' "${version//-/_}" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+prepare() {
+  cd "$pkgbase"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc --print host-tuple)"
+}
+
+build() {
+  cd "$pkgbase"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$srcdir/target}"
+  cargo build --frozen --release "${pkgname[@]/#/--package=}"
+}
+
+# Installs one app: its program, then the launcher, icons and license that the
+# program writes itself, so they always match it.
+_package_app() {
+  local program="${CARGO_TARGET_DIR:-$srcdir/target}/release/$1"
+  install -Dm755 "$program" "$pkgdir/usr/bin/$1"
+  "$program" package-files "$pkgdir"
+}
+
+package_connectivity-accounts() {
+  pkgdesc='Sign in to your services once, for all Connectivity apps'
+  optdepends=('kwallet: keeps your sign-ins in the keyring (or gnome-keyring)')
+  _package_app connectivity-accounts
+}
