@@ -46,14 +46,15 @@ jobs:
         run: cargo fmt --all --check
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      # The ignored tests too: they need this container's pacman, or a
-      # keyring, here a throwaway one.
+      # With a throwaway keyring. Of the ignored tests, only the one that needs
+      # this container's pacman: the others call Proton (docs/testing.md), and
+      # no account is signed in here.
       - name: Tests
         run: |
           export XDG_RUNTIME_DIR=$(mktemp -d)
           mkdir -p "$HOME/.local/share/keyrings"
           printf login >"$HOME/.local/share/keyrings/default"
-          dbus-run-session -- sh -c 'printf ci | gnome-keyring-daemon --unlock --components=secrets >/dev/null && cargo test --workspace --locked -- --include-ignored'
+          dbus-run-session -- sh -c 'printf ci | gnome-keyring-daemon --unlock --components=secrets >/dev/null && cargo test --workspace --locked && cargo test --locked -p connectivity-publish -- --ignored'
       - name: Oldest supported Rust
         run: |
           oldest=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)

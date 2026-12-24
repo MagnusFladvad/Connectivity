@@ -229,6 +229,24 @@ impl ApiClient {
         keys.extend(response.unverified.map(|u| u.keys).unwrap_or_default());
         Ok(keys)
     }
+
+    /// The same call, for the key to encrypt to when sharing with someone:
+    /// `None` if they have no Proton account. Never cached, as keys change.
+    pub async fn sharing_key(&self, email: &str) -> Result<Option<PublicAddressKey>, ApiError> {
+        /// Key flag: may encrypt.
+        const MAY_ENCRYPT: u8 = 2;
+        let path = format!(
+            "core/v4/keys/all?InternalOnly=1&Email={}",
+            query_escape(email)
+        );
+        let response: PublicKeysResponse = self.get(&path).await?;
+        // Keys Proton couldn't verify aren't a Proton account's.
+        Ok(response
+            .address
+            .into_iter()
+            .flat_map(|address| address.keys)
+            .find(|key| key.flags & MAY_ENCRYPT != 0))
+    }
 }
 
 /// Percent-encodes a query value.

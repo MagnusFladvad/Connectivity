@@ -1,0 +1,46 @@
+[package]
+name = "connectivity-drive"
+description = "Your files in every account: the window, the web version, the command line and the MCP server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+account-guard.workspace = true
+accounts-client.workspace = true
+app-mcp.workspace = true
+app-ui.workspace = true
+async-trait.workspace = true
+axum.workspace = true
+base64.workspace = true
+chrono.workspace = true
+clap.workspace = true
+dioxus = { workspace = true, features = ["document"] }
+dirs.workspace = true
+futures-util.workspace = true
+proton-api.workspace = true
+proton-auth.workspace = true
+proton-drive.workspace = true
+rand.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+zip.workspace = true
+
+[dev-dependencies]
+app-testkit.workspace = true
+connectivity-accounts.workspace = true
+proton-testkit.workspace = true
+reqwest.workspace = true
+
+[lints]
+workspace = true

@@ -21,8 +21,10 @@ mod links;
 mod pins;
 mod session;
 mod shares;
+mod sharing;
 mod signs;
 mod storage;
+mod thumbnails;
 mod upload;
 mod versions;
 
@@ -32,19 +34,26 @@ pub use changes::{
     CopyLink, CreateFolder, MOVE_BATCH, MoveItem, MoveMultiple, RenameLink, TRASH_BATCH,
 };
 pub use client::{ApiClient, ApiClientConfig, PROTON};
-pub use computers::{Computer, ComputerSystem, Share};
+pub use computers::{Computer, ComputerSystem, Share, ShareMembership};
 pub use download::{BLOCKS_PAGE, BlockLocation, RevisionBlocks, Thumbnail};
 pub use error::{ApiError, LinkResult};
 pub use events::{EventType, VolumeEvent, VolumeEvents};
 pub use ids::{AddressId, EventId, LinkId, RevisionId, ShareId, VolumeId};
 pub use links::{
     ActiveRevision, AvailableHashes, Children, DETAILS_BATCH, FileDetails, FolderDetails,
-    LinkCommon, LinkDetails, LinkState, LinkType, PendingHash, TRASH_PAGE,
+    LinkCommon, LinkDetails, LinkMembership, LinkSharing, LinkState, LinkType, PendingHash,
+    TRASH_PAGE,
 };
 pub use pins::{MISMATCH as PIN_MISMATCH, PINS_CHECKED, PROTON_PINS};
 pub use session::{Renewer, Session, SessionSaver};
 pub use shares::{MyFiles, MyFilesShare, Volume};
+pub use sharing::{
+    CreateShare, ExternalInvitation, InvitationEmail, InvitationKind, InvitedLink, InvitedShare,
+    Member, Modulus, NewExternalInvitation, NewInvitation, PendingInvitation, PublicLink,
+    PublicLinkSettings, ReceivedInvitation, Role, SavedLink, SavedLinkToken, SharedWithMe,
+};
 pub use storage::StorageTarget;
+pub use thumbnails::{THUMBNAILS_BATCH, ThumbnailLocation};
 pub use upload::{
     BLOCKS_PER_REQUEST, BlockUploadRequest, CommitRevision, CreateFileDraft, FileDraft,
     NewSmallFile, NewSmallRevision, SMALL_FILE_LIMIT, UploadedBlock, VerificationData,

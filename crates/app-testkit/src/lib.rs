@@ -9,7 +9,7 @@
 //! program file.
 
 use std::fmt::Write as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
@@ -17,7 +17,7 @@ use chromiumoxide::browser::{Browser, BrowserConfig};
 use chromiumoxide::cdp::browser_protocol::accessibility::{AxNode, QueryAxTreeParams};
 use chromiumoxide::cdp::browser_protocol::dom::{
     BackendNodeId, FocusParams, GetBoxModelParams, GetDocumentParams, ResolveNodeParams,
-    ScrollIntoViewIfNeededParams,
+    ScrollIntoViewIfNeededParams, SetFileInputFilesParams,
 };
 use chromiumoxide::cdp::browser_protocol::emulation::{
     MediaFeature, SetDeviceMetricsOverrideParams, SetEmulatedMediaParams,
@@ -34,8 +34,9 @@ use futures_util::StreamExt;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, Command};
 
-/// How long something may take to appear.
-const PATIENCE: Duration = Duration::from_secs(10);
+/// How long something may take to appear. Longer than the calls to a service
+/// that can't be reached are tried.
+const PATIENCE: Duration = Duration::from_secs(25);
 
 /// An app's own program, serving its web page.
 pub struct Site {
@@ -326,6 +327,22 @@ impl Page {
             .execute(InsertTextParams::new(text))
             .await
             .expect("the text is written");
+    }
+
+    /// Chooses a file in the file field with this ID, as the browser's own
+    /// window would.
+    ///
+    /// # Panics
+    ///
+    /// If there is no such field.
+    pub async fn choose(&self, id: &str, file: &Path) {
+        let field = self.tab.find_element(format!("#{id}")).await;
+        let choose = SetFileInputFilesParams::builder()
+            .file(file.to_string_lossy())
+            .backend_node_id(field.expect("the field is there").backend_node_id)
+            .build();
+        let choose = choose.expect("a file is named");
+        self.tab.execute(choose).await.expect("the file is chosen");
     }
 
     /// Presses a key: `Enter`, `Escape`, `Tab` or `Space`.

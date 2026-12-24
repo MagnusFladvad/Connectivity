@@ -180,7 +180,7 @@ Newer lists use `AnchorID` and `More` for paging. Listing a folder takes two ste
 
 ### Calls only our own client makes
 
-`proton-api` makes these as well. They were not seen in the web app's traffic, so all are Read, from the [Drive SDK](https://github.com/ProtonDriveApps/sdk) or Proton's web clients, and tested against our fake server.
+`proton-api` makes these as well. They were not seen in the web app's traffic, so all are Read, from the [Drive SDK](https://github.com/ProtonDriveApps/sdk) or Proton's web clients. The [live tests](../testing.md#against-the-real-proton) make most of them.
 
 | Request | Purpose |
 | --- | --- |

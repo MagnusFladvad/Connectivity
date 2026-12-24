@@ -24,11 +24,5 @@ tracing.workspace = true
 webpki-roots.workspace = true
 zeroize.workspace = true
 
-[dev-dependencies]
-# Paused time for the bandwidth limit's tests.
-tokio = { workspace = true, features = ["test-util"] }
-proton-fake.workspace = true
-sha2.workspace = true
-
 [lints]
 workspace = true

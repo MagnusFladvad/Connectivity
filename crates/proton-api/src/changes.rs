@@ -44,12 +44,13 @@ pub struct CreateFolder {
 pub struct RenameLink {
     /// New name, encrypted with the old name's session key.
     pub name: String,
-    /// New name hash.
-    pub hash: String,
+    /// New name hash. A root folder has none, as it has no siblings.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hash: Option<String>,
     /// The signing address's email.
     pub name_signature_email: String,
     /// The hash the client last saw; Proton refuses (code 2000) if it changed.
-    pub original_hash: String,
+    pub original_hash: Option<String>,
 }
 
 /// One link in a move.
@@ -95,7 +96,7 @@ pub struct MoveMultiple {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct CopyLink {
-    /// The volume the copy goes to (the same one).
+    /// The volume the copy goes to.
     #[serde(rename = "TargetVolumeID")]
     pub target_volume_id: VolumeId,
     /// The folder the copy goes in.

@@ -9,7 +9,7 @@ use proton_api::{
     CopyLink, CreateFolder, LinkId, LinkResult, MOVE_BATCH, MoveItem, MoveMultiple, RenameLink,
     TRASH_BATCH,
 };
-use proton_crypto::{NodeKind, PrivateKey};
+use proton_crypto::{NodeKind, PrivateKey, Secret};
 
 use crate::DriveError;
 use crate::drive::{self, Drive, LinkKeys};
@@ -118,6 +118,20 @@ impl Drive {
         let parent_keys = self.link_keys(&parent).await?;
         let parent_hash_key = parent_keys.folder_hash_key(&parent)?.clone();
         let parent_key = parent_keys.keys.key.clone();
+        self.rename_under(id, new_name, &keys, parent_key, Some(parent_hash_key))
+            .await
+    }
+
+    /// Renames an item under a parent whose keys are known. A root folder has
+    /// no siblings, so no hash.
+    pub(crate) async fn rename_under(
+        &self,
+        id: &LinkId,
+        new_name: &str,
+        keys: &LinkKeys,
+        parent_key: PrivateKey,
+        parent_hash_key: Option<Secret>,
+    ) -> Result<(), DriveError> {
         let signer = self.signer().key.clone();
         let old_name = keys.encrypted_name.clone();
         let plain_name = new_name.to_owned();
@@ -128,7 +142,7 @@ impl Drive {
                 proton_crypto::encrypt_name(&plain_name, &parent_key, Some(&session), &signer)?;
             Ok((
                 encrypted,
-                proton_crypto::lookup_hash(&plain_name, parent_hash_key.as_bytes()),
+                parent_hash_key.map(|key| proton_crypto::lookup_hash(&plain_name, key.as_bytes())),
             ))
         })
         .await?;
@@ -136,16 +150,16 @@ impl Drive {
             name: encrypted_name.clone(),
             hash: hash.clone(),
             name_signature_email: self.signer().email.clone(),
-            original_hash: keys.name_hash.clone().unwrap_or_default(),
+            original_hash: keys.name_hash.clone(),
         };
         self.api()
             .rename_link(self.volume_id(), id, &request)
             .await
             .map_err(DriveError::from_api)?;
-        let mut renamed = LinkKeys::clone(&keys);
+        let mut renamed = LinkKeys::clone(keys);
         new_name.clone_into(&mut renamed.name);
         renamed.encrypted_name = encrypted_name;
-        renamed.name_hash = Some(hash);
+        renamed.name_hash = hash;
         self.remember(id.clone(), renamed);
         Ok(())
     }
@@ -163,14 +177,28 @@ impl Drive {
         new_parent: &LinkId,
         name: &str,
     ) -> Result<Node, DriveError> {
+        self.copy_file_to(id, self, new_parent, name).await
+    }
+
+    /// [`Drive::copy_file`] into a folder of another drive of the same
+    /// account: out of an item someone shares with it, for example.
+    pub async fn copy_file_to(
+        &self,
+        id: &LinkId,
+        to: &Self,
+        new_parent: &LinkId,
+        name: &str,
+    ) -> Result<Node, DriveError> {
         let keys = self.link_keys(id).await?;
         keys.file_content()?;
-        let old_parent = keys.parent.clone().ok_or(DriveError::IsRoot)?;
-        let old_parent_key = self.link_keys(&old_parent).await?.keys.key.clone();
-        let target = self.link_keys(new_parent).await?;
+        let old_parent_key = match &keys.parent {
+            Some(parent) => self.link_keys(parent).await?.keys.key.clone(),
+            None => self.root_parent_key(id),
+        };
+        let target = to.link_keys(new_parent).await?;
         let target_hash_key = target.folder_hash_key(new_parent)?.clone();
         let target_key = target.keys.key.clone();
-        let signer = self.signer().key.clone();
+        let signer = to.signer().key.clone();
         let source = Arc::clone(&keys);
         let plain_name = name.to_owned();
         let (encrypted_name, hash, passphrase, signature) = drive::blocking(move || {
@@ -195,21 +223,21 @@ impl Drive {
         // only for a key that was signed anonymously.
         let anonymous = keys.anonymous_key;
         let request = CopyLink {
-            target_volume_id: self.volume_id().clone(),
+            target_volume_id: to.volume_id().clone(),
             target_parent_link_id: new_parent.clone(),
             name: encrypted_name,
             hash,
             node_passphrase: passphrase,
-            name_signature_email: self.signer().email.clone(),
+            name_signature_email: to.signer().email.clone(),
             node_passphrase_signature: anonymous.then_some(signature),
-            signature_email: anonymous.then(|| self.signer().email.clone()),
+            signature_email: anonymous.then(|| to.signer().email.clone()),
         };
         let copy = self
             .api()
             .copy_link(self.volume_id(), id, &request)
             .await
             .map_err(DriveError::from_api)?;
-        let listing = self.load_nodes(std::slice::from_ref(&copy)).await?;
+        let listing = to.load_nodes(std::slice::from_ref(&copy)).await?;
         listing
             .nodes
             .into_iter()

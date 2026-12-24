@@ -79,6 +79,16 @@ fn session(tokens: &Tokens) -> Session {
 }
 
 impl Accounts {
+    /// What lets an account's calls through: a client for any service asks it
+    /// before every call. Sends nothing itself.
+    #[must_use]
+    pub fn gate(&self, account: &AccountId) -> Arc<dyn Gate> {
+        Arc::new(RemoteGate {
+            accounts: self.clone(),
+            account: account.clone(),
+        })
+    }
+
     /// A client for a Proton account, and the account's unlocked keys. The
     /// client asks the service before every call and gets renewed sessions
     /// from it. Calls: 2 (the keys).
@@ -104,6 +114,9 @@ impl Accounts {
                 proton_auth::AuthError::Api(ApiError::Stopped(refusal)) => {
                     Failure::Stopped(refusal)
                 }
+                proton_auth::AuthError::Api(error) if error.is_offline() => Failure::Service(
+                    "Can't reach Proton. Check your internet connection.".to_owned(),
+                ),
                 other => Failure::Service(other.to_string()),
             })?;
         Ok((Arc::new(api), keys))
