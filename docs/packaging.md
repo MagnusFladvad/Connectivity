@@ -34,6 +34,8 @@ Every push to `main` that passes all checks is published by [CI](../.github/work
 
 [`connectivity-publish`](../tools/connectivity-publish/src/main.rs) builds the site and, once it is live, checks every signature. Pages is always replaced as a whole, so the tool first copies what is live. If it can't read the live site it stops, and what is published stays.
 
+The programs use Arch's own libraries, such as OpenSSL and WebKitGTK. If Arch replaces one with an incompatible version, the packages have to be built again: push to `main`.
+
 To go back to an older version, pick a file from `history`:
 
 ```bash
@@ -43,6 +45,8 @@ sudo pacman -U https://magnusfladvad.github.io/Connectivity/x86_64/<file>
 ## The signing key
 
 One ed25519 key signs the packages and the database, and nothing else. pacman refuses anything not signed with it. The private half is only in the repository secret `PACKAGE_SIGNING_KEY` and in the owner's own backup. Without the secret, CI builds and tests the packages but publishes nothing.
+
+CI refuses to publish with any key other than the one whose fingerprint is in the README.
 
 If the key is lost or leaked, make a new one, replace the secret, and put the new fingerprint in the README. Every user then runs the README's first command again.
 

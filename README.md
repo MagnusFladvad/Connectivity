@@ -11,7 +11,7 @@ For CachyOS and other Arch-based systems (x86_64). Paste each command into a ter
 **1. Add the repository.** This is needed once.
 
 ```bash
-sudo sh -c 'set -e; key=$(mktemp); curl -fsSL https://magnusfladvad.github.io/Connectivity/connectivity-packages.asc -o "$key"; pacman-key --add "$key"; pacman-key --lsign-key 0000000000000000000000000000000000000000; rm "$key"; grep -q "^\[connectivity\]" /etc/pacman.conf || printf "\n[connectivity]\nSigLevel = Required DatabaseRequired\nServer = https://magnusfladvad.github.io/Connectivity/x86_64\n" >> /etc/pacman.conf'
+sudo sh -c 'set -e; key=$(mktemp); curl -fsSL https://magnusfladvad.github.io/Connectivity/connectivity-packages.asc -o "$key"; pacman-key --add "$key"; pacman-key --lsign-key 461FD82090A9617ED272ED7C43BB6E4D0F5003AE; rm "$key"; grep -q "^\[connectivity\]" /etc/pacman.conf || printf "\n[connectivity]\nSigLevel = Required DatabaseRequired\nServer = https://magnusfladvad.github.io/Connectivity/x86_64\n" >> /etc/pacman.conf'
 ```
 
 **2. Install the apps.**
