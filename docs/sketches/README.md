@@ -33,9 +33,22 @@ Keyboard use, focus, screen readers and text resizing can only be checked in the
 
 ### Add an account
 
+The service's normal sign-in page opens in a window inside Accounts. You sign in there once, and the other apps share that session. Accounts does not save the password.
+
 ![Add an account, light](light/accounts-2-sign-in.png)
 
 ![Add an account, dark](dark/accounts-2-sign-in.png)
+
+### Import from browser
+
+Optional, desktop only, and only when the user starts it. It copies the session of one service from one browser profile.
+
+- The copied session gives full access to the account, so the app asks the user to confirm.
+- It may not be enough to decrypt Proton data. The user then signs in once on the Proton page. This is not tested yet.
+
+![Import from browser, light](light/accounts-2b-browser-import.png)
+
+![Import from browser, dark](dark/accounts-2b-browser-import.png)
 
 ### Security and recovery
 
@@ -221,6 +234,6 @@ iCloud Find Devices only. Proton has no such service. It covers your own and you
 
 ## Not decided yet
 
-- How sign-in works for each service. The sketch assumes a name, a password and a code.
+- Whether a session imported from a browser is enough to decrypt Proton data.
 - Which map Find uses.
 - How the apps connect to the rest of KDE, such as Drive files in Dolphin.
