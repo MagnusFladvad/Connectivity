@@ -5031,6 +5031,7 @@ dependencies = [
 name = "proton-drive"
 version = "0.1.0-alpha"
 dependencies = [
+ "accounts-client",
  "base64 0.22.1",
  "bytes",
  "futures-util",
