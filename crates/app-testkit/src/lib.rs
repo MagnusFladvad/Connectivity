@@ -1,0 +1,457 @@
+//! Tests the apps' web pages in a real browser.
+//!
+//! Things are found by their role and name, as a screen reader finds them, so
+//! a control that has no name can't be tested without giving it one.
+//! [`Page::check`] looks for what WCAG 2.2 AA asks of every page and a
+//! program can measure.
+//!
+//! The browser is Chromium or Chrome. `CONNECTIVITY_BROWSER` names another
+//! program file.
+
+use std::fmt::Write as _;
+use std::path::PathBuf;
+use std::process::Stdio;
+use std::time::Duration;
+
+use chromiumoxide::browser::{Browser, BrowserConfig};
+use chromiumoxide::cdp::browser_protocol::accessibility::{AxNode, QueryAxTreeParams};
+use chromiumoxide::cdp::browser_protocol::dom::{
+    BackendNodeId, FocusParams, GetBoxModelParams, GetDocumentParams, ResolveNodeParams,
+    ScrollIntoViewIfNeededParams,
+};
+use chromiumoxide::cdp::browser_protocol::emulation::{
+    MediaFeature, SetDeviceMetricsOverrideParams, SetEmulatedMediaParams,
+};
+use chromiumoxide::cdp::browser_protocol::input::{
+    DispatchKeyEventParams, DispatchKeyEventType, InsertTextParams,
+};
+use chromiumoxide::cdp::browser_protocol::page::{
+    CaptureScreenshotFormat, CaptureScreenshotParams,
+};
+use chromiumoxide::cdp::js_protocol::runtime::CallFunctionOnParams;
+use chromiumoxide::layout::Point;
+use futures_util::StreamExt;
+use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::process::{Child, Command};
+
+/// How long something may take to appear.
+const PATIENCE: Duration = Duration::from_secs(10);
+
+/// An app's own program, serving its web page.
+pub struct Site {
+    link: String,
+    _program: Child,
+}
+
+impl Site {
+    /// Runs a program that prints its link with the key, such as
+    /// `connectivity-accounts web`. It ends with this value.
+    ///
+    /// # Panics
+    ///
+    /// If it doesn't start or prints no link.
+    pub async fn start(command: &mut Command) -> Self {
+        let mut program = command
+            .stdout(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .expect("the program starts");
+        let output = program.stdout.take().expect("its output is read");
+        let mut lines = BufReader::new(output).lines();
+        let link = tokio::time::timeout(PATIENCE, async {
+            while let Some(line) = lines.next_line().await.expect("text") {
+                let link = line.split_whitespace().find(|word| word.contains("/?key="));
+                if let Some(link) = link {
+                    return link.to_owned();
+                }
+            }
+            panic!("the program ended without a link");
+        })
+        .await
+        .expect("a link in time");
+        Self {
+            link,
+            _program: program,
+        }
+    }
+
+    /// The link with the key.
+    #[must_use]
+    pub fn link(&self) -> &str {
+        &self.link
+    }
+}
+
+/// Light or dark, as the computer would ask for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Scheme {
+    /// Dark text on light.
+    Light,
+    /// Light text on dark.
+    Dark,
+}
+
+/// A page in a browser of its own.
+pub struct Page {
+    page: chromiumoxide::Page,
+    _browser: Browser,
+    _profile: tempfile::TempDir,
+}
+
+fn browser_file() -> PathBuf {
+    if let Some(file) = std::env::var_os("CONNECTIVITY_BROWSER") {
+        return file.into();
+    }
+    let names = [
+        "chromium",
+        "chromium-browser",
+        "google-chrome-stable",
+        "google-chrome",
+    ];
+    let folders = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&folders)
+        .flat_map(|folder| names.map(|name| folder.join(name)))
+        .chain(["/opt/pw-browsers/chromium".into()])
+        .find(|file| file.is_file())
+        .expect("these tests need Chromium or Chrome; CONNECTIVITY_BROWSER can name its program")
+}
+
+impl Page {
+    /// Opens a link in a new browser with an empty profile.
+    ///
+    /// # Panics
+    ///
+    /// If there is no browser, or the page doesn't open.
+    pub async fn open(link: &str, scheme: Scheme) -> Self {
+        let profile = tempfile::tempdir().expect("a folder");
+        let config = BrowserConfig::builder()
+            .chrome_executable(browser_file())
+            .user_data_dir(profile.path())
+            .new_headless_mode()
+            // Containers often can't have the sandbox, and only our page opens.
+            .no_sandbox()
+            // The browser itself has nobody to call.
+            .args([
+                "disable-background-networking",
+                "disable-component-update",
+                "disable-sync",
+            ])
+            .build()
+            .expect("the settings are right");
+        let (browser, mut events) = Browser::launch(config).await.expect("the browser starts");
+        tokio::spawn(async move { while events.next().await.is_some() {} });
+        let page = browser.new_page("about:blank").await.expect("a page");
+        let page = Self {
+            page,
+            _browser: browser,
+            _profile: profile,
+        };
+        page.resize(1440, 860).await;
+        let scheme = match scheme {
+            Scheme::Light => "light",
+            Scheme::Dark => "dark",
+        };
+        let media = SetEmulatedMediaParams::builder()
+            .feature(MediaFeature::new("prefers-color-scheme", scheme))
+            .build();
+        page.page.execute(media).await.expect("the scheme is set");
+        page.page.goto(link).await.expect("the page opens");
+        page
+    }
+
+    /// Changes the size of the window, in CSS pixels.
+    ///
+    /// # Panics
+    ///
+    /// If the browser is gone.
+    pub async fn resize(&self, width: i64, height: i64) {
+        self.page
+            .execute(SetDeviceMetricsOverrideParams::new(
+                width, height, 1.0, false,
+            ))
+            .await
+            .expect("the size is set");
+    }
+
+    async fn nodes(&self, role: &str, name: Option<&str>) -> Vec<AxNode> {
+        // The page may be changing right now: then nothing is found this time.
+        let Ok(document) = self.page.execute(GetDocumentParams::default()).await else {
+            return Vec::new();
+        };
+        let mut query = QueryAxTreeParams::builder()
+            .backend_node_id(document.root.backend_node_id)
+            .role(role);
+        if let Some(name) = name {
+            query = query.accessible_name(name);
+        }
+        let Ok(found) = self.page.execute(query.build()).await else {
+            return Vec::new();
+        };
+        let mut nodes = found.result.nodes;
+        nodes.retain(|node| !node.ignored);
+        nodes
+    }
+
+    /// Whether something with this role and name is there now.
+    pub async fn has(&self, role: &str, name: &str) -> bool {
+        !self.nodes(role, Some(name)).await.is_empty()
+    }
+
+    /// Waits for something with this role and name.
+    ///
+    /// # Panics
+    ///
+    /// If it doesn't appear.
+    pub async fn see(&self, role: &str, name: &str) {
+        self.find(role, name).await;
+    }
+
+    /// Waits until nothing has this role and name.
+    ///
+    /// # Panics
+    ///
+    /// If it stays.
+    pub async fn gone(&self, role: &str, name: &str) {
+        let gone = tokio::time::timeout(PATIENCE, async {
+            while self.has(role, name).await {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        });
+        assert!(gone.await.is_ok(), "{role} \"{name}\" is still there");
+    }
+
+    /// Waits for a text anywhere on the page.
+    ///
+    /// # Panics
+    ///
+    /// If it doesn't appear.
+    pub async fn read(&self, text: &str) {
+        let seen = tokio::time::timeout(PATIENCE, async {
+            while !self.text().await.contains(text) {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        });
+        if seen.await.is_err() {
+            panic!("\"{text}\" is not in:\n{}", self.text().await);
+        }
+    }
+
+    /// All text on the page.
+    pub async fn text(&self) -> String {
+        self.ask("document.body.innerText").await
+    }
+
+    async fn ask(&self, script: &str) -> String {
+        self.page
+            .evaluate(script)
+            .await
+            .ok()
+            .and_then(|answer| answer.into_value().ok())
+            .unwrap_or_default()
+    }
+
+    async fn find(&self, role: &str, name: &str) -> BackendNodeId {
+        let found = tokio::time::timeout(PATIENCE, async {
+            loop {
+                let nodes = self.nodes(role, Some(name)).await;
+                if let Some(id) = nodes.iter().find_map(|node| node.backend_dom_node_id) {
+                    return id;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        });
+        if let Ok(id) = found.await {
+            return id;
+        }
+        let mut there = String::new();
+        for node in self.nodes(role, None).await {
+            let name = node.name.and_then(|name| name.value);
+            let _ = writeln!(there, "  {}", name.unwrap_or_default());
+        }
+        panic!(
+            "no {role} \"{name}\". These are there:\n{there}The page:\n{}",
+            self.text().await
+        );
+    }
+
+    /// Clicks in the middle of something, as a mouse does.
+    ///
+    /// # Panics
+    ///
+    /// If it isn't there or has no place on the screen.
+    pub async fn click(&self, role: &str, name: &str) {
+        let node = self.find(role, name).await;
+        let scroll = ScrollIntoViewIfNeededParams::builder().backend_node_id(node);
+        self.page
+            .execute(scroll.build())
+            .await
+            .expect("it can be scrolled to");
+        let place = GetBoxModelParams::builder().backend_node_id(node).build();
+        let place = self.page.execute(place).await.expect("it has a place");
+        let corners = place.result.model.border.inner().clone();
+        let point = Point {
+            x: f64::midpoint(corners[0], corners[4]),
+            y: f64::midpoint(corners[1], corners[5]),
+        };
+        self.page.click(point).await.expect("it can be clicked");
+    }
+
+    /// Moves the focus to something, as the Tab key would.
+    ///
+    /// # Panics
+    ///
+    /// If it isn't there or can't have the focus.
+    pub async fn focus(&self, role: &str, name: &str) {
+        let node = self.find(role, name).await;
+        self.page
+            .execute(FocusParams::builder().backend_node_id(node).build())
+            .await
+            .expect("it takes the focus");
+    }
+
+    /// Replaces the text in a field.
+    ///
+    /// # Panics
+    ///
+    /// If there is no such field.
+    pub async fn write(&self, role: &str, name: &str, text: &str) {
+        self.focus(role, name).await;
+        self.page
+            .evaluate("document.activeElement.select()")
+            .await
+            .expect("the text is selected");
+        self.page
+            .execute(InsertTextParams::new(text))
+            .await
+            .expect("the text is written");
+    }
+
+    /// Presses a key: `Enter`, `Escape`, `Tab` or `Space`.
+    ///
+    /// # Panics
+    ///
+    /// For other keys.
+    pub async fn press(&self, key: &str) {
+        let (key, code, number, text) = match key {
+            "Enter" => ("Enter", "Enter", 13, Some("\r")),
+            "Escape" => ("Escape", "Escape", 27, None),
+            "Tab" => ("Tab", "Tab", 9, None),
+            "Space" => (" ", "Space", 32, Some(" ")),
+            other => panic!("the key {other} is not known here"),
+        };
+        for kind in [DispatchKeyEventType::KeyDown, DispatchKeyEventType::KeyUp] {
+            let mut event = DispatchKeyEventParams::builder()
+                .r#type(kind.clone())
+                .key(key)
+                .code(code)
+                .windows_virtual_key_code(number);
+            if let (Some(text), DispatchKeyEventType::KeyDown) = (text, kind) {
+                event = event.text(text);
+            }
+            self.page
+                .execute(event.build().expect("the event is whole"))
+                .await
+                .expect("the key is pressed");
+        }
+    }
+
+    /// An attribute of something, or nothing if it's not set.
+    ///
+    /// # Panics
+    ///
+    /// If it isn't there.
+    pub async fn attribute(&self, role: &str, name: &str, attribute: &str) -> Option<String> {
+        let node = self.find(role, name).await;
+        let object = ResolveNodeParams::builder().backend_node_id(node).build();
+        let object = self.page.execute(object).await.ok()?.result.object;
+        let call = CallFunctionOnParams::builder()
+            .function_declaration(format!(
+                "function() {{ return this.getAttribute('{attribute}') }}"
+            ))
+            .object_id(object.object_id?)
+            .return_by_value(true)
+            .build()
+            .expect("the call is whole");
+        let answer = self.page.execute(call).await.ok()?.result.result.value?;
+        answer.as_str().map(str::to_owned)
+    }
+
+    /// Waits until something has the focus, by the name it gets from its
+    /// `aria-label`, its label or its text.
+    ///
+    /// # Panics
+    ///
+    /// If something else keeps the focus.
+    pub async fn focused(&self, name: &str) {
+        const NAME: &str = "(() => { const e = document.activeElement; \
+            return e.getAttribute('aria-label') || e.labels?.[0]?.innerText || e.innerText || '' })()";
+        let right = tokio::time::timeout(PATIENCE, async {
+            while self.ask(NAME).await.trim() != name {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        });
+        if right.await.is_err() {
+            panic!(
+                "the focus is on \"{}\", not \"{name}\"",
+                self.ask(NAME).await
+            );
+        }
+    }
+
+    /// A picture of the page, as PNG.
+    ///
+    /// # Panics
+    ///
+    /// If the browser is gone.
+    pub async fn picture(&self) -> Vec<u8> {
+        let settings = CaptureScreenshotParams::builder()
+            .format(CaptureScreenshotFormat::Png)
+            .build();
+        self.page.screenshot(settings).await.expect("a picture")
+    }
+
+    /// Checks what every page needs under WCAG 2.2 AA, as far as a program
+    /// can: names for all controls (4.1.2), a language and a title (3.1.1,
+    /// 2.4.2), one main heading (1.3.1), IDs used once, targets of at least
+    /// 24 by 24 pixels (2.5.8), contrast of text (1.4.3), and no sideways
+    /// scrolling at 320 pixels (1.4.10).
+    ///
+    /// # Panics
+    ///
+    /// With everything that's wrong.
+    pub async fn check(&self, place: &str) {
+        let mut wrong = String::new();
+        for role in [
+            "button",
+            "link",
+            "textbox",
+            "searchbox",
+            "checkbox",
+            "switch",
+            "combobox",
+            "dialog",
+            "radio",
+            "menuitem",
+            "tab",
+            "image",
+            "progressbar",
+        ] {
+            for node in self.nodes(role, None).await {
+                let name = node.name.and_then(|name| name.value).unwrap_or_default();
+                if name.as_str().unwrap_or_default().trim().is_empty() {
+                    let _ = writeln!(wrong, "a {role} has no name");
+                }
+            }
+        }
+        wrong += &self.ask(include_str!("check.js")).await;
+        self.resize(320, 900).await;
+        let width = self
+            .ask("String(document.documentElement.scrollWidth)")
+            .await;
+        if width != "320" {
+            let _ = writeln!(wrong, "it is {width} pixels wide in a window of 320");
+        }
+        self.resize(1440, 860).await;
+        assert!(wrong.is_empty(), "{place}:\n{wrong}");
+    }
+}

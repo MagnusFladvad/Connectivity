@@ -21,6 +21,7 @@ async-trait = "0.1"
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio", "multipart", "ws", "form"] }
 base64 = "0.22"
 bytes = "1"
+chromiumoxide = "0.9.1"
 chrono = { version = "0.4.42", default-features = false, features = ["clock", "std"] }
 clap = { version = "4.6", features = ["derive"] }
 # Dioxus draws the windows, and the same pages in a browser (liveview).
@@ -55,6 +56,7 @@ zeroize = { version = "1.8.0", features = ["zeroize_derive"] }
 account-guard = { path = "crates/account-guard" }
 accounts-client = { path = "crates/accounts-client" }
 app-mcp = { path = "crates/app-mcp" }
+app-testkit = { path = "crates/app-testkit" }
 app-ui = { path = "crates/app-ui" }
 connectivity-accounts = { path = "apps/connectivity-accounts" }
 proton-api = { path = "crates/proton-api" }

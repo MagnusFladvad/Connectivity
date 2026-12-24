@@ -54,15 +54,7 @@ Codes that mean a block or a verification are in [Account protection](account-pr
 - Keys dated in the future are refused, so use the server's clock. go-proton-api reads it from the `Date` header of every answer.
 - A refresh token works once. If the answer to a refresh is lost, asking again can end the session.
 
-### Pacing
-
-| | Asks for changes every | On `429` |
-| --- | --- | --- |
-| Web apps, proton-cli | 30 seconds | Waits as told by `Retry-After` |
-| Proton Mail Bridge | 20 seconds plus up to 20 at random | Handled by go-proton-api |
-| go-proton-api | | `Retry-After`, or 10 seconds if missing, plus up to 10 at random. Same for `503` |
-
-The random part keeps many clients from calling at the same moment. We should add it too.
+How often these projects call Proton is in [Rate limits](rate-limits.md#proton).
 
 ## iCloud
 

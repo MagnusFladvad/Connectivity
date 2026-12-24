@@ -569,7 +569,7 @@ pub fn Frame(
     use_context_provider(|| LastUsed(Signal::new(None)));
     let asking = dialog.is_some();
     rsx! {
-        div { class: "app", inert: asking,
+        div { class: "app", inert: if asking { "true" },
             header { class: "top",
                 h1 { "{title}" }
                 {search}
