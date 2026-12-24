@@ -1020,7 +1020,7 @@ name = "connectivity-publish"
 version = "0.1.0-alpha"
 dependencies = [
  "axum",
- "reqwest",
+ "reqwest 0.12.28",
  "tempfile",
  "tokio",
 ]
