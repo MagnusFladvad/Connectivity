@@ -99,7 +99,7 @@ button { cursor: pointer; }
 .card { border: 1px solid var(--line); border-radius: 8px; padding: .9rem 1.05rem; display: grid; gap: .6rem; }
 .card.strong { border-color: var(--edge); }
 .card.danger { border: 2px solid var(--danger); }
-.line { display: flex; align-items: center; gap: .75rem; min-height: 2.6rem; border-bottom: 1px solid var(--line); }
+.line { display: flex; align-items: center; gap: .75rem; min-height: 2.6rem; padding: .35rem 0; border-bottom: 1px solid var(--line); }
 .line > .what { flex: 1; min-width: 0; }
 .line > .value { color: var(--quiet); font-size: .9rem; text-align: end; overflow-wrap: anywhere; }
 .buttons { display: flex; flex-wrap: wrap; gap: .6rem; }
@@ -127,6 +127,7 @@ button { cursor: pointer; }
 .search { position: relative; }
 .search .icon { position: absolute; left: .7rem; top: .55rem; color: var(--quiet); pointer-events: none; }
 .search .input { padding-left: 2.4rem; }
+.input::placeholder { color: var(--quiet); opacity: 1; }
 .switch { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.1rem; border: 0; padding: 0; background: none; border-radius: 6px; font-size: .9rem; }
 .switch .track { position: relative; width: 2.65rem; height: 1.6rem; border: 2px solid var(--edge); border-radius: 1rem; background: var(--page); }
 .switch .track::after { content: ""; position: absolute; top: .18rem; left: .2rem; width: .95rem; height: .95rem; border-radius: 50%; background: var(--edge); }
