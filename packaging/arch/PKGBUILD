@@ -17,6 +17,7 @@ depends=(
   'glibc'
   'gtk3'
   'hicolor-icon-theme'
+  'openssl'
   'webkit2gtk-4.1'
   'xdotool'
 )
