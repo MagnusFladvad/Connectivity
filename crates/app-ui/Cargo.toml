@@ -1,0 +1,30 @@
+[package]
+name = "app-ui"
+description = "How every app looks and runs: the theme, the shared parts, the window and the web page"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+dioxus.workspace = true
+dioxus-desktop.workspace = true
+dioxus-liveview.workspace = true
+hex.workspace = true
+rand.workspace = true
+serde.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+dioxus-ssr.workspace = true
+reqwest.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

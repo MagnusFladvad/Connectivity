@@ -1,0 +1,90 @@
+[workspace]
+resolver = "2"
+members = ["crates/*", "apps/*"]
+
+[workspace.package]
+version = "0.1.0-alpha"
+edition = "2024"
+rust-version = "1.92"
+license = "GPL-3.0-only"
+authors = ["Magnus"]
+repository = "https://github.com/MagnusFladvad/Connectivity"
+publish = false
+
+[workspace.dependencies]
+# Proton's own crypto: OpenPGP (pure Rust, on rPGP) and its key password.
+proton-rpgp = "0.9.0"
+proton-srp = "0.8.4"
+
+aes-gcm = "0.10"
+async-trait = "0.1"
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio", "multipart", "ws", "form"] }
+base64 = "0.22"
+bytes = "1"
+chromiumoxide = "0.9.1"
+chrono = { version = "0.4.42", default-features = false, features = ["clock", "std"] }
+clap = { version = "4.6", features = ["derive"] }
+# Dioxus draws the windows, and the same pages in a browser (liveview).
+dioxus = { version = "0.7.10", default-features = false, features = ["macro", "html", "signals", "hooks", "launch"] }
+dioxus-desktop = { version = "0.7.10", default-features = false, features = ["tokio_runtime", "devtools"] }
+dioxus-liveview = { version = "0.7.10", default-features = false, features = ["axum", "multi-thread"] }
+dioxus-ssr = "0.7.10"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+hex = "0.4.3"
+hmac = "0.12"
+nix = { version = "0.31", default-features = false, features = ["user", "socket"] }
+oo7 = { version = "0.6.0", default-features = false, features = ["tokio", "native_crypto"] }
+rand = "0.9"
+reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "rustls-tls", "http2", "stream"] }
+rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "tokio"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+rustls-webpki = { version = "0.103", default-features = false, features = ["alloc"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha1 = "0.10"
+sha2 = "0.10.9"
+tempfile = "3"
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "net", "io-util", "fs"] }
+tokio-util = { version = "0.7", features = ["io", "rt"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3.20", features = ["env-filter"] }
+webpki-roots = "1"
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+zeroize = { version = "1.8.0", features = ["zeroize_derive"] }
+
+account-guard = { path = "crates/account-guard" }
+accounts-client = { path = "crates/accounts-client" }
+app-mcp = { path = "crates/app-mcp" }
+app-testkit = { path = "crates/app-testkit" }
+app-ui = { path = "crates/app-ui" }
+connectivity-accounts = { path = "apps/connectivity-accounts" }
+proton-api = { path = "crates/proton-api" }
+proton-auth = { path = "crates/proton-auth" }
+proton-crypto = { path = "crates/proton-crypto" }
+proton-drive = { path = "crates/proton-drive" }
+proton-fake = { path = "crates/proton-fake" }
+proton-testkit = { path = "crates/proton-testkit" }
+
+[workspace.lints.rust]
+missing_docs = "warn"
+unsafe_code = "forbid"
+unused_qualifications = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+dbg_macro = "warn"
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+
+# Crypto is slow unoptimised; build dependencies optimised even in dev and test.
+[profile.dev.package."*"]
+opt-level = 1
+debug = false
+[profile.dev]
+debug = "line-tables-only"
+[profile.release]
+lto = "thin"
+strip = true

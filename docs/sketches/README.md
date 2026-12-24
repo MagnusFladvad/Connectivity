@@ -370,7 +370,6 @@ iCloud Find Devices, and Find my device in a Microsoft account. Proton has no su
 
 ## Not decided yet
 
-- Whether the session from Proton's sign-in page also works for Mail, Calendar and Contacts. This way of signing in comes from a Proton Drive app and is not tested for the others.
 - Whether one browser profile can hold two iCloud logins at once. If not, the second account needs its own browser profile.
 - Which items have a web address of their own in each service. This is not checked yet.
 - Which map Find uses.

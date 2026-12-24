@@ -1,0 +1,30 @@
+[package]
+name = "proton-crypto"
+description = "All of our key and OpenPGP work, on Proton's own crypto crates"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+aes-gcm.workspace = true
+base64.workspace = true
+chrono.workspace = true
+hmac.workspace = true
+proton-rpgp.workspace = true
+proton-srp.workspace = true
+rand.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha1.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+proton-rpgp.workspace = true
+
+[lints]
+workspace = true

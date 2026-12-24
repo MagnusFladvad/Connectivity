@@ -1,0 +1,53 @@
+//! Typed client for the Proton API calls Connectivity makes.
+//!
+//! Every call is documented in `docs/apis/proton.md`, with the Proton source it was
+//! checked against. This crate does no cryptography: armored keys, messages and
+//! signatures pass through as strings, prepared by `proton-crypto`.
+//!
+//! An [`ApiClient`] holds one session. It asks its [`account_guard::Gate`] before
+//! every request and tells it what came back, so waits, stops and rate limits
+//! are decided in one place for every app that uses the account.
+
+mod account;
+mod auth;
+mod changes;
+mod client;
+mod computers;
+mod download;
+mod error;
+mod events;
+mod ids;
+mod links;
+mod pins;
+mod session;
+mod shares;
+mod signs;
+mod storage;
+mod upload;
+mod versions;
+
+pub use account::{Address, AddressKey, ProductSpace, PublicAddressKey, Space, User, UserKey};
+pub use auth::{ForkedSession, SessionFork, encode_uri_component};
+pub use changes::{
+    CopyLink, CreateFolder, MOVE_BATCH, MoveItem, MoveMultiple, RenameLink, TRASH_BATCH,
+};
+pub use client::{ApiClient, ApiClientConfig, PROTON};
+pub use computers::{Computer, ComputerSystem, Share};
+pub use download::{BLOCKS_PAGE, BlockLocation, RevisionBlocks, Thumbnail};
+pub use error::{ApiError, LinkResult};
+pub use events::{EventType, VolumeEvent, VolumeEvents};
+pub use ids::{AddressId, EventId, LinkId, RevisionId, ShareId, VolumeId};
+pub use links::{
+    ActiveRevision, AvailableHashes, Children, DETAILS_BATCH, FileDetails, FolderDetails,
+    LinkCommon, LinkDetails, LinkState, LinkType, PendingHash, TRASH_PAGE,
+};
+pub use pins::{MISMATCH as PIN_MISMATCH, PINS_CHECKED, PROTON_PINS};
+pub use session::{Renewer, Session, SessionSaver};
+pub use shares::{MyFiles, MyFilesShare, Volume};
+pub use storage::StorageTarget;
+pub use upload::{
+    BLOCKS_PER_REQUEST, BlockUploadRequest, CommitRevision, CreateFileDraft, FileDraft,
+    NewSmallFile, NewSmallRevision, SMALL_FILE_LIMIT, UploadedBlock, VerificationData,
+    encode_token, intended_upload_size,
+};
+pub use versions::FileVersion;

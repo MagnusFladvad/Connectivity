@@ -1,0 +1,629 @@
+//! The parts pages are made of.
+
+use std::rc::Rc;
+
+use dioxus::prelude::*;
+
+/// A picture beside words. It is hidden from screen readers: the words say it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[expect(missing_docs, reason = "the names say what they show")]
+pub enum Icon {
+    Add,
+    Back,
+    Check,
+    Clock,
+    Close,
+    Computer,
+    Copy,
+    Details,
+    Download,
+    Edit,
+    External,
+    File,
+    Folder,
+    Grid,
+    Image,
+    List,
+    Lock,
+    Move,
+    Next,
+    Pause,
+    Person,
+    Play,
+    Refresh,
+    Restore,
+    Search,
+    Settings,
+    Share,
+    Trash,
+    Up,
+    Down,
+    Upload,
+    Warning,
+}
+
+impl Icon {
+    /// Every icon.
+    pub const ALL: &'static [Self] = &[
+        Self::Add,
+        Self::Back,
+        Self::Check,
+        Self::Clock,
+        Self::Close,
+        Self::Computer,
+        Self::Copy,
+        Self::Details,
+        Self::Download,
+        Self::Edit,
+        Self::External,
+        Self::File,
+        Self::Folder,
+        Self::Grid,
+        Self::Image,
+        Self::List,
+        Self::Lock,
+        Self::Move,
+        Self::Next,
+        Self::Pause,
+        Self::Person,
+        Self::Play,
+        Self::Refresh,
+        Self::Restore,
+        Self::Search,
+        Self::Settings,
+        Self::Share,
+        Self::Trash,
+        Self::Up,
+        Self::Down,
+        Self::Upload,
+        Self::Warning,
+    ];
+
+    /// The strokes, on a 24 by 24 grid.
+    fn path(self) -> &'static str {
+        match self {
+            Self::Add => "M12 5v14M5 12h14",
+            Self::Back => "M15 5l-7 7 7 7",
+            Self::Check => "M5 12.5l4.5 4.5L19 7.5",
+            Self::Clock => "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3.5 2",
+            Self::Close => "M6 6l12 12M18 6L6 18",
+            Self::Computer => "M4 5h16v11H4zM9 20h6M12 16v4",
+            Self::Copy => "M9 9h11v11H9zM15 9V4H4v11h5",
+            Self::Details => "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 7.6v.1",
+            Self::Download => "M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14",
+            Self::Edit => "M4 20l1-4L16 5l3 3L8 19zM14 7l3 3",
+            Self::External => "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
+            Self::File => "M6 3h8l4 4v14H6zM14 3v4h4",
+            Self::Folder => "M3 6h6l2 2.5h10V19H3z",
+            Self::Grid => "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
+            Self::Image => "M4 5h16v14H4zM4 16l5-5 4 4 2.5-2.5L20 17M15.5 9v.1",
+            Self::List => "M9 6h11M9 12h11M9 18h11M4.5 6v.1M4.5 12v.1M4.5 18v.1",
+            Self::Lock => "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
+            Self::Move => "M4 12h15M13.5 6.5L19 12l-5.5 5.5",
+            Self::Next => "M9 5l7 7-7 7",
+            Self::Pause => "M8 5v14M16 5v14",
+            Self::Person => "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4.5 20a7.5 7.5 0 0 1 15 0",
+            Self::Play => "M8 5l11 7-11 7z",
+            Self::Refresh => "M19 5v5h-5M5 19v-5h5M18.5 10A7 7 0 0 0 6 8M5.5 14A7 7 0 0 0 18 16",
+            Self::Restore => "M4 5v5h5M4.5 10A8 8 0 1 1 4 14",
+            Self::Search => "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20",
+            Self::Settings => "M4 8h9M17 8h3M4 16h3M11 16h9M15 6v4M9 14v4",
+            Self::Share => {
+                "M17 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM7 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM17 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM8.8 11.1l6.4-4M8.8 12.9l6.4 4"
+            }
+            Self::Trash => "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5",
+            Self::Up => "M12 19V6M6.5 11.5L12 6l5.5 5.5",
+            Self::Down => "M12 5v13M6.5 12.5L12 18l5.5-5.5",
+            Self::Upload => "M12 15V4M7.5 8.5L12 4l4.5 4.5M5 20h14",
+            Self::Warning => "M12 4l9.5 16h-19zM12 10v5M12 17.5v.1",
+        }
+    }
+}
+
+/// Shows an [`Icon`].
+#[component]
+pub fn Picture(
+    /// Which.
+    icon: Icon,
+) -> Element {
+    rsx! {
+        svg {
+            class: "icon",
+            view_box: "0 0 24 24",
+            fill: "none",
+            stroke: "currentColor",
+            stroke_width: "1.8",
+            stroke_linecap: "round",
+            stroke_linejoin: "round",
+            "aria-hidden": "true",
+            path { d: icon.path() }
+        }
+    }
+}
+
+/// How much a button stands out.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Look {
+    /// The one thing the page is for.
+    Primary,
+    /// Anything else.
+    #[default]
+    Plain,
+    /// Something that takes away.
+    Danger,
+    /// Without a border, in a bar.
+    Bare,
+}
+
+impl Look {
+    fn class(self) -> &'static str {
+        match self {
+            Self::Primary => "button primary",
+            Self::Plain => "button",
+            Self::Danger => "button danger",
+            Self::Bare => "button bare",
+        }
+    }
+}
+
+/// The control the user used last, which gets the focus back when a question
+/// it opened is answered.
+#[derive(Clone, Copy)]
+struct LastUsed(Signal<Option<Rc<MountedData>>>);
+
+/// A button.
+#[component]
+pub fn Button(
+    /// What it does. Always given, also when only the icon shows.
+    label: String,
+    /// Called when it's used.
+    onclick: EventHandler<()>,
+    /// How much it stands out.
+    #[props(default)]
+    look: Look,
+    /// A picture before the words.
+    #[props(default)]
+    icon: Option<Icon>,
+    /// Shows only the icon; the label becomes a tooltip.
+    #[props(default)]
+    icon_only: bool,
+    /// It can't be used now. It stays reachable by keyboard, so that `hint`
+    /// can say why.
+    #[props(default)]
+    disabled: bool,
+    /// More about it, as a tooltip and for screen readers.
+    #[props(default)]
+    hint: Option<String>,
+) -> Element {
+    let mut itself = use_signal(|| None::<Rc<MountedData>>);
+    let last_used = try_consume_context::<LastUsed>();
+    let title = hint.clone().or_else(|| icon_only.then(|| label.clone()));
+    rsx! {
+        button {
+            class: look.class(),
+            r#type: "button",
+            title,
+            "aria-label": icon_only.then(|| label.clone()),
+            "aria-disabled": if disabled { "true" },
+            onmounted: move |event| itself.set(Some(event.data())),
+            onclick: move |event| {
+                event.stop_propagation();
+                if disabled {
+                    return;
+                }
+                if let Some(mut last) = last_used {
+                    last.0.set(itself());
+                }
+                onclick.call(());
+            },
+            if let Some(icon) = icon {
+                Picture { icon }
+            }
+            if !icon_only {
+                "{label}"
+            }
+        }
+    }
+}
+
+/// A link that looks like a button, to a page outside the app. It opens in the
+/// user's browser.
+#[component]
+pub fn LinkButton(
+    /// What it opens.
+    label: String,
+    /// The page.
+    href: String,
+    /// How much it stands out.
+    #[props(default)]
+    look: Look,
+    /// Called as well when it's used.
+    #[props(default)]
+    onclick: EventHandler<()>,
+) -> Element {
+    rsx! {
+        a {
+            class: look.class(),
+            href,
+            target: "_blank",
+            rel: "noreferrer noopener",
+            onclick: move |_| onclick.call(()),
+            Picture { icon: Icon::External }
+            "{label}"
+        }
+    }
+}
+
+/// A setting that is on or off, with its name.
+#[component]
+pub fn Switch(
+    /// What it turns on.
+    label: String,
+    /// Whether it's on.
+    on: bool,
+    /// Called with what the user wants.
+    onchange: EventHandler<bool>,
+    /// A line under the name.
+    #[props(default)]
+    hint: Option<String>,
+) -> Element {
+    rsx! {
+        div { class: "line",
+            div { class: "what",
+                "{label}"
+                if let Some(hint) = &hint {
+                    p { class: "quiet", "{hint}" }
+                }
+            }
+            button {
+                class: "switch",
+                r#type: "button",
+                role: "switch",
+                "aria-checked": if on { "true" } else { "false" },
+                "aria-label": "{label}",
+                onclick: move |_| onchange.call(!on),
+                span { "aria-hidden": "true",
+                    if on { "On" } else { "Off" }
+                }
+                span { class: "track" }
+            }
+        }
+    }
+}
+
+/// A name and its value on one line, with an optional control after it.
+#[component]
+pub fn Line(
+    /// The name.
+    label: String,
+    /// The value.
+    #[props(default)]
+    value: Option<String>,
+    /// A control, such as a button.
+    #[props(default)]
+    children: Element,
+) -> Element {
+    rsx! {
+        div { class: "line",
+            div { class: "what", "{label}" }
+            if let Some(value) = value {
+                div { class: "value", "{value}" }
+            }
+            {children}
+        }
+    }
+}
+
+/// A box to tick.
+#[component]
+pub fn Check(
+    /// What ticking it says.
+    label: String,
+    /// Whether it's ticked.
+    checked: bool,
+    /// Called with what the user wants.
+    onchange: EventHandler<bool>,
+) -> Element {
+    rsx! {
+        label { class: "check",
+            input {
+                r#type: "checkbox",
+                checked,
+                onchange: move |event| onchange.call(event.checked()),
+            }
+            span { "{label}" }
+        }
+    }
+}
+
+/// A line to type in.
+#[component]
+pub fn TextField(
+    /// Its name. It also makes the control's ID, so it's unique on a page.
+    label: String,
+    /// The text.
+    value: String,
+    /// Called with the text on every change.
+    oninput: EventHandler<String>,
+    /// Called when Enter is pressed.
+    #[props(default)]
+    onenter: EventHandler<()>,
+    /// What is wrong with the text.
+    #[props(default)]
+    error: Option<String>,
+    /// Gets the focus when it appears.
+    #[props(default)]
+    focus: bool,
+) -> Element {
+    let id = control_id(&label);
+    let error_id = format!("{id}-error");
+    rsx! {
+        div { class: "field",
+            label { r#for: "{id}", "{label}" }
+            input {
+                class: "input",
+                id: "{id}",
+                r#type: "text",
+                autocomplete: "off",
+                value: "{value}",
+                "aria-invalid": if error.is_some() { "true" },
+                "aria-describedby": error.is_some().then(|| error_id.clone()),
+                oninput: move |event| oninput.call(event.value()),
+                onkeydown: move |event| {
+                    if event.key() == Key::Enter {
+                        onenter.call(());
+                    }
+                },
+                onmounted: move |event| async move {
+                    if focus {
+                        let _ = event.set_focus(true).await;
+                    }
+                },
+            }
+            if let Some(error) = &error {
+                p { id: "{error_id}", role: "alert", "{error}" }
+            }
+        }
+    }
+}
+
+/// The search field of the top bar.
+#[component]
+pub fn Search(
+    /// What it searches ("Search files").
+    label: String,
+    /// The text.
+    value: String,
+    /// Called with the text on every change.
+    oninput: EventHandler<String>,
+) -> Element {
+    rsx! {
+        div { class: "search", role: "search",
+            Picture { icon: Icon::Search }
+            input {
+                class: "input",
+                r#type: "search",
+                "aria-label": "{label}",
+                placeholder: "{label}",
+                value: "{value}",
+                oninput: move |event| oninput.call(event.value()),
+            }
+        }
+    }
+}
+
+/// One of a few choices.
+#[component]
+pub fn Choice(
+    /// Its name. It also makes the control's ID, so it's unique on a page.
+    label: String,
+    /// The choices, as (value, words).
+    options: Vec<(String, String)>,
+    /// The value chosen now.
+    chosen: String,
+    /// Called with the value the user picks.
+    onchange: EventHandler<String>,
+) -> Element {
+    let id = control_id(&label);
+    rsx! {
+        div { class: "line",
+            label { class: "what", r#for: "{id}", "{label}" }
+            select {
+                class: "input",
+                style: "width: auto; max-width: 60%",
+                id: "{id}",
+                onchange: move |event| onchange.call(event.value()),
+                for (value , words) in options {
+                    option { key: "{value}", value: "{value}", selected: value == chosen, "{words}" }
+                }
+            }
+        }
+    }
+}
+
+fn control_id(label: &str) -> String {
+    let words = label.to_lowercase();
+    let safe: String = words
+        .chars()
+        .map(|c| if c.is_alphanumeric() { c } else { '-' })
+        .collect();
+    format!("field-{safe}")
+}
+
+/// How a card stands out.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Weight {
+    /// Settings and facts.
+    #[default]
+    Normal,
+    /// A step the user is in.
+    Strong,
+    /// Something is wrong.
+    Danger,
+}
+
+/// A titled group.
+#[component]
+pub fn Card(
+    /// Its title.
+    title: String,
+    /// How it stands out.
+    #[props(default)]
+    weight: Weight,
+    /// What is in it.
+    children: Element,
+) -> Element {
+    let class = match weight {
+        Weight::Normal => "card",
+        Weight::Strong => "card strong",
+        Weight::Danger => "card danger",
+    };
+    rsx! {
+        section { class, "aria-label": "{title}",
+            h3 { "{title}" }
+            {children}
+        }
+    }
+}
+
+/// How far something is.
+#[component]
+pub fn Progress(
+    /// Of what.
+    label: String,
+    /// Done so far.
+    done: u64,
+    /// In all.
+    all: u64,
+) -> Element {
+    rsx! {
+        progress { "aria-label": "{label}", value: "{done}", max: "{all.max(1)}" }
+    }
+}
+
+/// Something that happened, read out by screen readers. It must be on the page
+/// all the time, empty until there is something to say.
+#[component]
+pub fn Announcement(
+    /// What to say.
+    text: String,
+) -> Element {
+    rsx! {
+        p { class: "unseen", role: "status", "{text}" }
+    }
+}
+
+/// An entry of the side.
+#[component]
+pub fn SideEntry(
+    /// Its name.
+    label: String,
+    /// Whether its page is shown.
+    current: bool,
+    /// Called when it's chosen.
+    onclick: EventHandler<()>,
+    /// A picture before the name.
+    #[props(default)]
+    icon: Option<Icon>,
+    /// A number after it.
+    #[props(default)]
+    count: Option<usize>,
+) -> Element {
+    rsx! {
+        li {
+            button {
+                r#type: "button",
+                "aria-current": if current { "page" },
+                onclick: move |_| onclick.call(()),
+                if let Some(icon) = icon {
+                    Picture { icon }
+                }
+                span { class: "grow", "{label}" }
+                if let Some(count) = count {
+                    strong { "{count}" }
+                }
+            }
+        }
+    }
+}
+
+/// The frame of every app: its name, a search field, its main actions, the side
+/// and the page. While `dialog` is given, only it can be used.
+#[component]
+pub fn Frame(
+    /// The app's name.
+    title: String,
+    /// The search field.
+    #[props(default)]
+    search: Option<Element>,
+    /// Buttons for the top bar.
+    actions: Element,
+    /// [`SideEntry`]s in `ul`s, with an `h2` above each further group.
+    side: Element,
+    /// A [`Dialog`].
+    #[props(default)]
+    dialog: Option<Element>,
+    /// The page.
+    children: Element,
+) -> Element {
+    use_context_provider(|| LastUsed(Signal::new(None)));
+    let asking = dialog.is_some();
+    rsx! {
+        div { class: "app", inert: if asking { "true" },
+            header { class: "top",
+                h1 { "{title}" }
+                {search}
+                div { class: "actions", {actions} }
+            }
+            nav { class: "side", "aria-label": "{title}", {side} }
+            main { class: "body", {children} }
+        }
+        {dialog}
+    }
+}
+
+/// A question over the page. It takes the focus, closes with Escape, and gives
+/// the focus back to the button that opened it.
+#[component]
+pub fn Dialog(
+    /// The question.
+    title: String,
+    /// Called when the user wants none of the answers.
+    onclose: EventHandler<()>,
+    /// The answers, as [`Button`]s. The first gets no special treatment, so a
+    /// question about deleting never has its danger one key away.
+    actions: Element,
+    /// More about it.
+    children: Element,
+) -> Element {
+    let last_used = try_consume_context::<LastUsed>();
+    use_drop(move || {
+        if let Some(button) = last_used.and_then(|last| last.0.peek().clone()) {
+            dioxus::core::spawn_forever(async move {
+                let _ = button.set_focus(true).await;
+            });
+        }
+    });
+    rsx! {
+        div { class: "over",
+            div {
+                class: "dialog",
+                role: "dialog",
+                "aria-modal": "true",
+                "aria-label": "{title}",
+                tabindex: "-1",
+                onmounted: move |event| async move {
+                    let _ = event.set_focus(true).await;
+                },
+                onkeydown: move |event| {
+                    if event.key() == Key::Escape {
+                        onclose.call(());
+                    }
+                },
+                h2 { "{title}" }
+                {children}
+                div { class: "buttons", {actions} }
+            }
+        }
+    }
+}

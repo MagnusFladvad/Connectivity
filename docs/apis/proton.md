@@ -11,7 +11,7 @@ Marks are explained in the [README](README.md). Observed on 2026-12-24 in the Ma
 
 ### Signing in through the browser
 
-Is the browser's existing Proton login enough to read encrypted data? **Yes, without typing the password again**, according to Proton's source code. We have not tested it with our own code. The keys are locked with a "key password", which is derived from the account password, and there are two ways to get it:
+Is the browser's existing Proton login enough to read encrypted data? **Yes, without typing the password again**, according to Proton's source code, and the hand-over is how pdsync signs in. The keys are locked with a "key password", which is derived from the account password, and there are two ways to get it:
 
 | | Hand-over approved in the browser (Read) | Copying the browser's stored session (Read) |
 | --- | --- | --- |
@@ -30,7 +30,7 @@ The hand-over is the better choice. Its steps:
 3. Ask GET `auth/v4/sessions/forks/{selector}` every 5 seconds, for at most 10 minutes. `422` means not approved yet.
 4. The answer has the tokens and a `Payload`: the key password, encrypted with AES-256-GCM.
 
-Not known: whether a session made with `external-drive` also opens Mail, Calendar and Contacts. The SDK only covers Drive. This is the first thing to test on the test account.
+Magnus has confirmed through pdsync that this sign-in is enough for our apps (2026-12-24). The SDK itself only covers Drive.
 
 ### Headers
 
@@ -177,6 +177,25 @@ A photo takes the same steps, after POST `drive/volumes/{id}/photos/duplicates`,
 Not tested: sharing and public links, because they would open a file to others.
 
 Newer lists use `AnchorID` and `More` for paging. Listing a folder takes two steps: IDs first, details second. A details entry has `Link` plus `Folder`, `File`, `Album`, `Sharing` and `Membership`, where the parts that do not apply are `null`. `Link` holds the encrypted `Name`, `NodeKey`, `NodePassphrase` and their signatures.
+
+### Calls only our own client makes
+
+`proton-api` makes these as well. They were not seen in the web app's traffic, so all are Read, from the [Drive SDK](https://github.com/ProtonDriveApps/sdk) or Proton's web clients, and tested against our fake server.
+
+| Request | Purpose |
+| --- | --- |
+| GET `core/v4/users`, GET `core/v4/addresses` | Storage, name, addresses and their locked keys. `core/v4/users` is also the single call that checks a paused account |
+| GET `core/v4/keys/all?InternalOnly&Email` | Someone's public keys, to check a signature |
+| POST `auth/v4/refresh`, DELETE `auth/v4` | Renew and end the session |
+| POST `drive/v2/volumes/{id}/links/{id}/checkAvailableHashes` | Which names are free in a folder |
+| PUT `drive/volumes/{id}/links/move-multiple` | Move several items |
+| GET `drive/v2/volumes/{id}/trash?Page&PageSize` | Trash |
+| POST `drive/v2/volumes/{id}/delete_multiple` | Remove our own unfinished uploads |
+| GET and POST `drive/v2/volumes/{id}/files/{id}/revisions` | List the versions of a file, and start a new one |
+| POST `drive/v2/volumes/{id}/files/{id}/revisions/small` | New version of a small file in one call |
+| POST `drive/v2/volumes/{id}/files/{id}/revisions/{id}/restore` | Bring back an old version. Proton may answer that it does this later |
+| DELETE `drive/v2/volumes/{id}/files/{id}/revisions/{id}` | Drop an unfinished version |
+| GET `drive/shares/{id}` | The key of a computer's folder |
 
 **Coming change (Read):** Proton plans to move Drive to a new encryption model around the end of 2026 or early 2027. Clients that only know the current model will then stop working until updated.
 
