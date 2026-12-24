@@ -1,6 +1,6 @@
 # API notes
 
-One file per service: [Proton](proton.md), [Microsoft](microsoft.md), [iCloud](icloud.md), [Gmail](gmail.md). How other projects call the same services, and what looks odd, is in [Comparison](comparison.md). When our apps stop calling a service, and the warning signs for each one, is in [Account protection](account-protection.md).
+One file per service: [Proton](proton.md), [Microsoft](microsoft.md), [iCloud](icloud.md), [Gmail](gmail.md). How other projects call the same services, and what looks odd, is in [Comparison](comparison.md). When our apps stop calling a service, and the warning signs for each one, is in [Account protection](account-protection.md). How many calls are allowed, and the limits we set ourselves, is in [Rate limits](rate-limits.md).
 
 Every statement carries one of these marks, so observed behaviour is never mixed up with what we only read:
 
