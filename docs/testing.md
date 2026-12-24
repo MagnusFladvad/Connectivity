@@ -36,7 +36,7 @@ cargo test --workspace -- --ignored --test-threads=1
 - Each test that writes makes one new folder, works only in it, and deletes it for good by its ID, also when the test fails. The rest of the drive, and the rest of the trash, is not touched.
 - They cover signing in and renewing a session, pausing and resuming, folders, files of every size, resumed downloads, renaming, moving, copying, versions and the trash.
 
-[Rules 4, 19 and 20](rules.md) apply. Never use another account, and never cause a block on purpose.
+Never use another account, and never cause a block on purpose ([account protection](apis/account-protection.md)).
 
 ## What is not tested
 
