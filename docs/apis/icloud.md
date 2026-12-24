@@ -1,8 +1,8 @@
 # iCloud
 
-Marks are explained in the [README](README.md). Signed-in web app traffic is not observed yet: the browser was signed out on 2026-12-24. Apart from the line marked Observed, everything here is Read.
+Marks are explained in the [README](README.md). Observed on 2026-12-24 in all eight web apps (Mail, Calendar, Contacts, Drive, Photos, Notes, Reminders, Find Devices), signed in and only looking.
 
-## Two ways in
+## Two ways in (Read)
 
 | | Apple's supported route | Web app calls |
 | --- | --- | --- |
@@ -14,32 +14,57 @@ For the areas that Apple supports, its route is the safer first choice. Drive, P
 
 ## Web app calls
 
-Source for this section: [timlaing/pyicloud](https://github.com/timlaing/pyicloud), unless marked Observed.
+### Sign-in and session
 
-- **Sign-in:** SRP at `idmsa.apple.com/appleauth/auth/signin/init` and `/signin/complete`, then a two-factor code at `/verify/trusteddevice/securitycode`, then `/2sv/trust` to remember the client.
-- **Session:** `setup.icloud.com/setup/ws/1/accountLogin` starts it and `/validate` checks it. The answer lists the address of each service for that account, so addresses must be read from it and never hard-coded.
-- **Signed out (Observed):** `setup.icloud.com/setup/ws/1/validate` answers `421`. Its query parameters are `clientBuildNumber`, `clientMasteringNumber`, `clientId` and `requestId`.
-- **Advanced Data Protection:** when it is on, web access is off by default ([Apple](https://support.apple.com/en-us/102630)). pyicloud asks for access through `requestWebAccessState` and `requestPCS`.
+- **Sign-in (Read, from [timlaing/pyicloud](https://github.com/timlaing/pyicloud)):** SRP at `idmsa.apple.com/appleauth/auth/signin/init` and `/signin/complete`, then a two-factor code at `/verify/trusteddevice/securitycode`, then `/2sv/trust` to remember the client.
+- **Session start (Observed):** `setup.icloud.com/setup/ws/1/accountLogin` after signing in. Later visits only call `/validate`, which answers `200` when signed in and `421` when signed out.
+- **Service addresses:** most services are on a numbered host, written here as `p{n}-`, for example `p{n}-drivews.icloud.com` (Observed). The number belongs to the account, and the session answer lists the addresses (Read). So read them from there and never hard-code them.
+- **Headers (Observed, Drive only):** the web app itself sets only `content-type`, so the session is carried by cookies. Query parameters seen across the apps include `clientBuildNumber`, `clientMasteringNumber`, `clientId`, `requestId` and `dsid`. `dsid` is the account number and must be treated as personal data.
+- **Advanced Data Protection (Read):** when it is on, web access is off by default ([Apple](https://support.apple.com/en-us/102630)). pyicloud asks for access through `requestWebAccessState` and `requestPCS`.
 
-| Our app | Service name in the session answer | Calls |
+### Per app (Observed)
+
+| Our app | Host | Calls |
 | --- | --- | --- |
-| Mail | `mccgateway` | `/mailws2/v1/…` |
-| Calendar | `calendar` | `/ca/allcollections`, `/ca/collections`, `/ca/events`, `/ca/eventdetail` |
-| Contacts | `contacts` | `/co/startup`, `/co/contacts`, `/co/changeset` |
-| Drive | `drivews`, `docws` | `/retrieveItemDetailsInFolders`, `/createFolders`, `/moveItems`, `/ws/{zone}/download/by_id` |
-| Photos | `ckdatabasews` | CloudKit, container `com.apple.photos.cloud` |
-| Notes | `ckdatabasews` | CloudKit, container `com.apple.notes` |
-| Tasks | `ckdatabasews` | CloudKit, container `com.apple.reminders` |
-| Find | `findme` | `/initClient`, `/refreshClient`, `/playSound`, `/lostDevice` |
-| Aliases (Hide My Email) | `premiummailsettings` | Not looked up |
+| Mail | `p{n}-mccgateway` | `/mailws2/v1/thread/search`, `/mailws2/v1/geqs/query`, `/mailis/v1/mail/quota`, `/mailis/v1/mail/sync/VIP` |
+| Mail settings | `p{n}-mcc` | `/cc/mail/v1/account/{id}/preference/web/all`, `/preference/vips`, `/preference/recents` |
+| Calendar | `p{n}-calendarws` | `/ca/allcollections/`, `/ca/events/`, `/ca/notifications/`, `/ca/serverpreferences/`, `/ca/alarmtriggers/`, `/ca/state` |
+| Contacts | `p{n}-contactsws` | `/co/startup`, `/co/changeset`, `/co/addressbook`, `/co/mecard/` |
+| Drive | `p{n}-drivews` | POST `/retrieveItemDetailsInFolders`, `/retrieveItemDetails` |
+| Drive, lists | `p{n}-docws` | `/v1/enumerate/files/root`, `/v1/enumerate/folders/root`, `/v1/enumerate/apps`, `/ws/_all_/list/enumerate/recentDocs`, `/favorites`, `/sharedByMe`, `/sharedToMe` |
+| Photos | `p{n}-ckdatabasews` | CloudKit, container `com.apple.photos.cloud` |
+| Notes | `p{n}-ckdatabasews` | CloudKit, container `com.apple.notes` |
+| Tasks | `p{n}-ckdatabasews` | CloudKit, container `com.apple.reminders`. Alarms are at `p{n}-remindersws`, `/rd/alarmtriggers/` and `/rd/state` |
+| Find | `p{n}-fmipweb` | `/fmipservice/client/web/initClient` |
+| Accounts | `p{n}-setup` | `/setup/ws/1/storageUsageInfo`, `/setup/web/family/getFamilyDetails` |
 
-Photos, Notes and Tasks share one CloudKit interface (`/database/1/{container}/production/…`), so one CloudKit client can serve all three.
+`retrieveItemDetailsInFolders` takes `drivewsid`, `partialData` and `includeHierarchy`. It answers with `drivewsid`, `docwsid`, `zone`, `name`, `etag`, `type`, `items`, `numberOfItems` and more.
+
+`initClient` for Find Devices answered `450`, so its data calls were not seen. We think this means that Apple wants the password again, but did not test it.
+
+### CloudKit (Observed)
+
+Photos, Notes and Tasks share one interface, so one client can serve all three:
+
+`p{n}-ckdatabasews.icloud.com/database/1/{container}/production/{private or shared}/{operation}`
+
+| Operation | Seen in |
+| --- | --- |
+| `records/query`, `records/lookup` | Photos, Notes, Tasks |
+| `zones/list` | Photos, Tasks |
+| `zones/lookup`, `changes/zone` | Notes |
+| `changes/database` | Photos, Notes |
+| `subscriptions/modify` | Notes. The web app registers for updates by itself on opening |
+
+### Changing data (Read, from pyicloud)
+
+Drive: `/createFolders`, `/moveItems`, `/renameItems`, `/moveItemsToTrash`, `/ws/{zone}/upload/web` and `/ws/{zone}/download/by_id`. CloudKit: `records/modify`. Find: `/playSound`, `/sendMessage`, `/lostDevice`. Hide My Email uses a separate service, `premiummailsettings`, not looked at.
 
 ## Existing projects
 
 | Project | Language | Licence | What it offers us |
 | --- | --- | --- | --- |
-| [timlaing/pyicloud](https://github.com/timlaing/pyicloud) | Python | MIT | The broadest reference: all services in the table above, two-factor and an MCP server. Very active |
+| [timlaing/pyicloud](https://github.com/timlaing/pyicloud) | Python | MIT | The broadest reference: every service above, Hide My Email, two-factor and an MCP server. Very active |
 | [rclone](https://github.com/rclone/rclone/tree/master/backend/iclouddrive) | Go | MIT | iCloud Drive and Photos, with its own sign-in |
 | [icloud_photos_downloader](https://github.com/icloud-photos-downloader/icloud_photos_downloader) | Python | MIT | Photos |
 | [icloud-photos-sync](https://github.com/steilerDev/icloud-photos-sync) | TypeScript | GPL-3.0 | Photos |

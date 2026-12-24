@@ -4,7 +4,9 @@ Marks are explained in the [README](README.md). Observed on 2026-12-24 in Outloo
 
 ## Main finding (Read)
 
-Unlike Proton, Microsoft has a documented, public API for most of this: [Microsoft Graph](https://learn.microsoft.com/en-us/graph/overview), at `https://graph.microsoft.com/v1.0`. For the areas marked Yes below, it can be used instead of copying the web apps. Web app traffic is then only needed for features that Graph lacks.
+Unlike Proton, Microsoft has a documented, public API for most of this: [Microsoft Graph](https://learn.microsoft.com/en-us/graph/overview), at `https://graph.microsoft.com/v1.0`. It needs a client ID from registering an app with Microsoft.
+
+Decision (Magnus, 2026-12-24): we do not register any app. That rules out Graph for our own code for now, so the web app calls are the remaining route. See [Without a client ID](#without-a-client-id).
 
 ## What a personal account can use (Read)
 
@@ -30,19 +32,17 @@ Word and PowerPoint have no equivalent of the Excel cell API that we found. Edit
 ## Access (Read)
 
 - Sign-in is OAuth 2.0 at `login.microsoftonline.com`. The user signs in on Microsoft's page, so our Accounts app never handles the password.
-- Our app needs a client ID, which comes from registering it with Microsoft. See [Getting a client ID](#getting-a-client-id).
+- Graph needs a client ID, which comes from registering an app with Microsoft. We do not register one, see [Without a client ID](#without-a-client-id).
 - Changes can be fetched with delta queries, for example `/me/drive/root/delta`, instead of listing everything again.
 - [Outlook limits](https://learn.microsoft.com/en-us/graph/throttling-limits#outlook-service-limits), per app and mailbox: 10,000 requests in 10 minutes, 4 at the same time, and 150 MB of uploads in 5 minutes.
 
-### Getting a client ID
+### Without a client ID
 
-One registration serves every user of the app, and the ID of a desktop app is not a secret. So this has to be done once, by one person, not by each user.
+- **Mail over IMAP and SMTP:** does not avoid the problem. Personal accounts [need modern authentication](https://support.microsoft.com/en-us/topic/c5d65390-9676-4763-b41f-d7986499a90d), and that sign-in also uses a client ID.
+- **Web app calls:** the only route found that covers mail, calendar, contacts and files. The trade-offs are listed under [Compared with Graph](#compared-with-graph).
+- **Client ID of another project:** would be posing as that project's app, so we do not do it.
 
-- Since June 2024 a new registration [must belong to a directory](https://learn.microsoft.com/en-us/answers/questions/1663127/question-regarding-notification-about-being-requir). A personal account alone has none.
-- In a work or school directory, members [can register apps by default](https://learn.microsoft.com/en-us/entra/fundamentals/users-default-permissions), but administrators can turn that off, and can block apps that they have not approved.
-- The Microsoft 365 Developer Program no longer gives a free directory to everyone. According to a [Microsoft Q&A thread](https://learn.microsoft.com/en-us/answers/questions/4372140/how-can-i-join-microsoft-365-developer-program-wit) it is limited to certain subscribers and partners.
-- [Azure for Students](https://azure.microsoft.com/en-gb/free/free-account-students-faq) needs no payment card. Whether it gives a directory where our app can be registered is not confirmed.
-- Using the client ID of another project would be posing as that project's app, so we do not do it.
+A work or school account is not suitable for this. Its administrators can limit which apps may connect, and going through the web app's session would sidestep that.
 
 ## Web app traffic (Observed)
 
