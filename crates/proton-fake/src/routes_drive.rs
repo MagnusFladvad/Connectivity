@@ -8,6 +8,8 @@ use crate::request::{
 };
 use crate::state::{Link, State};
 
+/// Most thumbnails per call.
+const THUMBNAILS_MAX: usize = 30;
 /// Event page size.
 const EVENTS_PAGE: usize = 50;
 /// Most links per details call.
@@ -19,7 +21,7 @@ const MOVE_MAX: usize = 150;
 
 /// Routes the drive calls; `None` if the path isn't one of them.
 pub(crate) fn dispatch(state: &mut State, req: &Req, method: &str, path: &[&str]) -> Option<Reply> {
-    let volume_ok = |vol: &str, state: &State| vol == state.volume_id;
+    let volume_ok = |vol: &str, state: &State| state.has_volume(vol);
     Some(match (method, path) {
         ("GET", ["drive", "v2", "shares", "my-files"]) => my_files(state),
         ("GET", ["drive", "volumes", vol]) if volume_ok(vol, state) => volume(state),
@@ -27,7 +29,7 @@ pub(crate) fn dispatch(state: &mut State, req: &Req, method: &str, path: &[&str]
             ok(json!({ "EventID": state.latest_event_id() }))
         }
         ("GET", ["drive", "v2", "volumes", vol, "events", cursor]) if volume_ok(vol, state) => {
-            events(state, cursor)
+            events(state, vol, cursor)
         }
         ("GET", ["drive", "v2", "volumes", vol, "folders", link, "children"])
             if volume_ok(vol, state) =>
@@ -50,7 +52,7 @@ pub(crate) fn dispatch(state: &mut State, req: &Req, method: &str, path: &[&str]
             ],
         ) if volume_ok(vol, state) => check_hashes(state, req, folder),
         ("GET", ["drive", "v2", "volumes", vol, "trash"]) if volume_ok(vol, state) => {
-            trash(state, req)
+            trash(state, vol, req)
         }
         ("POST", ["drive", "v2", "volumes", vol, "folders"]) if volume_ok(vol, state) => {
             create_folder(state, req)
@@ -87,11 +89,17 @@ pub(crate) fn dispatch(state: &mut State, req: &Req, method: &str, path: &[&str]
             let devices: Vec<Value> = state.computers.iter().map(|c| c.device.clone()).collect();
             ok(json!({ "Devices": devices }))
         }
+        (_, ["drive", "devices", id]) if matches!(method, "PUT" | "DELETE") => {
+            change_computer(state, req, id)
+        }
         ("GET", ["drive", "shares", id]) => {
             match state.computers.iter().find(|c| c.share["ShareID"] == *id) {
                 Some(computer) => ok(computer.share.clone()),
                 None => error(422, 2501, "Share not found"),
             }
+        }
+        ("POST", ["drive", "volumes", vol, "thumbnails"]) if volume_ok(vol, state) => {
+            locate_thumbnails(state, req)
         }
         // The call Connectivity never makes: it would also delete what was
         // trashed after the user looked. Answer, but loudly.
@@ -102,12 +110,56 @@ pub(crate) fn dispatch(state: &mut State, req: &Req, method: &str, path: &[&str]
     })
 }
 
+/// Clears a computer's unencrypted name, or removes it with its folders.
+fn change_computer(state: &mut State, req: &Req, id: &str) -> Reply {
+    let mut computers = state.computers.iter();
+    let Some(at) = computers.position(|c| c.device["Device"]["DeviceID"] == *id) else {
+        return error(422, 2501, "Device not found");
+    };
+    if req.method == "DELETE" {
+        let computer = state.computers.remove(at);
+        state.delete_tree(computer.share["LinkID"].as_str().unwrap_or_default());
+        return ok(json!({}));
+    }
+    match req.json().map(|body| &body["Share"]["Name"]) {
+        Ok(Value::String(name)) => {
+            state.computers[at].device["Share"]["Name"] = json!(name);
+            ok(json!({}))
+        }
+        Ok(_) => error(422, 2001, "Share.Name must be a string"),
+        Err(reply) => reply,
+    }
+}
+
+fn locate_thumbnails(state: &State, req: &Req) -> Reply {
+    let ids = match req.json().and_then(|b| strings(b, "ThumbnailIDs")) {
+        Ok(ids) if ids.len() <= THUMBNAILS_MAX => ids,
+        Ok(_) => return error(422, 2001, "Too many ThumbnailIDs"),
+        Err(reply) => return reply,
+    };
+    let (found, gone): (Vec<_>, Vec<_>) = ids
+        .into_iter()
+        .partition(|id| state.thumbnails.contains_key(id));
+    let found: Vec<Value> = found
+        .into_iter()
+        .map(|id| {
+            json!({
+                "ThumbnailID": id, "Token": id,
+                "BareURL": format!("{}storage/{id}", state.base_url),
+            })
+        })
+        .collect();
+    let gone: Vec<Value> = gone
+        .into_iter()
+        .map(|id| json!({ "ThumbnailID": id, "Error": "Not found", "Code": 2501 }))
+        .collect();
+    ok(json!({ "Thumbnails": found, "Errors": gone }))
+}
+
 fn my_files(state: &State) -> Reply {
     let root = state
-        .links
-        .get(&state.root_id)
-        .expect("the root always exists")
-        .details();
+        .details(&state.root_id)
+        .expect("the root always exists");
     ok(json!({
         "Volume": { "VolumeID": state.volume_id, "UsedSpace": state.used_space },
         "Share": state.account.share,
@@ -134,7 +186,7 @@ fn volume(state: &State) -> Reply {
     }))
 }
 
-fn events(state: &State, cursor: &str) -> Reply {
+fn events(state: &State, volume: &str, cursor: &str) -> Reply {
     let start = if cursor == "event-0" {
         Some(0)
     } else {
@@ -151,11 +203,10 @@ fn events(state: &State, cursor: &str) -> Reply {
             "Refresh": true, "ConvertibleExternalInvitations": [], "DisableSdkQuotaChecks": false,
         }));
     };
-    let page: Vec<Value> = state
-        .events
+    let end = (start + EVENTS_PAGE).min(state.events.len());
+    let page: Vec<Value> = state.events[start..end]
         .iter()
-        .skip(start)
-        .take(EVENTS_PAGE)
+        .filter(|e| e.volume == volume)
         .map(|e| {
             json!({
                 "EventID": e.id,
@@ -163,13 +214,12 @@ fn events(state: &State, cursor: &str) -> Reply {
                 "Link": {
                     "LinkID": e.link_id,
                     "ParentLinkID": e.parent,
-                    "IsShared": false,
+                    "IsShared": state.shares.iter().any(|s| s.link == e.link_id),
                     "IsTrashed": e.trashed,
                 },
             })
         })
         .collect();
-    let end = (start + page.len()).min(state.events.len());
     let last = if end == 0 {
         "event-0".to_owned()
     } else {
@@ -186,7 +236,7 @@ fn events(state: &State, cursor: &str) -> Reply {
 }
 
 /// The trash, paged like Proton's `OffsetPagination` (0-based `Page`).
-fn trash(state: &State, req: &Req) -> Reply {
+fn trash(state: &State, volume: &str, req: &Req) -> Reply {
     let number = |name: &str, default: usize| match req.query.get(name) {
         None => Some(default),
         Some(v) => v.parse::<usize>().ok(),
@@ -200,7 +250,7 @@ fn trash(state: &State, req: &Req) -> Reply {
     let trashed: Vec<&String> = state
         .links
         .values()
-        .filter(|l| l.state == 2)
+        .filter(|l| l.state == 2 && state.volume_of(&l.id) == volume)
         .map(|l| &l.id)
         .skip(page * size)
         .take(size)
@@ -258,11 +308,7 @@ fn details(state: &State, req: &Req) -> Reply {
     if ids.len() > DETAILS_MAX {
         return error(422, 2001, "Too many LinkIDs");
     }
-    let links: Vec<Value> = ids
-        .iter()
-        .filter_map(|id| state.links.get(id))
-        .map(Link::details)
-        .collect();
+    let links: Vec<Value> = ids.iter().filter_map(|id| state.details(id)).collect();
     ok(json!({ "Links": links }))
 }
 
@@ -373,7 +419,11 @@ fn rename(state: &mut State, req: &Req, link_id: &str) -> Reply {
     };
     let checked = (|| {
         let name = string(&body, "Name")?;
-        let hash = hex_hash(&body, "Hash")?;
+        let hash = match body.get("Hash") {
+            // Only the root of a share has no hash: it has no siblings.
+            None if state.links.get(link_id).is_some_and(|l| l.parent.is_none()) => String::new(),
+            _ => hex_hash(&body, "Hash")?,
+        };
         let original = nullable_string(&body, "OriginalHash")?;
         let email = nullable_string(&body, "NameSignatureEmail")?;
         Ok((name, hash, original, email))
@@ -385,7 +435,7 @@ fn rename(state: &mut State, req: &Req, link_id: &str) -> Reply {
     let Some(link) = state.links.get(link_id) else {
         return error(422, 2501, "Link not found");
     };
-    if original.as_deref() != Some(link.hash.as_str()) {
+    if original.unwrap_or_default() != link.hash {
         return error(422, 2000, "Link was modified, please refresh");
     }
     let parent = link.parent.clone().unwrap_or_default();

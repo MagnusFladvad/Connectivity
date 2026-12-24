@@ -23,7 +23,7 @@ const BLOCKS_MAX: usize = 15;
 /// Routes for uploads and downloads; `None` if the path isn't one of them.
 pub(crate) fn dispatch(state: &mut State, req: &Req, method: &str, path: &[&str]) -> Option<Reply> {
     if let ["drive", "v2", "volumes", vol, ..] = path
-        && *vol != state.volume_id
+        && !state.has_volume(vol)
     {
         return None;
     }
@@ -290,7 +290,7 @@ fn request_blocks(state: &mut State, req: &Req) -> Reply {
         Ok(v) => v,
         Err(reply) => return reply,
     };
-    if volume != state.volume_id {
+    if !state.has_volume(&volume) {
         return error(422, 2501, "Volume not found");
     }
     let Some(Value::Array(blocks)) = body.get("BlockList") else {
@@ -364,6 +364,14 @@ fn request_blocks(state: &mut State, req: &Req) -> Reply {
 pub(crate) fn storage(state: &mut State, req: &Req, token: &str) -> Reply {
     if req.header("pm-storage-token") != Some(token) {
         return error(401, 401, "pm-storage-token header doesn't match");
+    }
+    if req.method == "GET"
+        && let Some(data) = state.thumbnails.get(token)
+    {
+        return Reply::Bytes {
+            status: 200,
+            body: data.clone(),
+        };
     }
     let Some((link_id, rev, index)) = state.storage.get(token).cloned() else {
         return error(404, 2501, "Unknown storage token");

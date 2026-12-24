@@ -112,7 +112,7 @@ fn the_share_key_opens_the_items_name_and_passphrase() {
     ] {
         let read = Decryptor::new(DEFAULT_PROFILE.clone())
             .with_decryption_key(&share_key)
-            .decrypt(&with_packet(armored, packet), DataEncoding::Unarmored)
+            .decrypt(with_packet(armored, packet), DataEncoding::Unarmored)
             .expect("decrypts");
         assert_eq!(read.data, expected);
     }

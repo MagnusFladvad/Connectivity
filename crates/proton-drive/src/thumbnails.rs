@@ -38,6 +38,9 @@ impl Drive {
         let signers = self.book().keys(signer, &keys.keys.key);
         drive::blocking(move || {
             let opened = proton_crypto::decrypt_thumbnail(&encrypted, &content_key, &signers)?;
+            if !opened.verification.is_valid() {
+                tracing::warn!(verification = ?opened.verification, "a thumbnail's signature doesn't check out");
+            }
             Ok(Some(opened.value))
         })
         .await

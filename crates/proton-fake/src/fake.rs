@@ -16,8 +16,9 @@ use serde_json::Value;
 
 use crate::faults::Fault;
 use crate::request::{Recorded, Reply, Req, error};
-use crate::state::{Account, Computer, Link, LinkSeed, Revision, RootSeed, State};
-use crate::{multipart, routes_account, routes_drive, routes_upload};
+use crate::routes_sharing::Received;
+use crate::state::{Account, Computer, LinkSeed, ReceivedSeed, Revision, RootSeed, State};
+use crate::{multipart, routes_account, routes_drive, routes_sharing, routes_upload};
 
 type Shared = Arc<Mutex<State>>;
 
@@ -207,14 +208,7 @@ impl FakeProton {
     pub fn set_root(&self, root: RootSeed) {
         let mut state = self.lock();
         let id = state.root_id.clone();
-        let link = state.links.get_mut(&id).expect("the root always exists");
-        link.name = root.name;
-        link.node_key = root.node_key;
-        link.node_passphrase = root.node_passphrase;
-        link.node_passphrase_signature = root.node_passphrase_signature;
-        link.node_hash_key = Some(root.node_hash_key);
-        link.signature_email = Some(root.signature_email.clone());
-        link.name_signature_email = Some(root.signature_email);
+        state.insert_root(&id, root);
     }
 
     /// Adds a computer whose folders hang from `root`, under the share `share`
@@ -229,15 +223,7 @@ impl FakeProton {
         let id = state.next_id("computer");
         let root_id = format!("{id}-root");
         let now = state.now;
-        let mut link = Link::new(root_id.clone(), None, true, now);
-        link.name = root.name;
-        link.node_key = root.node_key;
-        link.node_passphrase = root.node_passphrase;
-        link.node_passphrase_signature = root.node_passphrase_signature;
-        link.node_hash_key = Some(root.node_hash_key);
-        link.signature_email = Some(root.signature_email.clone());
-        link.name_signature_email = Some(root.signature_email);
-        state.links.insert(root_id.clone(), link);
+        state.insert_root(&root_id, root);
         let share_id = format!("{id}-share");
         let fields = share.as_object_mut().expect("a share is an object");
         fields.insert("ShareID".to_owned(), share_id.clone().into());
@@ -263,7 +249,7 @@ impl FakeProton {
     /// The link as the details call would return it, if it exists.
     #[must_use]
     pub fn link(&self, id: &str) -> Option<Value> {
-        self.lock().links.get(id).map(Link::details)
+        self.lock().details(id)
     }
 
     /// Stored data of a block of a file's active revision.
@@ -303,6 +289,112 @@ impl FakeProton {
         Self::active_revision_mut(&mut state, link)
             .thumbnails
             .push((id, BASE64.encode(hash)));
+    }
+
+    /// Gives the active revision of a file a thumbnail that can be fetched, as
+    /// Proton's apps add them. `encrypted` is stored as given.
+    ///
+    /// # Panics
+    ///
+    /// If the file has no active revision.
+    pub fn store_thumbnail(&self, link: &str, encrypted: Vec<u8>) {
+        use sha2::{Digest, Sha256};
+        let mut state = self.lock();
+        let id = state.next_id("thumbnail");
+        let hash = BASE64.encode(Sha256::digest(&encrypted));
+        Self::active_revision_mut(&mut state, link)
+            .thumbnails
+            .push((id.clone(), hash));
+        state.thumbnails.insert(id, encrypted);
+    }
+
+    /// Puts a folder of another account in its own volume and shares it with
+    /// this one. Returns the folder's ID.
+    ///
+    /// # Panics
+    ///
+    /// If the seed's share or invitation isn't a JSON object.
+    #[must_use]
+    pub fn add_received(&self, seed: ReceivedSeed) -> String {
+        let mut state = self.lock();
+        let id = state.next_id("received");
+        let root_id = format!("{id}-root");
+        let volume = format!("{id}-volume");
+        state.insert_root(&root_id, seed.root);
+        let mut share = seed.share;
+        let fields = share.as_object_mut().expect("a share is an object");
+        fields.insert("ShareID".to_owned(), format!("{id}-share").into());
+        fields.insert("VolumeID".to_owned(), volume.clone().into());
+        fields.insert("LinkID".to_owned(), root_id.clone().into());
+        fields.insert(
+            "Memberships".to_owned(),
+            serde_json::json!([{ "MemberID": format!("{id}-member") }]),
+        );
+        let now = state.now;
+        let invitation = seed.invitation.map(|mut invitation| {
+            let fields = invitation.as_object_mut().expect("an object");
+            fields.insert("InvitationID".to_owned(), format!("{id}-invitation").into());
+            fields.insert("CreateTime".to_owned(), now.into());
+            fields.insert("Permissions".to_owned(), seed.permissions.into());
+            serde_json::json!({ "Invitation": invitation })
+        });
+        state.received.push(Received {
+            volume,
+            root: root_id.clone(),
+            role: seed.permissions,
+            share,
+            invitation,
+        });
+        root_id
+    }
+
+    /// Saves a public link of another account (an entry of `Bookmarks`).
+    pub fn add_saved_link(&self, bookmark: Value) {
+        self.lock().bookmarks.push(bookmark);
+    }
+
+    /// Plays someone who was invited to an item of this account and accepts.
+    /// Returns whether there was such an invitation.
+    #[must_use]
+    pub fn accept_as(&self, email: &str) -> bool {
+        let mut state = self.lock();
+        let member = state.next_id("member");
+        for shared in &mut state.shares {
+            let mut waiting = shared.invitations.iter();
+            if let Some(at) = waiting.position(|i| i["InviteeEmail"] == *email) {
+                let mut accepted = shared.invitations.remove(at);
+                accepted["MemberID"] = member.into();
+                accepted["Email"] = email.into();
+                shared.members.push(accepted);
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Plays someone who was invited without a Proton account and now makes
+    /// one. Give them public keys with [`FakeProton::set_public_keys`] too.
+    pub fn register_invited(&self, email: &str) {
+        for shared in &mut self.lock().shares {
+            for invitation in &mut shared.external {
+                if invitation["InviteeEmail"] == *email {
+                    invitation["State"] = 2.into();
+                }
+            }
+        }
+    }
+
+    /// Puts another person in an outside invitation and says they have an
+    /// account now, as a dishonest server could to get at the item.
+    pub fn change_invited(&self, from: &str, to: &str) {
+        for shared in &mut self.lock().shares {
+            for invitation in &mut shared.external {
+                if invitation["InviteeEmail"] == *from {
+                    invitation["InviteeEmail"] = to.into();
+                    invitation["State"] = 2.into();
+                }
+            }
+        }
     }
 
     /// Makes a link look made by `email`: its name and node key signed by that
@@ -467,7 +559,8 @@ fn dispatch(state: &mut State, req: &Req) -> Reply {
         ("GET", ["core", "v4", "users"]) => routes_account::user(state),
         ("GET", ["core", "v4", "addresses"]) => routes_account::addresses(state),
         ("GET", ["core", "v4", "keys", "all"]) => routes_account::public_keys(state, req),
-        _ => routes_drive::dispatch(state, req, method, &segments)
+        _ => routes_sharing::dispatch(state, req, method, &segments)
+            .or_else(|| routes_drive::dispatch(state, req, method, &segments))
             .or_else(|| routes_upload::dispatch(state, req, method, &segments))
             .unwrap_or_else(|| error(404, 2501, "No such route in the fake")),
     }

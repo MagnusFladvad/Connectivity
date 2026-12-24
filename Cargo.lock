@@ -898,6 +898,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "drive-testkit"
+version = "0.1.0-alpha"
+dependencies = [
+ "base64 0.22.1",
+ "proton-api",
+ "proton-auth",
+ "proton-crypto",
+ "proton-fake",
+ "proton-rpgp",
+ "serde_json",
+]
+
+[[package]]
 name = "dsa"
 version = "0.6.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2382,6 +2395,7 @@ version = "0.1.0-alpha"
 dependencies = [
  "base64 0.22.1",
  "bytes",
+ "drive-testkit",
  "futures-util",
  "hex",
  "proton-api",

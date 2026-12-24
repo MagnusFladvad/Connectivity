@@ -160,3 +160,60 @@ async fn a_computers_folders_open_like_any_other() {
     drive.computers().await.expect("lists again");
     assert!(fake.requests_to("drive/shares/").is_empty());
 }
+
+#[tokio::test]
+async fn a_computer_is_renamed_and_removed() {
+    let fake = proton_testkit::start().await;
+    let (api, keys) = proton_testkit::signed_in(&fake).await;
+    let _laptop = proton_testkit::add_computer(&fake, &keys, "laptop");
+    let root = proton_testkit::add_computer(&fake, &keys, "desktop");
+    let drive = Drive::open(Arc::new(api), &keys, "test")
+        .await
+        .expect("opens");
+    let computers = drive.computers().await.expect("lists");
+    let desktop = computers
+        .iter()
+        .find(|c| c.root.as_str() == root)
+        .expect("listed");
+    drive
+        .rename_computer(desktop, "Stue-PC")
+        .await
+        .expect("renames");
+    let names = |computers: Vec<proton_drive::Computer>| -> Vec<String> {
+        computers.into_iter().map(|c| c.name).collect()
+    };
+    let now = names(drive.computers().await.expect("lists"));
+    assert_eq!(now, ["laptop", "Stue-PC"]);
+    drive.remove_computer(desktop).await.expect("removes");
+    let now = names(drive.computers().await.expect("lists"));
+    assert_eq!(now, ["laptop"]);
+}
+
+#[tokio::test]
+async fn a_thumbnail_is_checked_and_decrypted() {
+    let fake = proton_testkit::start().await;
+    let (api, keys) = proton_testkit::signed_in(&fake).await;
+    let drive = Drive::open(Arc::new(api), &keys, "test")
+        .await
+        .expect("opens");
+    let root = drive.root().link_id.clone();
+    let file = drive
+        .upload_file(&root, "photo.jpg", content(b"a photo"))
+        .await
+        .expect("uploads");
+    let plain = reload(&drive, &file.link_id).await;
+    assert_eq!(drive.thumbnail(&plain).await.expect("asks"), None);
+    drive_testkit::add_thumbnail(&fake, drive.api(), &keys, &file.link_id, b"small photo").await;
+    let with = reload(&drive, &file.link_id).await;
+    let small = drive.thumbnail(&with).await.expect("fetches");
+    assert_eq!(small.as_deref(), Some(b"small photo".as_slice()));
+
+    let mut changed = with.clone();
+    let revision = changed.revision.as_mut().expect("a file");
+    revision.thumbnails[0].hash = "AAAA".to_owned();
+    let refused = drive.thumbnail(&changed).await;
+    assert!(
+        matches!(refused, Err(DriveError::Integrity(_))),
+        "{refused:?}"
+    );
+}

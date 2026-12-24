@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 
 use crate::faults::Fault;
 use crate::request::Recorded;
+use crate::routes_sharing::{Received, Shared};
 
 /// The fake account. Keys are opaque JSON, as the API returns them.
 #[derive(Clone, Debug)]
@@ -71,6 +72,19 @@ pub struct RootSeed {
     pub node_hash_key: String,
     /// The address that signed it all.
     pub signature_email: String,
+}
+
+/// A folder another account shares with this one.
+#[derive(Clone, Debug)]
+pub struct ReceivedSeed {
+    /// The share: `Key`, `Passphrase`, … as this account gets it.
+    pub share: Value,
+    /// The folder.
+    pub root: RootSeed,
+    /// What this account may do: 4 view, 6 edit, 22 also share.
+    pub permissions: u8,
+    /// The invitation (`InviterEmail`, `KeyPacket`, …) if it isn't answered.
+    pub invitation: Option<Value>,
 }
 
 /// A computer that syncs to the drive.
@@ -188,7 +202,7 @@ impl Link {
             "ModifyTime": self.modify_time,
             "TrashTime": self.trash_time,
             "Name": self.name,
-            "NameHash": self.hash,
+            "NameHash": Some(&self.hash).filter(|hash| !hash.is_empty()),
             "NodeKey": self.node_key,
             "NodePassphrase": self.node_passphrase,
             "NodePassphraseSignature": self.node_passphrase_signature,
@@ -260,6 +274,7 @@ pub(crate) struct Event {
     pub link_id: String,
     pub parent: Option<String>,
     pub trashed: bool,
+    pub volume: String,
 }
 
 /// Everything the fake holds. Locked as a whole per request.
@@ -275,6 +290,14 @@ pub(crate) struct State {
     pub max_space: u64,
     pub links: BTreeMap<String, Link>,
     pub computers: Vec<Computer>,
+    /// What this account shares.
+    pub shares: Vec<Shared>,
+    /// What others share with it.
+    pub received: Vec<Received>,
+    /// Public links it saved.
+    pub bookmarks: Vec<Value>,
+    /// Thumbnails by ID.
+    pub thumbnails: HashMap<String, Vec<u8>>,
     pub events: Vec<Event>,
     /// Storage token → (link, revision, block index).
     pub storage: HashMap<String, (String, String, u32)>,
@@ -299,6 +322,10 @@ impl State {
             max_space: 500 * 1024 * 1024 * 1024,
             links: BTreeMap::new(),
             computers: Vec::new(),
+            shares: Vec::new(),
+            received: Vec::new(),
+            bookmarks: Vec::new(),
+            thumbnails: HashMap::new(),
             events: Vec::new(),
             storage: HashMap::new(),
             children_page_size: 150,
@@ -311,6 +338,19 @@ impl State {
         root.name = "root-name".to_owned();
         state.links.insert(root.id.clone(), root);
         state
+    }
+
+    /// Adds a folder with real keys that hangs from a share.
+    pub fn insert_root(&mut self, id: &str, root: RootSeed) {
+        let mut link = Link::new(id.to_owned(), None, true, self.now);
+        link.name = root.name;
+        link.node_key = root.node_key;
+        link.node_passphrase = root.node_passphrase;
+        link.node_passphrase_signature = root.node_passphrase_signature;
+        link.node_hash_key = Some(root.node_hash_key);
+        link.signature_email = Some(root.signature_email.clone());
+        link.name_signature_email = Some(root.signature_email);
+        self.links.insert(link.id.clone(), link);
     }
 
     /// A fresh unique ID with a prefix.
@@ -332,7 +372,45 @@ impl State {
             link_id: link_id.to_owned(),
             parent,
             trashed,
+            volume: self.volume_of(link_id).to_owned(),
         });
+    }
+
+    /// The volume a link is in: that of the root above it.
+    pub fn volume_of(&self, id: &str) -> &str {
+        let mut root = id;
+        while let Some(parent) = self.links.get(root).and_then(|l| l.parent.as_deref()) {
+            root = parent;
+        }
+        let mut received = self.received.iter();
+        received
+            .find(|r| r.root == root)
+            .map_or(&self.volume_id, |r| &r.volume)
+    }
+
+    /// Whether the account can open this volume.
+    pub fn has_volume(&self, id: &str) -> bool {
+        let mut received = self.received.iter().filter(|r| r.invitation.is_none());
+        self.volume_id == id || received.any(|r| r.volume == id)
+    }
+
+    /// A link as the details call returns it, with how it is shared.
+    pub fn details(&self, id: &str) -> Option<Value> {
+        let mut details = self.links.get(id)?.details();
+        if let Some(shared) = self.shares.iter().find(|s| s.link == id) {
+            let url = shared.urls.first().map(|url| &url["ShareURLID"]);
+            details["Sharing"] = json!({ "ShareID": shared.id, "ShareURLID": url });
+        }
+        if let Some(received) = self.received.iter().find(|r| r.root == id) {
+            // The folder above it, which this account can't open.
+            details["Link"]["ParentLinkID"] = json!("not-shared");
+            details["Sharing"] = json!({ "ShareID": received.share_id(), "ShareURLID": null });
+            details["Membership"] = json!({
+                "Permissions": received.role, "InviterEmail": received.share["Creator"],
+                "MemberID": received.share["Memberships"][0]["MemberID"],
+            });
+        }
+        Some(details)
     }
 
     /// The cursor clients start from.

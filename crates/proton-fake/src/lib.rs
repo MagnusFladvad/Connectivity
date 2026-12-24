@@ -20,10 +20,11 @@ mod multipart;
 mod request;
 mod routes_account;
 mod routes_drive;
+mod routes_sharing;
 mod routes_upload;
 mod state;
 
 pub use fake::FakeProton;
 pub use faults::Fault;
 pub use request::Recorded;
-pub use state::{Account, LinkSeed, RootSeed};
+pub use state::{Account, LinkSeed, ReceivedSeed, RootSeed};
