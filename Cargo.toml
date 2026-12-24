@@ -61,12 +61,10 @@ app-mcp = { path = "crates/app-mcp" }
 app-testkit = { path = "crates/app-testkit" }
 app-ui = { path = "crates/app-ui" }
 connectivity-accounts = { path = "apps/connectivity-accounts" }
-drive-testkit = { path = "crates/drive-testkit" }
 proton-api = { path = "crates/proton-api" }
 proton-auth = { path = "crates/proton-auth" }
 proton-crypto = { path = "crates/proton-crypto" }
 proton-drive = { path = "crates/proton-drive" }
-proton-fake = { path = "crates/proton-fake" }
 proton-testkit = { path = "crates/proton-testkit" }
 
 [workspace.lints.rust]

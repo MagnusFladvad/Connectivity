@@ -39,8 +39,6 @@ zip.workspace = true
 [dev-dependencies]
 app-testkit.workspace = true
 connectivity-accounts.workspace = true
-drive-testkit.workspace = true
-proton-fake.workspace = true
 proton-testkit.workspace = true
 reqwest.workspace = true
 

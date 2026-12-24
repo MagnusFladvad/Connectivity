@@ -1001,8 +1001,7 @@ dependencies = [
  "oo7",
  "proton-api",
  "proton-auth",
- "proton-drive",
- "proton-fake",
+ "proton-crypto",
  "proton-testkit",
  "rand 0.9.5",
  "serde",
@@ -1033,12 +1032,10 @@ dependencies = [
  "connectivity-accounts",
  "dioxus",
  "dirs 7.0.0",
- "drive-testkit",
  "futures-util",
  "proton-api",
  "proton-auth",
  "proton-drive",
- "proton-fake",
  "proton-testkit",
  "rand 0.9.5",
  "reqwest 0.12.28",
@@ -2046,19 +2043,6 @@ name = "dpi"
 version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
-
-[[package]]
-name = "drive-testkit"
-version = "0.1.0-alpha"
-dependencies = [
- "base64 0.22.1",
- "proton-api",
- "proton-auth",
- "proton-crypto",
- "proton-fake",
- "proton-rpgp",
- "serde_json",
-]
 
 [[package]]
 name = "dsa"
@@ -5082,7 +5066,6 @@ dependencies = [
  "account-guard",
  "base64 0.22.1",
  "bytes",
- "proton-fake",
  "reqwest 0.12.28",
  "rustls",
  "rustls-webpki",
@@ -5103,9 +5086,6 @@ dependencies = [
  "base64 0.22.1",
  "proton-api",
  "proton-crypto",
- "proton-fake",
- "proton-rpgp",
- "proton-testkit",
  "serde",
  "serde_json",
  "thiserror 2.0.24",
@@ -5139,36 +5119,17 @@ version = "0.1.0-alpha"
 dependencies = [
  "base64 0.22.1",
  "bytes",
- "drive-testkit",
  "futures-util",
  "hex",
  "proton-api",
  "proton-auth",
  "proton-crypto",
- "proton-fake",
- "proton-rpgp",
  "proton-testkit",
- "serde_json",
  "sha1",
  "thiserror 2.0.24",
  "tokio",
  "tracing",
  "zeroize",
-]
-
-[[package]]
-name = "proton-fake"
-version = "0.1.0-alpha"
-dependencies = [
- "aes-gcm",
- "axum",
- "base64 0.22.1",
- "bytes",
- "futures-util",
- "rand 0.9.5",
- "serde_json",
- "sha2",
- "tokio",
 ]
 
 [[package]]
@@ -5215,15 +5176,12 @@ dependencies = [
 name = "proton-testkit"
 version = "0.1.0-alpha"
 dependencies = [
- "account-guard",
- "base64 0.22.1",
+ "accounts-client",
+ "futures-util",
  "proton-api",
  "proton-auth",
- "proton-crypto",
- "proton-fake",
- "proton-rpgp",
- "serde_json",
- "tokio",
+ "proton-drive",
+ "rand 0.9.5",
 ]
 
 [[package]]

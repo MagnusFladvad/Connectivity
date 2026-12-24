@@ -2,7 +2,7 @@
 
 `connectivity-drive` shows the files of every account in one place. So far it has Proton Drive. You sign in with [Accounts](accounts.md). The pages follow the [sketches](sketches/README.md).
 
-**It has not been used with a real Proton account yet.** Try it on a test account first. [What is tested](testing.md#drive).
+**It has not been used with a real Proton account yet.** Try it on a test account first. [What is tested](testing.md).
 
 ## What it does
 

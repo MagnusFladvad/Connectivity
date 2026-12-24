@@ -2,7 +2,8 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, MutexGuard, PoisonError};
+use std::time::Instant;
 
 use accounts_client::{AccountId, AccountInfo, Accounts, App};
 use futures_util::future::join_all;
@@ -39,7 +40,17 @@ pub struct Together<T> {
 pub struct Hub {
     accounts: Accounts,
     folder: PathBuf,
-    open: Mutex<HashMap<AccountId, Arc<dyn DriveService>>>,
+    open: std::sync::Mutex<HashMap<AccountId, Arc<Mutex<Slot>>>>,
+    naming: std::sync::Mutex<()>,
+}
+
+/// An account's files, opened once. Each account has its own, so that a slow
+/// one doesn't hold up the others.
+#[derive(Default)]
+struct Slot {
+    files: Option<Arc<dyn DriveService>>,
+    /// When opening failed last, and why.
+    failed: Option<(Instant, Problem)>,
 }
 
 impl Hub {
@@ -55,7 +66,8 @@ impl Hub {
         Self {
             accounts,
             folder,
-            open: Mutex::default(),
+            open: std::sync::Mutex::default(),
+            naming: std::sync::Mutex::default(),
         }
     }
 
@@ -108,30 +120,56 @@ impl Hub {
 
     /// An account's files.
     pub async fn files(&self, account: &AccountId) -> Result<Arc<dyn DriveService>, Problem> {
+        let asked = Instant::now();
+        let slot = Arc::clone(self.slots().entry(account.clone()).or_default());
         // Held while opening, so that two views don't open it twice.
-        let mut open = self.open.lock().await;
-        if let Some(files) = open.get(account) {
+        let mut slot = slot.lock().await;
+        if let Some(files) = &slot.files {
             return Ok(Arc::clone(files));
         }
+        // Whoever waited for an attempt that failed gets its answer.
+        if let Some((when, problem)) = &slot.failed
+            && *when >= asked
+        {
+            return Err(problem.clone());
+        }
+        match self.open(account).await {
+            Ok(files) => {
+                slot.files = Some(Arc::clone(&files));
+                Ok(files)
+            }
+            Err(problem) => {
+                slot.failed = Some((Instant::now(), problem.clone()));
+                Err(problem)
+            }
+        }
+    }
+
+    fn slots(&self) -> MutexGuard<'_, HashMap<AccountId, Arc<Mutex<Slot>>>> {
+        self.open.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    async fn open(&self, account: &AccountId) -> Result<Arc<dyn DriveService>, Problem> {
         let (api, keys) = self.accounts.proton(account).await?;
         let index = self.folder.join(format!("index-{account}.json"));
         let proton = Proton::open(api, &keys, &self.client_uid()?, Some(index)).await?;
-        let files: Arc<dyn DriveService> = Arc::new(proton);
-        open.insert(account.clone(), Arc::clone(&files));
-        Ok(files)
+        Ok(Arc::new(proton))
     }
 
     /// The page of an item at its service. Nothing is opened for it.
     #[must_use]
     pub fn web_page(&self, account: &AccountId, item: &Item) -> Option<String> {
-        // Taken only while an account is opened for the first time.
-        let open = self.open.try_lock().ok()?;
-        open.get(account)?.web_page(item)
+        let slot = Arc::clone(self.slots().get(account)?);
+        // Taken only while the account is opened for the first time.
+        let slot = slot.try_lock().ok()?;
+        slot.files.as_ref()?.web_page(item)
     }
 
     /// Names this install to the service, so that uploads it left behind can
     /// be told from those of another device.
     fn client_uid(&self) -> Result<String, Problem> {
+        // One at a time, or two accounts opened at once would make two names.
+        let _alone = self.naming.lock().unwrap_or_else(PoisonError::into_inner);
         let file = self.folder.join("install-id");
         if let Ok(known) = std::fs::read_to_string(&file)
             && !known.trim().is_empty()
@@ -148,7 +186,7 @@ impl Hub {
     pub async fn forget_gone(&self) -> Result<(), Problem> {
         let listed = self.accounts().await?;
         let here = |id: &str| listed.iter().any(|a| a.id.0 == id);
-        self.open.lock().await.retain(|id, _| here(&id.0));
+        self.slots().retain(|id, _| here(&id.0));
         let Ok(stored) = std::fs::read_dir(&self.folder) else {
             return Ok(());
         };

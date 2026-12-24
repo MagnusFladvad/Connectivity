@@ -19,11 +19,5 @@ tokio.workspace = true
 tracing.workspace = true
 zeroize.workspace = true
 
-[dev-dependencies]
-serde_json.workspace = true
-proton-fake.workspace = true
-proton-rpgp.workspace = true
-proton-testkit.workspace = true
-
 [lints]
 workspace = true
