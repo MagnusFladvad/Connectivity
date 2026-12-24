@@ -39,6 +39,8 @@ cargo test --workspace -- --ignored --test-threads=1
 
 [Rules 4, 19 and 20](rules.md) apply. Never use another account, and never cause a block on purpose.
 
+CI never runs these tests, because it has no account to sign in with. They run only by hand, so a green pull request says nothing about them.
+
 ## What is not tested
 
 - **How a real block looks.** Proton is never provoked, so the signs in [account protection](apis/account-protection.md#proton) come from its source code.
