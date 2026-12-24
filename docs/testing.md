@@ -27,6 +27,16 @@ The tests need no account and no network. They need Chromium or Chrome for the p
 - **The keyring** has no automatic test, because it needs a desktop session.
 - **A screen reader**, by a person.
 
+## Drive
+
+Its engine, command line and MCP tools have met only the fake Proton. That shows that our own parts fit together, not that Proton accepts them. **Nothing in Drive counts as tested against Proton yet**, and these calls are new, not from pdsync:
+
+- sharing, invitations, public links and saved links
+- thumbnails
+- renaming and removing computers
+
+The window and the web page were opened only without an account. Tests on the real Proton test account replace the fake next.
+
 ## Rules for real accounts
 
 [Rules 4, 19 and 20](rules.md) apply. Writes go to the Proton test account only. Never cause a block on purpose: that is what the fake is for.
