@@ -7,10 +7,11 @@ The projects themselves are listed in the file for each service.
 ## What this means for us
 
 1. **Names decide who gets blocked.** Use one honest, fixed name per app, in the format Proton asks for.
-2. **Sign in rarely.** The reports of blocking we found were about signing in or many requests. Keep the session, and never retry a refused sign-in in a loop.
-3. **One change feed instead of repeated listing.** Proton's web apps, Proton Mail Bridge and proton-cli all do this.
-4. **Read the code in the answer, not only the HTTP status.** Both Proton and Apple send misleading statuses.
-5. **After an unclear failure, check before repeating.** A change may have gone through even though the answer was lost.
+2. **Stop on a warning sign.** See [Account protection](account-protection.md).
+3. **Sign in rarely.** The reports of blocking we found were about signing in or many requests. Keep the session, and never retry a refused sign-in in a loop.
+4. **One change feed instead of repeated listing.** Proton's web apps, Proton Mail Bridge and proton-cli all do this.
+5. **Read the code in the answer, not only the HTTP status.** Both Proton and Apple send misleading statuses.
+6. **After an unclear failure, check before repeating.** A change may have gone through even though the answer was lost.
 
 ## Proton
 
@@ -35,10 +36,10 @@ These are users' own reports, and we have not confirmed the causes.
 
 ### Answers that mislead
 
+Codes that mean a block or a verification are in [Account protection](account-protection.md#proton).
+
 | Answer | Meaning | Source |
 | --- | --- | --- |
-| `2028`, with varying HTTP status | Temporarily shut out. Treat it like `429` | proton-cli |
-| `9001` | Human verification needed. Show Proton's page to the user, never solve it | proton-cli, go-proton-api |
 | `409` on emptying a folder or running filters | The mailbox is busy with an earlier job. Wait, up to a minute | proton-cli |
 | `400` with `2001` on editing contacts | Sometimes only "too fast". Edits 3 seconds apart were never refused | proton-cli |
 | `2500` on upload | The name is taken, possibly by an unfinished draft from an upload that stopped | rclone, proton-cli |
@@ -72,7 +73,6 @@ The random part keeps many clients from calling at the same moment. We should ad
 | Missing `X-Apple-Frame-Id` header gives `503` | icloud_photos_downloader | Since December 2026. The message says "temporarily unavailable", but waiting does not help |
 | First sign-in step refused with `-900007` | icloud_photos_downloader | Send it once more with a new key, as the browser does. Only once |
 | Correct two-factor code answered with `409` | pyicloud, icloud_photos_downloader | The field `securityCode.valid` tells the truth |
-| `421` and `450` | pyicloud | Session expired, and Find Devices wants the password. We observed both |
 | `400` on a correct request | rclone | It simply retries. Its source calls iCloud "a mess" |
 | Photo library in zone `PrimarySync1` | icloud_photos_downloader | Look the zone up instead of assuming `PrimarySync` |
 | Photo lists that end early | icloud_photos_downloader | Compare with the count before deleting anything locally |
