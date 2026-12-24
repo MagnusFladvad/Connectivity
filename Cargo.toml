@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/*", "apps/*"]
+members = ["crates/*", "apps/*", "tools/*"]
 
 [workspace.package]
 version = "0.1.0-alpha"
@@ -79,6 +79,9 @@ dbg_macro = "warn"
 module_name_repetitions = "allow"
 missing_errors_doc = "allow"
 missing_panics_doc = "allow"
+# New in Rust 1.100: its suggestion (`assert_eq!(x, [] as [T; 0])`) reads worse
+# than `assert!(x.is_empty())`, and a failing test shows its line anyway.
+assert_is_empty = "allow"
 
 # Crypto is slow unoptimised; build dependencies optimised even in dev and test.
 [profile.dev.package."*"]

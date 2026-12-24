@@ -1,0 +1,63 @@
+# Packaging
+
+Connectivity is installed with pacman, from its own signed repository on GitHub Pages. There is one package per app ([list](apps.md)), and pacman updates them with the rest of the system. The two install commands are in the [README](../README.md#install).
+
+## The packages
+
+[`packaging/arch/PKGBUILD`](../packaging/arch/PKGBUILD) is the only recipe. It compiles all apps together, because they share most of their code, and then makes one package for each.
+
+- **Version:** the workspace's version, the number of commits and the commit, such as `0.1.0_alpha.r42.gabc1234`. The version itself is set only in `Cargo.toml`.
+- **Contents:** the program in `/usr/bin`, and its launcher, icons and license. The program writes those files itself (`<app> package-files <folder>`), so they always match it.
+- **Nothing is started or enabled.** Accounts' background service starts when an app needs it.
+- **After an update**, an app that was open keeps running the old version until it is closed and opened again.
+
+To add an app, add its name to `pkgname` and give it a `package_<name>` function (with `depends+=('connectivity-accounts')` if it uses accounts), and add it to `apps` in [`packaging/test-install.sh`](../packaging/test-install.sh) and to the README's install command.
+
+To build the packages on your own computer:
+
+```bash
+cd packaging/arch
+makepkg --syncdeps
+sudo pacman -U connectivity-*.pkg.tar.zst
+```
+
+## The repository
+
+Every push to `main` that passes all checks is published by [CI](../.github/workflows/ci.yml) to `https://magnusfladvad.github.io/Connectivity`:
+
+| Path | What |
+| --- | --- |
+| `connectivity-packages.asc` | The public half of the signing key |
+| `x86_64/` | The packages, the database, and their signatures |
+| `x86_64/history` | The packages, oldest first. The last five versions of each are kept |
+| `x86_64/index` | Every file in the folder, which the next publish copies |
+
+[`connectivity-publish`](../tools/connectivity-publish/src/main.rs) builds the site and, once it is live, checks every signature. Pages is always replaced as a whole, so the tool first copies what is live. If it can't read the live site it stops, and what is published stays.
+
+The programs use Arch's own libraries, such as OpenSSL and WebKitGTK. If Arch replaces one with an incompatible version, the packages have to be built again: push to `main`.
+
+To go back to an older version, pick a file from `history`:
+
+```bash
+sudo pacman -U https://magnusfladvad.github.io/Connectivity/x86_64/<file>
+```
+
+## The signing key
+
+One ed25519 key signs the packages and the database, and nothing else. pacman refuses anything not signed with it. The private half is only in the repository secret `PACKAGE_SIGNING_KEY` and in the owner's own backup. Without the secret, CI builds and tests the packages but publishes nothing.
+
+CI refuses to publish with any key other than the one whose fingerprint is in the README.
+
+If the key is lost or leaked, make a new one, replace the secret, and put the new fingerprint in the README. Every user then runs the README's first command again.
+
+GitHub also needs *Settings ▸ Pages ▸ Source* set to *GitHub Actions*.
+
+## What is tested
+
+| Test | Where |
+| --- | --- |
+| pacman installs packages from a published site, refuses them before the key is trusted, and refuses a changed package. Old versions are dropped after five | `tools/connectivity-publish/tests/publish.rs` |
+| The recipe builds every package, and `namcap` finds no errors in them | CI, *Build the packages* |
+| The README's two commands run without questions on a clean Arch Linux and a clean CachyOS. Each app then opens its window, answers over MCP, and is removed without leaving files | `packaging/test-install.sh`, run by CI |
+
+Not covered, because containers have no desktop: the launcher and icons in Plasma, KWallet, and signing in through the browser.
