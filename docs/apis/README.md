@@ -1,0 +1,21 @@
+# API notes
+
+One file per service: [Proton](proton.md), [Microsoft](microsoft.md).
+
+Every statement carries one of these marks, so observed behaviour is never mixed up with what we only read:
+
+| Mark | Meaning |
+| --- | --- |
+| Observed | Seen in the network traffic of the service's own web app |
+| Read | Taken from the vendor's source code or documentation, not yet tested by us |
+
+"Observed" means the request was seen to succeed. It does not mean that our own code has made the same call. That takes a test in this repository.
+
+## How traffic is recorded
+
+1. Open the web app in Chrome and only browse. Nothing is created, changed, sent or deleted.
+2. Record the method, host, path, query parameter names, status and header names.
+3. Record JSON bodies as shapes only: key names and value types.
+4. Replace every identifier in a path with `{id}`. Never record header values that identify a session or account, nor query values or body values.
+
+Limits: requests made while a page first loads are recorded without their method, headers and body. Headers that the browser adds by itself, and the order of headers on the wire, are not visible with this method.
