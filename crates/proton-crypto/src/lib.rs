@@ -1,0 +1,35 @@
+//! All of our key and `OpenPGP` work, and nothing else.
+//!
+//! Built on Proton's own crates: `proton-rpgp` (`OpenPGP`, pure Rust on rPGP) and
+//! `proton-srp` (password hashing). Each operation follows the recipe of Proton's
+//! Drive SDK; the source is named on each function and in `docs/apis/proton.md`.
+//!
+//! Keeping every key operation here means Proton's coming change of the Drive
+//! crypto model only touches this crate.
+
+mod account;
+mod caught;
+mod content;
+mod error;
+mod fork;
+mod node;
+mod secret;
+mod verification;
+mod xattr;
+
+pub use account::{import_public_key, key_passphrase, unlock_address_key, unlock_user_key};
+pub use content::{
+    ContentKey, EncryptedBlock, NewContentKey, block_hash, decrypt_block, decrypt_content_key,
+    encrypt_block, generate_content_key, manifest, sign_manifest, verification_token,
+    verify_manifest,
+};
+pub use error::CryptoError;
+pub use fork::{decrypt_fork_payload, new_fork_key};
+pub use node::{
+    NewNodeKey, NodeKeys, NodeKind, decrypt_hash_key, decrypt_name, decrypt_node_key, encrypt_name,
+    encrypt_passphrase, generate_hash_key, generate_node_key, lookup_hash, name_session_key,
+};
+pub use proton_rpgp::{AsPublicKeyRef, PrivateKey, PublicKey, SessionKey};
+pub use secret::Secret;
+pub use verification::{Verification, Verified};
+pub use xattr::{FileXattr, decrypt_xattr, encrypt_xattr};

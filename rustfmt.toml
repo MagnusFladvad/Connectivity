@@ -1,0 +1,5 @@
+# Google Rust style guide: https://google.github.io/styleguide/rustguide.html
+# The guide also recommends hex_literal_case = "Lower", format_macro_matchers and
+# imports_granularity = "Module"; those are nightly-only rustfmt options, so they
+# are followed by hand (lowercase hex, one module per `use`).
+max_width = 100

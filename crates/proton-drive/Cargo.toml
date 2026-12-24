@@ -1,0 +1,33 @@
+[package]
+name = "proton-drive"
+description = "Proton Drive operations: list, create, upload, download, rename, move, trash"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+base64.workspace = true
+bytes.workspace = true
+hex.workspace = true
+proton-api.workspace = true
+proton-auth.workspace = true
+proton-crypto.workspace = true
+sha1.workspace = true
+thiserror.workspace = true
+futures-util.workspace = true
+tokio = { workspace = true, features = ["io-util"] }
+tracing.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+proton-crypto.workspace = true
+proton-fake.workspace = true
+proton-testkit.workspace = true
+proton-rpgp.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true
