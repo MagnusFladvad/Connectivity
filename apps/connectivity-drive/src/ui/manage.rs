@@ -62,7 +62,7 @@ pub fn Versions(account: AccountId, item: ItemId) -> Element {
                         div { key: "{version.id}",
                             Line {
                                 label: words::time(version.uploaded),
-                                value: if version.current { "Current".to_owned() } else { version.size.map(words::size).unwrap_or_default() },
+                                value: about_version(&version),
                             }
                             div { class: "buttons",
                                 if !version.current {
@@ -105,6 +105,17 @@ pub fn Versions(account: AccountId, item: ItemId) -> Element {
             }
         }
     }
+}
+
+/// Whether it is the current one, and its size.
+fn about_version(version: &crate::Version) -> String {
+    let current = version.current.then(|| "Current".to_owned());
+    let size = version.size.map(words::size);
+    [current, size]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 #[component]
@@ -319,5 +330,25 @@ fn AccountCard(account: AccountInfo) -> Element {
                 LinkButton { label: "Open in browser", href: website(account.service) }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_version_tells_its_size_and_if_it_is_current() {
+        let mut version = crate::Version {
+            id: "a".to_owned(),
+            current: true,
+            uploaded: 0,
+            size: Some(5),
+        };
+        assert_eq!(about_version(&version), "Current, 5 bytes");
+        version.current = false;
+        assert_eq!(about_version(&version), "5 bytes");
+        version.size = None;
+        assert_eq!(about_version(&version), "");
     }
 }
