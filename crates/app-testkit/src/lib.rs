@@ -11,7 +11,7 @@
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use chromiumoxide::browser::{Browser, BrowserConfig};
 use chromiumoxide::cdp::browser_protocol::accessibility::{AxNode, QueryAxTreeParams};
@@ -29,6 +29,7 @@ use chromiumoxide::cdp::browser_protocol::page::{
     CaptureScreenshotFormat, CaptureScreenshotParams,
 };
 use chromiumoxide::cdp::js_protocol::runtime::{CallArgument, CallFunctionOnParams};
+use chromiumoxide::error::CdpError;
 use chromiumoxide::layout::Point;
 use futures_util::StreamExt;
 use tokio::io::{AsyncBufReadExt, BufReader};
@@ -300,19 +301,18 @@ impl Page {
     ///
     /// If it isn't there or has no place on the screen.
     pub async fn click(&self, role: &str, name: &str) {
-        let node = self.find(role, name).await;
-        let scroll = ScrollIntoViewIfNeededParams::builder().backend_node_id(node);
-        self.tab
-            .execute(scroll.build())
-            .await
-            .expect("it can be scrolled to");
-        let place = GetBoxModelParams::builder().backend_node_id(node).build();
-        let place = self.tab.execute(place).await.expect("it has a place");
-        let corners = place.result.model.border.inner().clone();
-        let point = Point {
-            x: f64::midpoint(corners[0], corners[4]),
-            y: f64::midpoint(corners[1], corners[5]),
-        };
+        let point = self.while_it_is_redrawn(role, name, async |node| {
+            let scroll = ScrollIntoViewIfNeededParams::builder().backend_node_id(node);
+            self.tab.execute(scroll.build()).await?;
+            let place = GetBoxModelParams::builder().backend_node_id(node).build();
+            let place = self.tab.execute(place).await?;
+            let corners = place.result.model.border.inner().clone();
+            Ok(Point {
+                x: f64::midpoint(corners[0], corners[4]),
+                y: f64::midpoint(corners[1], corners[5]),
+            })
+        });
+        let point = point.await;
         self.tab.click(point).await.expect("it can be clicked");
     }
 
@@ -322,11 +322,33 @@ impl Page {
     ///
     /// If it isn't there or can't have the focus.
     pub async fn focus(&self, role: &str, name: &str) {
-        let node = self.find(role, name).await;
-        self.tab
-            .execute(FocusParams::builder().backend_node_id(node).build())
-            .await
-            .expect("it takes the focus");
+        self.while_it_is_redrawn(role, name, async |node| {
+            let focus = FocusParams::builder().backend_node_id(node).build();
+            self.tab.execute(focus).await.map(|_| ())
+        })
+        .await;
+    }
+
+    /// Finds something and does something with it, again if that fails: the
+    /// page may have put a new one in its place in the meantime.
+    async fn while_it_is_redrawn<T>(
+        &self,
+        role: &str,
+        name: &str,
+        act: impl AsyncFn(BackendNodeId) -> Result<T, CdpError>,
+    ) -> T {
+        let start = Instant::now();
+        loop {
+            let node = self.find(role, name).await;
+            match act(node).await {
+                Ok(done) => return done,
+                Err(error) => assert!(
+                    start.elapsed() < PATIENCE,
+                    "{role} \"{name}\" can't be used: {error}"
+                ),
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
     }
 
     /// Replaces the text in a field.

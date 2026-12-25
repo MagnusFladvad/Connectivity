@@ -24,10 +24,10 @@ pub enum DriveError {
         /// The item that holds the name.
         existing: Option<LinkId>,
     },
-    /// Another install is uploading a new version of this file: its draft
-    /// holds the file until it finishes or is given up. Tried again later;
-    /// never a reason to rename anything.
-    #[error("another device is uploading a new version of this file")]
+    /// An unfinished upload, usually of another install, holds the name of a
+    /// new file, or the file for a new version, until it finishes or is given
+    /// up. Tried again later; never a reason to rename anything.
+    #[error("an unfinished upload is in the way, perhaps from another device")]
     VersionInProgress,
     /// Proton agreed to bring back an older version, but hasn't done it yet.
     #[error("Proton is still restoring the version, which can take a few minutes")]
@@ -67,6 +67,9 @@ pub enum DriveError {
     /// The person has access or an invitation already.
     #[error("{0} was invited already")]
     AlreadyInvited(String),
+    /// A folder can't go into itself or a folder inside it.
+    #[error("a folder can't be moved into itself")]
+    IntoItself,
     /// Reading the content to upload, or writing a download, failed.
     #[error("can't read or write the file: {0}")]
     Io(#[from] std::io::Error),

@@ -24,6 +24,7 @@ zeroize.workspace = true
 
 [dev-dependencies]
 accounts-client.workspace = true
+chrono.workspace = true
 rand.workspace = true
 proton-testkit.workspace = true
 
