@@ -18,6 +18,7 @@ pub use compose::{Draft, FileForDraft, MAX_FILES_SIZE};
 pub use contacts::{Suggestion, TrustedKey};
 pub use error::MailError;
 pub use mailbox::{Mailbox, OwnAddress};
+pub use mime::plain;
 pub use people::Protection;
-pub use read::{FileId, MailFile, OpenedMail, Security, Text};
+pub use read::{FileId, MailFile, OpenedMail, Security, Text, file_of, files_of};
 pub use send::{Password, SendOptions};

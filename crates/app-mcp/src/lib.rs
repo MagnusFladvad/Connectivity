@@ -81,6 +81,12 @@ impl Tool {
         }
     }
 
+    /// Its name.
+    #[must_use]
+    pub fn name(&self) -> &'static str {
+        self.name
+    }
+
     fn described(&self) -> Value {
         json!({
             "name": self.name,

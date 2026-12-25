@@ -1,21 +1,22 @@
 //! Downloads and uploads of the web page. `app-ui` lets only browsers with the
 //! key through to them.
 
-use std::fmt::Write;
 use std::sync::Arc;
 
 use axum::Router;
 use axum::body::Body;
 use axum::extract::{Path, Query, State};
-use axum::http::{HeaderValue, StatusCode, header};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use futures_util::{StreamExt, stream};
 use tokio::io::AsyncWriteExt;
 use tokio_util::io::ReaderStream;
 
-use crate::backend::{Backend, inside};
-use crate::files::local_name;
+use app_ui::files::inside;
+use app_ui::web::with_name;
+
+use crate::backend::Backend;
 use crate::preview::Preview;
 use crate::{Place, Problem};
 
@@ -91,36 +92,6 @@ fn one(place: Place, version: Option<String>, show: bool) -> Response {
     }
 }
 
-/// A text for an address: everything unusual as `%XX`.
-pub(crate) fn encoded(text: &str) -> String {
-    let mut encoded = String::new();
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || b"-._".contains(&byte) {
-            encoded.push(char::from(byte));
-        } else {
-            let _ = write!(encoded, "%{byte:02X}");
-        }
-    }
-    encoded
-}
-
-fn with_name(name: &str, media_type: &'static str, show: bool, body: Body) -> Response {
-    let name = local_name(name);
-    let encoded = encoded(&name);
-    let how = if show { "inline" } else { "attachment" };
-    let how = HeaderValue::from_str(&format!("{how}; filename*=UTF-8''{encoded}"))
-        .unwrap_or(HeaderValue::from_static("attachment"));
-    let kind = HeaderValue::from_static(media_type);
-    (
-        [
-            (header::CONTENT_TYPE, kind),
-            (header::CONTENT_DISPOSITION, how),
-        ],
-        body,
-    )
-        .into_response()
-}
-
 #[derive(serde::Deserialize)]
 struct Received {
     path: String,
@@ -147,15 +118,4 @@ async fn receive(
     file.flush().await?;
     drop::<Arc<_>>(folder);
     Ok(StatusCode::NO_CONTENT)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::encoded;
-
-    #[test]
-    fn names_are_safe_in_an_address() {
-        assert_eq!(encoded("a-B._9"), "a-B._9");
-        assert_eq!(encoded("\r\n\"&/=å"), "%0D%0A%22%26%2F%3D%C3%A5");
-    }
 }

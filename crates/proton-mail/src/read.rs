@@ -30,6 +30,8 @@ pub struct Security {
     pub signature: Verification,
     /// Whether it was checked with a key that the user trusts.
     pub trusted: bool,
+    /// Whether there was a key to check it with.
+    pub checked: bool,
 }
 
 /// Which file of a mail.
@@ -128,14 +130,25 @@ pub(crate) fn content_id(file: &Attachment) -> Option<String> {
     (!id.is_empty()).then(|| id.to_owned())
 }
 
-fn files(mail: &WholeMessage, parts: &[Part]) -> Vec<MailFile> {
-    let stored = mail.attachments.iter().map(|file| MailFile {
+/// What there is to say about a stored file.
+#[must_use]
+pub fn file_of(file: &Attachment) -> MailFile {
+    MailFile {
         id: FileId::Stored(file.id.clone()),
         name: file.name.clone(),
         size: file.size,
         mime_type: file.mime_type.clone(),
         content_id: content_id(file),
-    });
+    }
+}
+
+/// The files that Proton keeps for a mail.
+#[must_use]
+pub fn files_of(mail: &WholeMessage) -> Vec<MailFile> {
+    mail.attachments.iter().map(file_of).collect()
+}
+
+fn files(mail: &WholeMessage, parts: &[Part]) -> Vec<MailFile> {
     let inside = parts.iter().enumerate().map(|(at, part)| MailFile {
         id: FileId::Inside(at),
         name: part.name.clone(),
@@ -143,7 +156,9 @@ fn files(mail: &WholeMessage, parts: &[Part]) -> Vec<MailFile> {
         mime_type: part.mime_type.clone(),
         content_id: part.content_id.clone(),
     });
-    stored.chain(inside).collect()
+    let mut files = files_of(mail);
+    files.extend(inside);
+    files
 }
 
 impl Mailbox {
@@ -154,6 +169,7 @@ impl Mailbox {
         let flags = mail.about.flags;
         let safe = flags.has(Flags::INTERNAL) || flags.has(Flags::END_TO_END);
         let (senders, trusted) = self.who_signs(&mail, safe).await;
+        let checked = !senders.is_empty();
         let (text, subject, parts, signature) = match decrypted(&mail, keys, &senders) {
             Ok(open) => (open.text, open.subject, open.parts, open.signature),
             Err(error) => (
@@ -173,6 +189,7 @@ impl Mailbox {
                 end_to_end: flags.has(Flags::END_TO_END),
                 signature,
                 trusted,
+                checked,
             },
             text,
             reply_to: mail.reply_tos,

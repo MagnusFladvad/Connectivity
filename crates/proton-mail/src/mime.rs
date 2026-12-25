@@ -58,11 +58,90 @@ pub(crate) fn parse(raw: &[u8]) -> Option<Parts> {
     })
 }
 
-/// What a mail in HTML says, as plain text.
+/// What a mail in HTML says, as plain text. Quotes get a `>` in front.
 #[must_use]
-pub(crate) fn plain(html: &str) -> String {
-    let text = mail_parser::decoders::html::html_to_text(html);
-    text.replace("\r\n", "\n").trim().to_owned()
+pub fn plain(html: &str) -> String {
+    // What is left is well-formed, and only `<`, `>`, `&` and the like are
+    // written in another way.
+    let clean = ammonia::Builder::default()
+        .url_relative(ammonia::UrlRelative::Deny)
+        .generic_attributes(std::collections::HashSet::new())
+        .tag_attributes(std::collections::HashMap::new())
+        .clean(html)
+        .to_string();
+    let (mut lines, mut line) = (Vec::new(), String::new());
+    let (mut quotes, mut exact) = (0_usize, false);
+    let mut end = |line: &mut String, quotes: usize| {
+        let text = std::mem::take(line);
+        let shown = format!("{}{text}", "> ".repeat(quotes));
+        lines.push(shown.trim_end().to_owned());
+    };
+    let mut rest = &*clean;
+    while !rest.is_empty() {
+        if let Some(tag) = rest.strip_prefix('<') {
+            let (tag, after) = tag.split_once('>').unwrap_or((tag, ""));
+            rest = after;
+            let closes = tag.starts_with('/');
+            let name = tag.trim_start_matches('/');
+            let name = name.split([' ', '/']).next().unwrap_or_default();
+            let block = matches!(
+                name,
+                "p" | "div"
+                    | "blockquote"
+                    | "ul"
+                    | "ol"
+                    | "li"
+                    | "tr"
+                    | "table"
+                    | "pre"
+                    | "hr"
+                    | "h1"
+                    | "h2"
+                    | "h3"
+                    | "h4"
+                    | "h5"
+                    | "h6"
+            );
+            if name == "br" || (block && !line.trim().is_empty()) {
+                end(&mut line, quotes);
+            }
+            match (name, closes) {
+                ("blockquote", false) => quotes += 1,
+                ("blockquote", true) => quotes = quotes.saturating_sub(1),
+                ("pre", _) => exact = !closes,
+                ("li", false) => line.push_str("- "),
+                ("td" | "th", true) => line.push(' '),
+                ("p", true) => end(&mut line, quotes),
+                _ => {}
+            }
+        } else {
+            let at = rest.find('<').unwrap_or(rest.len());
+            let (text, after) = rest.split_at(at);
+            rest = after;
+            for letter in unescaped(text).chars() {
+                match letter {
+                    '\n' if exact => end(&mut line, quotes),
+                    // Any space is one space, and none starts a line.
+                    ' ' | '\t' | '\r' | '\n' if !exact => {
+                        if !line.is_empty() && !line.ends_with(' ') {
+                            line.push(' ');
+                        }
+                    }
+                    '\u{a0}' => line.push(' '),
+                    letter => line.push(letter),
+                }
+            }
+        }
+    }
+    end(&mut line, quotes);
+    lines.join("\n").trim().to_owned()
+}
+
+fn unescaped(text: &str) -> String {
+    let text = text.replace("&nbsp;", "\u{a0}").replace("&lt;", "<");
+    let text = text.replace("&gt;", ">").replace("&quot;", "\"");
+    // Last, so that nothing is read twice.
+    text.replace("&amp;", "&")
 }
 
 /// Puts a mail together: `text`, `html` if it has any, and the files.
@@ -205,7 +284,23 @@ mod tests {
     fn html_becomes_text() {
         assert_eq!(
             plain("<p>One</p><p>Two &amp; three</p>"),
-            "One\nTwo & three"
+            "One\n\nTwo & three"
         );
+    }
+
+    #[test]
+    fn html_reads_well_as_text() {
+        let html = "<style>p { color: red }</style><p>The <b>plan</b> is\n here.</p>\
+                    <div>One<br>two &amp;amp; &lt;b&gt;</div><div><br></div><ul><li>a</li>\
+                    <li>b</li></ul><blockquote>Before<br>that<blockquote>Long ago\
+                    </blockquote></blockquote>Bye<script>alert(1)</script>";
+        assert_eq!(
+            plain(html),
+            "The plan is here.\n\nOne\ntwo &amp; <b>\n\n- a\n- b\n> Before\n> that\n\
+             > > Long ago\nBye"
+        );
+        assert_eq!(plain("just text"), "just text");
+        assert_eq!(plain(""), "");
+        assert_eq!(plain("<pre>a\n  b</pre>"), "a\n  b");
     }
 }
