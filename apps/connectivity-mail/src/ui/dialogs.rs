@@ -626,6 +626,7 @@ fn Attach(in_text: bool) -> Element {
     let shared = Shared::use_it();
     let backend = use_context::<Backend>();
     let platform = use_platform();
+    let mut about = use_signal(String::new);
     let mut chosen = use_signal(Vec::<PathBuf>::new);
     let mut busy = use_signal(|| false);
     let mut mistake = use_signal(|| None::<String>);
@@ -654,7 +655,8 @@ fn Attach(in_text: bool) -> Element {
                 let added = if paths.is_empty() {
                     Err(Problem::Other("Choose a file first.".to_owned()))
                 } else {
-                    compose::attach(shared, paths, in_text).await
+                    let about = in_text.then(|| about.peek().trim().to_owned());
+                    compose::attach(shared, paths, about).await
                 };
                 if let Some(folder) = folder {
                     backend.forget(&folder);
@@ -694,6 +696,14 @@ fn Attach(in_text: bool) -> Element {
                     accept: if in_text { "image/png,image/jpeg,image/gif,image/webp" },
                     "data-upload": "true",
                     onchange: pick,
+                }
+            }
+            if in_text {
+                TextField {
+                    label: "Description",
+                    value: about(),
+                    hint: "What it shows, for people who can't see it.",
+                    oninput: move |text| about.set(text),
                 }
             }
             p { class: "quiet", "The files of a mail can be at most 25 MB together." }

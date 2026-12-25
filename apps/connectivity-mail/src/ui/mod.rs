@@ -514,7 +514,7 @@ fn Shown(page: Page) -> Element {
     if gone || (page == Page::Write && shared.writing.read().is_none()) {
         return rsx! { ToInbox {} };
     }
-    match page {
+    let shown = match page {
         Page::Search => rsx! { SearchForm {} },
         Page::Newsletters => rsx! { Newsletters {} },
         Page::Settings(account) => rsx! { SettingsPage { key: "{account}", account } },
@@ -530,6 +530,10 @@ fn Shown(page: Page) -> Element {
             };
             rsx! { Listing { key: "{key}", page } }
         }
+    };
+    // Keys count only for what is inside something.
+    rsx! {
+        {shown}
     }
 }
 

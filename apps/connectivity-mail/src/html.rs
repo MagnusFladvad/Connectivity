@@ -73,8 +73,8 @@ pub struct Cleaned {
     pub html: String,
     /// The addresses of pictures from elsewhere that aren't shown.
     pub blocked: Vec<String>,
-    /// How many of those are too small to see: they only tell the sender that
-    /// the mail was read.
+    /// How many more there were that are too small to see: they only tell the
+    /// sender that the mail was read, so they are never loaded.
     pub trackers: usize,
     /// The pictures of the mail itself that the text refers to and that weren't
     /// given.
@@ -237,17 +237,80 @@ pub fn clean(html: &str, pictures: &HashMap<String, String>) -> Cleaned {
         });
     let safe = cleaner.clean(html).to_string();
     let noted = |noted: &Noted| noted.lock().unwrap_or_else(PoisonError::into_inner).clone();
-    let blocked = noted(&blocked);
     let source = unescaped(html);
+    let blocked = noted(&blocked).into_iter();
+    let (trackers, blocked): (Vec<String>, Vec<String>) =
+        blocked.partition(|address| is_tracker(&source, address));
     Cleaned {
         html: safe,
-        trackers: blocked
-            .iter()
-            .filter(|address| is_tracker(&source, address))
-            .count(),
+        trackers: trackers.len(),
         blocked,
         missing: noted(&missing),
     }
+}
+
+/// Makes a mail safe to send on, as the mail before under an answer. Its
+/// pictures stay addresses, but those that only count readers go.
+#[must_use]
+pub fn to_quote(html: &str) -> String {
+    let first = clean(html, &HashMap::new());
+    let kept = first.blocked.into_iter().chain(first.missing);
+    clean(
+        html,
+        &kept.map(|address| (address.clone(), address)).collect(),
+    )
+    .html
+}
+
+/// Puts the headings of a mail below those of the page, for screen readers.
+/// They keep their size through a class. `html` is what [`clean`] made.
+#[must_use]
+pub fn with_lower_headings(html: &str) -> String {
+    let mut html = html.to_owned();
+    // From the last on, so that none is moved twice.
+    for level in (1..=6).rev() {
+        let lower = (level + 2).min(6);
+        let start = format!("<h{lower} class=\"as-h{level}\"");
+        html = html
+            .replace(&format!("</h{level}>"), &format!("</h{lower}>"))
+            .replace(&format!("<h{level} "), &format!("{start} "))
+            .replace(&format!("<h{level}>"), &format!("{start}>"));
+    }
+    html
+}
+
+/// Gives pictures without a description one that says so, for screen readers.
+/// `html` is what [`clean`] made.
+#[must_use]
+pub fn with_descriptions(html: &str) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(at) = rest.find("<img") {
+        let (before, tag) = rest.split_at(at);
+        out.push_str(before);
+        // A value in quotes may have a ">" too.
+        let mut quoted = false;
+        let end = tag.find(|c| {
+            quoted ^= c == '"';
+            c == '>' && !quoted
+        });
+        let (tag, after) = tag.split_at(end.unwrap_or(tag.len()));
+        out.push_str(tag);
+        if !tag.contains(" alt=\"") {
+            // One that nobody could see is not worth a word.
+            let small = ["width=\"1\"", "height=\"1\"", "width=\"0\"", "height=\"0\""];
+            let hidden = small.iter().any(|size| tag.contains(size));
+            let text = if hidden {
+                ""
+            } else {
+                "Image without a description"
+            };
+            out.push_str(&format!(" alt=\"{text}\""));
+        }
+        rest = after;
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Text as HTML.
@@ -314,6 +377,39 @@ mod tests {
     }
 
     #[test]
+    fn what_is_sent_on_is_safe_and_keeps_its_pictures() {
+        let mail = "<script>x</script></blockquote></div>Hi\
+                    <img src=\"cid:a\"><img src=\"https://example.org/a.png\">\
+                    <img src=\"https://example.org/t.gif\" width=\"1\" height=\"1\">";
+        let quote = to_quote(mail);
+        assert!(quote.starts_with("Hi<img"), "{quote}");
+        assert!(
+            quote.contains("cid:a") && quote.contains("a.png"),
+            "{quote}"
+        );
+        assert!(!quote.contains("t.gif"), "{quote}");
+    }
+
+    #[test]
+    fn headings_go_below_those_of_the_page() {
+        assert_eq!(
+            with_lower_headings("<h1>a</h1><h3 dir=\"rtl\">b</h3><h6>c</h6>"),
+            "<h3 class=\"as-h1\">a</h3><h5 class=\"as-h3\" dir=\"rtl\">b</h5>\
+             <h6 class=\"as-h6\">c</h6>"
+        );
+    }
+
+    #[test]
+    fn every_picture_has_a_description() {
+        let html = "<img alt=\"a > b\"><b>x</b><img title=\"1 > 0\">y<img alt=\"\">";
+        assert_eq!(
+            with_descriptions(html),
+            "<img alt=\"a > b\"><b>x</b>\
+             <img title=\"1 > 0\" alt=\"Image without a description\">y<img alt=\"\">"
+        );
+    }
+
+    #[test]
     fn nothing_is_loaded_without_asking() {
         let mail = "<img src=\"https://example.org/a.png?x=1&amp;y=2\" width=\"600\">\
                     <img src=\"https://example.org/t.gif\" width=\"1\" height=\"1\">\
@@ -322,13 +418,7 @@ mod tests {
                     background=\"https://example.org/c.png\">x</div>";
         let shown = cleaned(mail);
         assert!(!shown.html.contains("example.org"), "{}", shown.html);
-        assert_eq!(
-            shown.blocked,
-            [
-                "https://example.org/a.png?x=1&y=2",
-                "https://example.org/t.gif"
-            ]
-        );
+        assert_eq!(shown.blocked, ["https://example.org/a.png?x=1&y=2"]);
         assert_eq!(shown.trackers, 1);
         assert_eq!(shown.missing, ["cid:logo"]);
         let png = data_address(b"\x89PNG....").expect("a picture");
@@ -338,7 +428,7 @@ mod tests {
         ]);
         let shown = clean(mail, &pictures);
         assert_eq!(shown.html.matches(&png).count(), 2);
-        assert_eq!((shown.blocked.len(), shown.missing.len()), (1, 0));
+        assert_eq!((shown.blocked.len(), shown.missing.len()), (0, 0));
     }
 
     #[test]

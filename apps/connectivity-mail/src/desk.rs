@@ -145,11 +145,13 @@ pub async fn remote_pictures(mail: &dyn MailService, addresses: &[String]) -> Pi
 /// The text of a mail, safe to show.
 #[must_use]
 pub fn shown(mail: &OpenMail, pictures: &Pictures) -> Cleaned {
-    match &mail.text {
+    let mut shown = match &mail.text {
         Text::Html(text) => html::clean(text, pictures),
         Text::Plain(text) => html::clean(&linked(&html::from_text(text)), pictures),
         Text::Locked(_) => Cleaned::default(),
-    }
+    };
+    shown.html = html::with_lower_headings(&html::with_descriptions(&shown.html));
+    shown
 }
 
 /// Makes links of the addresses in plain text that is HTML already.

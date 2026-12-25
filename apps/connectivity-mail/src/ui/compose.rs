@@ -246,8 +246,12 @@ pub(super) fn open_draft(shared: Shared, here: Here) {
         let service = ready.hub.mail(&here.account.id).await?;
         let (draft, files) = service.open_draft(&here.mail.id).await?;
         let mut writing = Writing::new(here.account, draft, None);
-        let missing = html::clean(&writing.draft.text, &Pictures::new()).missing;
-        writing.pictures = desk::own_pictures(&*service, &here.mail.id, &files, &missing).await;
+        let shown = html::clean(&writing.draft.text, &Pictures::new());
+        writing.pictures =
+            desk::own_pictures(&*service, &here.mail.id, &files, &shown.missing).await;
+        // The editor shows only what it holds itself.
+        let remote = desk::remote_pictures(&*service, &shown.blocked).await;
+        writing.pictures.extend(remote);
         writing.id = Some(here.mail.id);
         writing.files = files;
         shared.write(writing);
@@ -272,7 +276,7 @@ async fn take_text(mut shared: Shared) {
 
 /// Checks the mail, and sends it if there is nothing to ask.
 fn check_and_send(shared: Shared, at: Option<i64>) {
-    spawn(async move {
+    dioxus::core::spawn_forever(async move {
         take_text(shared).await;
         let Some(writing) = shared.writing.peek().clone() else {
             return;
@@ -284,8 +288,10 @@ fn check_and_send(shared: Shared, at: Option<i64>) {
         if draft.everyone().next().is_none() {
             return shared.fail(Problem::NoRecipient);
         }
+        // A picture in the text is no file that the user speaks of.
+        let with_file = writing.files.iter().any(|file| file.content_id.is_none());
         change(shared, |writing| writing.sending.at = at);
-        if writing.files.is_empty() && letter::speaks_of_a_file(&draft) {
+        if !with_file && letter::speaks_of_a_file(&draft) {
             shared.ask(Question::ForgotFile);
         } else {
             send(shared);
@@ -384,7 +390,7 @@ pub(super) fn discard(mut shared: Shared) {
 
 /// Saves the draft and closes it.
 fn close(mut shared: Shared) {
-    spawn(async move {
+    dioxus::core::spawn_forever(async move {
         take_text(shared).await;
         let changed = shared
             .writing
@@ -400,11 +406,11 @@ fn close(mut shared: Shared) {
     });
 }
 
-/// Adds files to the open draft, or pictures to its text.
+/// Adds files to the open draft, or pictures to its text with this description.
 pub(super) async fn attach(
     mut shared: Shared,
     paths: Vec<PathBuf>,
-    in_text: bool,
+    in_text: Option<String>,
 ) -> Result<(), Problem> {
     let id = save_open(shared).await?;
     let ready = shared.ready.peek().clone().ok_or(Problem::Gone)?;
@@ -413,7 +419,7 @@ pub(super) async fn attach(
     for path in paths {
         let mut file: NewFile = desk::local_file(&path).await?;
         let mut picture = None;
-        if in_text {
+        if in_text.is_some() {
             let shown = html::data_address(&file.content).ok_or_else(|| {
                 Problem::Other(format!("{} is no picture that mails can show.", file.name))
             })?;
@@ -427,7 +433,9 @@ pub(super) async fn attach(
         {
             writing.files.push(added);
             if let Some((name, shown)) = picture {
-                browser::format("insertImage", Some(&shown));
+                let about = html::from_text(in_text.as_deref().unwrap_or_default());
+                let image = format!("<img src=\"{shown}\" alt=\"{about}\">");
+                browser::format("insertHTML", Some(&image));
                 writing.pictures.insert(name, shown);
             }
         }
@@ -457,7 +465,7 @@ fn detach(mut shared: Shared, file: MailFile) {
 
 /// Lets the mail go from another address, also of another account.
 fn change_sender(mut shared: Shared, account: AccountInfo, address: Address, old: Option<Address>) {
-    spawn(async move {
+    dioxus::core::spawn_forever(async move {
         take_text(shared).await;
         let Some(mut writing) = shared.writing.peek().clone() else {
             return;
@@ -680,7 +688,7 @@ pub fn Compose() -> Element {
 
 /// Writes with formatting from now on, or without.
 pub(super) fn change_format(mut shared: Shared, to_html: bool) {
-    spawn(async move {
+    dioxus::core::spawn_forever(async move {
         take_text(shared).await;
         let Some(mut writing) = shared.writing.peek().clone() else {
             return;

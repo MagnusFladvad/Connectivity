@@ -5,7 +5,7 @@ use std::fmt::Write;
 
 use app_ui::words;
 
-use crate::html::{from_text, to_text};
+use crate::html::{self, from_text, to_text};
 use crate::{Address, Answer, Draft, OpenMail, Person, Problem, Text};
 
 /// Words that say that a file comes along.
@@ -134,9 +134,7 @@ fn quoted(mail: &OpenMail, how: Answer, html: bool) -> String {
     };
     if html {
         let body = match &mail.text {
-            // The reader's app cleans it again. Pictures from elsewhere stay
-            // addresses, and nothing here loads them.
-            Text::Html(text) => text.clone(),
+            Text::Html(text) => html::to_quote(text),
             Text::Plain(text) => from_text(text),
             Text::Locked(_) => String::new(),
         };

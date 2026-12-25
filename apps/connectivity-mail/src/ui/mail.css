@@ -27,6 +27,14 @@
 .text a { color: #1a56a8; }
 .text img { max-width: 100%; height: auto; }
 .text ul, .text ol, .editor ul, .editor ol { list-style: revert; padding-left: 1.5rem; }
+.text p, .editor p, .text h1, .editor h1, .text h2, .editor h2, .text h3, .editor h3 { margin: revert; font-size: revert; }
+.text .as-h1 { font-size: 2em; }
+.text .as-h2 { font-size: 1.5em; }
+.text .as-h3 { font-size: 1.17em; }
+.text .as-h4 { font-size: 1em; }
+.text .as-h5 { font-size: .83em; }
+.text .as-h6 { font-size: .67em; }
+.text > :first-child, .editor > :first-child { margin-top: 0; }
 .text blockquote, .editor blockquote { margin: .5rem 0; padding-left: .8rem; border-left: 3px solid #737a83; }
 .rest { border-top: 1px solid var(--line); }
 .compose { max-width: 60rem; }

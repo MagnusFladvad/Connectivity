@@ -1,6 +1,6 @@
 //! The newsletters of all accounts (sketch mail-3).
 
-use accounts_client::AccountInfo;
+use accounts_client::{AccountId, AccountInfo};
 use app_ui::parts::{Button, Card, Choice, Icon, Look, Switch, Weight};
 use app_ui::words;
 use dioxus::prelude::*;
@@ -12,6 +12,10 @@ use crate::{
 };
 
 type One = (AccountInfo, Newsletter);
+
+fn key((account, one): &One) -> (AccountId, NewsletterId) {
+    (account.id.clone(), one.id.clone())
+}
 
 /// The orders, as (value, words).
 const ORDERS: [(&str, &str); 5] = [
@@ -50,7 +54,7 @@ pub fn Newsletters() -> Element {
     let shared = Shared::use_it();
     let mut order = use_signal(|| "frequent".to_owned());
     let mut gone = use_signal(|| false);
-    let mut chosen = use_signal(|| None::<NewsletterId>);
+    let mut chosen = use_signal(|| None::<(AccountId, NewsletterId)>);
     let loaded = use_loaded(|ready| async move { ready.hub.newsletters().await });
     let answer = loaded.read();
     let (all, failed): (Vec<One>, Vec<(AccountInfo, Problem)>) = match &*answer {
@@ -84,7 +88,7 @@ pub fn Newsletters() -> Element {
     sort(&mut shown, &order.read());
     let open = shown
         .iter()
-        .find(|(_, one)| Some(&one.id) == chosen.read().as_ref())
+        .find(|one| chosen.read().as_ref() == Some(&key(one)))
         .cloned();
     let tab = |label: &'static str, to: bool| {
         rsx! {
@@ -125,9 +129,9 @@ pub fn Newsletters() -> Element {
                             button {
                                 class: "row",
                                 r#type: "button",
-                                "aria-current": if chosen.read().as_ref() == Some(&one.id) { "true" },
+                                "aria-current": if chosen.read().as_ref() == Some(&(account.id.clone(), one.id.clone())) { "true" },
                                 onclick: {
-                                    let id = one.id.clone();
+                                    let id = (account.id.clone(), one.id.clone());
                                     move |_| chosen.set(Some(id.clone()))
                                 },
                                 strong { "{one.name}" }
@@ -141,7 +145,7 @@ pub fn Newsletters() -> Element {
             }
             section { class: "detail", "aria-label": "Newsletter",
                 if let Some(open) = open {
-                    Details { key: "{open.1.id}", one: open }
+                    Details { key: "{open.0.id}/{open.1.id}", one: open }
                 } else {
                     p { class: "empty", "Choose a newsletter to see what you can do with it." }
                 }

@@ -499,8 +499,8 @@ fn Body(here: Here, opened: Opened) -> Element {
     });
     let trackers = match shown.trackers {
         0 => String::new(),
-        1 => " 1 tracker blocked.".to_owned(),
-        many => format!(" {many} trackers blocked."),
+        1 => "1 tracker blocked.".to_owned(),
+        many => format!("{many} trackers blocked."),
     };
     rsx! {
         if !shown.blocked.is_empty() {
@@ -508,7 +508,7 @@ fn Body(here: Here, opened: Opened) -> Element {
                 if tried() {
                     p { "{shown.blocked.len()} images could not be loaded." }
                 } else {
-                    p { "Remote images are blocked.{trackers}" }
+                    p { "Remote images are blocked. {trackers}" }
                 }
                 Button {
                     label: if loading() { "Loading…" } else if tried() { "Try again" } else { "Load images" },
@@ -516,6 +516,9 @@ fn Body(here: Here, opened: Opened) -> Element {
                     onclick: load,
                 }
             }
+        }
+        if shown.blocked.is_empty() && !trackers.is_empty() {
+            p { class: "quiet", "{trackers}" }
         }
         if let Text::Locked(why) = &opened.mail.text {
             div { class: "box", role: "alert", p { "{why}" } }
