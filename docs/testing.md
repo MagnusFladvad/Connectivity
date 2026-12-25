@@ -41,6 +41,7 @@ cargo test --workspace -- --ignored --test-threads=1
 | Session renewal, the profile, a sign-in that waits and is given up, pausing and resuming from the library, the terminal and the page | `apps/connectivity-accounts/tests/live.rs` |
 | Folders, files of every size, resumed downloads, renaming, moving, copying, versions, the trash | `crates/proton-drive/tests/live.rs` |
 | Account, keys, space, the change feed, free names, odd names, folders in every order, more items than fit in one call | `crates/proton-drive/tests/live_calls.rs` |
+| A key dated after Proton's own time, which Proton refuses | `crates/proton-drive/tests/live_clock.rs` |
 | Taken names, changes from elsewhere, deleted items, broken-off uploads, unfinished drafts, wrong use | `crates/proton-drive/tests/live_refusals.rs` |
 
 Never use another account, and never cause a block on purpose ([account protection](apis/account-protection.md)).

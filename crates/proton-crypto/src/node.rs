@@ -8,14 +8,15 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use hmac::{Hmac, Mac};
 use proton_rpgp::{
-    AsPublicKeyRef, DEFAULT_PROFILE, DataEncoding, Decryptor, EncryptedMessage, Encryptor,
-    ExternalDetachedSignature, HAZARD_AEAD_PROFILE, KeyGenerator, LockedPrivateKey, PrivateKey,
-    PublicKey, SessionKey,
+    AsPublicKeyRef, DEFAULT_PROFILE, DataEncoding, Decryptor, EncryptedMessage,
+    ExternalDetachedSignature, HAZARD_AEAD_PROFILE, LockedPrivateKey, PrivateKey, PublicKey,
+    SessionKey,
 };
 use rand::RngCore;
 use sha2::Sha256;
 
 use crate::caught::caught;
+use crate::clock;
 use crate::{CryptoError, Secret, Verification, Verified};
 
 /// The user ID Proton's desktop SDK gives every node key (C# `NodeOperations`).
@@ -85,7 +86,7 @@ pub fn generate_node_key(
         NodeKind::File => HAZARD_AEAD_PROFILE.clone(),
     };
     let passphrase = random_passphrase();
-    let key = KeyGenerator::new(profile.clone())
+    let key = clock::key_generator(profile.clone())
         .with_user_id(KEY_NAME, KEY_EMAIL)
         .generate()
         .map_err(|e| CryptoError::encrypt("generate a node key", e))?;
@@ -94,7 +95,7 @@ pub fn generate_node_key(
         .map_err(|e| CryptoError::encrypt("lock the node key", e))?;
     let armored_key = utf8(armored_key, "node key")?;
     // The passphrase itself is never AEAD-encrypted (SDK note on AEAD).
-    let session_key = Encryptor::new(DEFAULT_PROFILE.clone())
+    let session_key = clock::encryptor(DEFAULT_PROFILE.clone())
         .with_encryption_key(parent.as_public_key())
         .generate_session_key()
         .map_err(|e| CryptoError::encrypt("make a passphrase session key", e))?;
@@ -121,7 +122,7 @@ pub fn encrypt_passphrase(
     parent: &PrivateKey,
     signer: &PrivateKey,
 ) -> Result<(String, String), CryptoError> {
-    let message = Encryptor::new(DEFAULT_PROFILE.clone())
+    let message = clock::encryptor(DEFAULT_PROFILE.clone())
         .with_session_key(session_key)
         .with_encryption_key(parent.as_public_key())
         .with_signing_key(signer)
@@ -240,7 +241,7 @@ pub fn encrypt_name(
     session_key: Option<&SessionKey>,
     signer: &PrivateKey,
 ) -> Result<String, CryptoError> {
-    let mut encryptor = Encryptor::new(DEFAULT_PROFILE.clone())
+    let mut encryptor = clock::encryptor(DEFAULT_PROFILE.clone())
         .with_encryption_key(parent.as_public_key())
         .with_signing_key(signer);
     if let Some(session_key) = session_key {
@@ -277,7 +278,7 @@ pub fn lookup_hash(name: &str, parent_hash_key: &[u8]) -> String {
 /// signed by the folder's own key (SDK `generateHashKey`).
 pub fn generate_hash_key(node_key: &PrivateKey) -> Result<(String, Secret), CryptoError> {
     let hash_key = random_passphrase().into_bytes();
-    let message = Encryptor::new(DEFAULT_PROFILE.clone())
+    let message = clock::encryptor(DEFAULT_PROFILE.clone())
         .with_encryption_key(node_key.as_public_key())
         .with_signing_key(node_key)
         .encrypt(&hash_key)

@@ -8,13 +8,14 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use proton_rpgp::pgp::crypto::aead::ChunkSize;
 use proton_rpgp::{
-    AeadCiphersuite, AsPublicKeyRef, DEFAULT_PROFILE, DataEncoding, Decryptor, Encryptor,
-    HAZARD_AEAD_PROFILE, PrivateKey, PublicKey, SessionKey, Signer, Verifier,
+    AeadCiphersuite, AsPublicKeyRef, DEFAULT_PROFILE, DataEncoding, Decryptor, HAZARD_AEAD_PROFILE,
+    PrivateKey, PublicKey, SessionKey, Verifier,
 };
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
 use crate::caught::{caught, caught_or, panicked};
+use crate::clock;
 use crate::{CryptoError, Verification, Verified};
 
 /// The session key that encrypts a file's blocks.
@@ -60,17 +61,17 @@ fn content_chunk_size() -> ChunkSize {
 
 /// Generates a file's content key for its (AEAD) node key.
 pub fn generate_content_key(node_key: &PrivateKey) -> Result<NewContentKey, CryptoError> {
-    let session_key = Encryptor::new(HAZARD_AEAD_PROFILE.clone())
+    let session_key = clock::encryptor(HAZARD_AEAD_PROFILE.clone())
         .with_encryption_key(node_key.as_public_key())
         .with_aead_allowed(Some(AeadCiphersuite::default()))
         .generate_session_key()
         .map_err(|e| CryptoError::encrypt("make a content key", e))?;
-    let key_packet = Encryptor::new(HAZARD_AEAD_PROFILE.clone())
+    let key_packet = clock::encryptor(HAZARD_AEAD_PROFILE.clone())
         .with_encryption_key(node_key.as_public_key())
         .with_aead_allowed(Some(AeadCiphersuite::default()))
         .encrypt_session_key(&session_key)
         .map_err(|e| CryptoError::encrypt("encrypt the content key", e))?;
-    let signature = Signer::new(DEFAULT_PROFILE.clone())
+    let signature = clock::signer(DEFAULT_PROFILE.clone())
         .with_signing_key(node_key)
         .sign_detached(session_key.export_bytes(), DataEncoding::Armored)
         .map_err(|e| CryptoError::encrypt("sign the content key", e))?;
@@ -129,7 +130,7 @@ pub fn encrypt_block(
     node_key: &PrivateKey,
     signer: &PrivateKey,
 ) -> Result<EncryptedBlock, CryptoError> {
-    let message = Encryptor::new(HAZARD_AEAD_PROFILE.clone())
+    let message = clock::encryptor(HAZARD_AEAD_PROFILE.clone())
         .with_session_key(&content_key.0)
         .with_aead_chunk_size(content_chunk_size())
         .with_signing_key(signer)
@@ -141,7 +142,7 @@ pub fn encrypt_block(
         .ok_or_else(|| CryptoError::encrypt("sign a block", "no signature produced"))?
         .unarmored()
         .map_err(|e| CryptoError::encrypt("sign a block", e))?;
-    let enc_signature = Encryptor::new(HAZARD_AEAD_PROFILE.clone())
+    let enc_signature = clock::encryptor(HAZARD_AEAD_PROFILE.clone())
         .with_session_key(&content_key.0)
         .with_encryption_key(node_key.as_public_key())
         .encrypt(&signature)
@@ -199,7 +200,7 @@ pub fn manifest(block_hashes: &[[u8; 32]]) -> Vec<u8> {
 
 /// Signs the manifest with the address key (armored, detached).
 pub fn sign_manifest(manifest: &[u8], signer: &PrivateKey) -> Result<String, CryptoError> {
-    let signature = Signer::new(DEFAULT_PROFILE.clone())
+    let signature = clock::signer(DEFAULT_PROFILE.clone())
         .with_signing_key(signer)
         .sign_detached(manifest, DataEncoding::Armored)
         .map_err(|e| CryptoError::encrypt("sign the manifest", e))?;
