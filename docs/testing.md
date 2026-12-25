@@ -23,6 +23,7 @@ These send nothing to Proton. They need Chromium or Chrome for the pages, found 
 | The web page's lock | Without the key, with a wrong key, and from another site |
 | Commands and MCP | Every command and every tool of an app, by running the program. The protocol itself in `app-mcp` |
 | Drive's window | It opens, on a screen nobody sees (`xvfb-run` and `xdotool`) |
+| Safe HTML, answers, forwards, addresses, dates and filters in Mail | With made-up mails, in `connectivity-mail` and `proton-mail` |
 | That nothing in Drive is forgotten | `coverage.rs` fails if a command, tool, operation or control appears in no test. What is left out is listed there with the reason |
 
 ## Against the real Proton
@@ -70,6 +71,7 @@ CI never runs these tests, because it has no account to sign in with. They run o
 
 ## What is not tested
 
+- **Mail with the real Proton, all of it.** Today's sign-in may not read mail (status 403, code 9100), so there are no live tests of Mail yet. The calls and the encryption follow Proton's source code. The automatic tests of its pages cover only what they show without a service.
 - **A real block, a rate limit or a human check.** Proton is never provoked, so the signs in [account protection](apis/account-protection.md#proton) come from its source code.
 - **A full drive.** It would take filling the account.
 - **A session that Proton ended.** It would sign the account out.

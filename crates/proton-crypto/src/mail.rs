@@ -8,11 +8,12 @@
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use proton_rpgp::{
-    AsPublicKeyRef, DEFAULT_PROFILE, DataEncoding, Decryptor, EncryptedMessage, Encryptor,
-    ExternalDetachedSignature, PrivateKey, PublicKey, SessionKey, Signer, Verifier,
+    AsPublicKeyRef, DEFAULT_PROFILE, DataEncoding, Decryptor, EncryptedMessage,
+    ExternalDetachedSignature, PrivateKey, PublicKey, SessionKey, Verifier,
 };
 
 use crate::caught::{caught, caught_or, panicked};
+use crate::clock;
 use crate::node::utf8;
 use crate::{CryptoError, Verification, Verified};
 
@@ -56,7 +57,7 @@ fn armored(message: &EncryptedMessage, what: &'static str) -> Result<String, Cry
 
 /// Encrypts a mail to one's own address and signs it, to keep it as a draft.
 pub fn encrypt_mail(text: &str, key: &PrivateKey) -> Result<String, CryptoError> {
-    let message = Encryptor::new(DEFAULT_PROFILE.clone())
+    let message = clock::encryptor(DEFAULT_PROFILE.clone())
         .with_encryption_key(key.as_public_key())
         .with_signing_key(key)
         .as_utf8()
@@ -89,11 +90,11 @@ pub fn decrypt_mail(
 /// its key.
 pub fn seal_mail(text: &str, signer: &PrivateKey) -> Result<SealedMail, CryptoError> {
     let failed = |e| CryptoError::encrypt("encrypt a mail", e);
-    let key = Encryptor::new(DEFAULT_PROFILE.clone())
+    let key = clock::encryptor(DEFAULT_PROFILE.clone())
         .with_encryption_key(signer.as_public_key())
         .generate_session_key()
         .map_err(failed)?;
-    let message = Encryptor::new(DEFAULT_PROFILE.clone())
+    let message = clock::encryptor(DEFAULT_PROFILE.clone())
         .with_session_key(&key)
         .with_signing_key(signer)
         .as_utf8()
@@ -105,7 +106,7 @@ pub fn seal_mail(text: &str, signer: &PrivateKey) -> Result<SealedMail, CryptoEr
 
 /// The key of a mail or file, for one reader (base64).
 pub fn key_for_reader(key: &SessionKey, reader: &PublicKey) -> Result<String, CryptoError> {
-    Encryptor::new(DEFAULT_PROFILE.clone())
+    clock::encryptor(DEFAULT_PROFILE.clone())
         .with_encryption_key(reader)
         .encrypt_session_key(key)
         .map(|packet| BASE64.encode(packet))
@@ -114,7 +115,7 @@ pub fn key_for_reader(key: &SessionKey, reader: &PublicKey) -> Result<String, Cr
 
 /// The key of a mail or file, for whoever knows the password (base64).
 pub fn key_for_password(key: &SessionKey, password: &str) -> Result<String, CryptoError> {
-    Encryptor::new(DEFAULT_PROFILE.clone())
+    clock::encryptor(DEFAULT_PROFILE.clone())
         .with_passphrase(password.as_bytes())
         .encrypt_session_key(key)
         .map(|packet| BASE64.encode(packet))
@@ -131,7 +132,7 @@ pub fn open_key(key: &SessionKey) -> String {
 /// Proton's signed SRP modulus; its signature is checked by `proton-srp`.
 pub fn lock_mail(password: &str, modulus: &str) -> Result<MailPassword, CryptoError> {
     let token = BASE64.encode(rand::random::<[u8; 32]>());
-    let encrypted = Encryptor::new(DEFAULT_PROFILE.clone())
+    let encrypted = clock::encryptor(DEFAULT_PROFILE.clone())
         .with_passphrase(password.as_bytes())
         .as_utf8()
         .encrypt(token.as_bytes())
@@ -149,11 +150,11 @@ pub fn lock_mail(password: &str, modulus: &str) -> Result<MailPassword, CryptoEr
 /// Encrypts a file for a draft and signs it.
 pub fn seal_file(content: &[u8], key: &PrivateKey) -> Result<SealedFile, CryptoError> {
     let failed = |e| CryptoError::encrypt("encrypt a file", e);
-    let message = Encryptor::new(DEFAULT_PROFILE.clone())
+    let message = clock::encryptor(DEFAULT_PROFILE.clone())
         .with_encryption_key(key.as_public_key())
         .encrypt(content)
         .map_err(failed)?;
-    let signature = Signer::new(DEFAULT_PROFILE.clone())
+    let signature = clock::signer(DEFAULT_PROFILE.clone())
         .with_signing_key(key)
         .sign_detached(content, DataEncoding::Unarmored)
         .map_err(|e| CryptoError::encrypt("sign a file", e))?;
@@ -215,7 +216,7 @@ pub fn verify_signature(data: &[u8], signature: &str, keys: &[PublicKey]) -> Ver
 
 /// Signs part of a contact with the user's key (armored).
 pub fn sign_card(card: &str, key: &PrivateKey) -> Result<String, CryptoError> {
-    let signature = Signer::new(DEFAULT_PROFILE.clone())
+    let signature = clock::signer(DEFAULT_PROFILE.clone())
         .with_signing_key(key)
         .as_utf8()
         .sign_detached(card.as_bytes(), DataEncoding::Armored)
@@ -225,7 +226,7 @@ pub fn sign_card(card: &str, key: &PrivateKey) -> Result<String, CryptoError> {
 
 /// Encrypts part of a contact to the user's key, and signs it. Both armored.
 pub fn encrypt_card(card: &str, key: &PrivateKey) -> Result<(String, String), CryptoError> {
-    let message = Encryptor::new(DEFAULT_PROFILE.clone())
+    let message = clock::encryptor(DEFAULT_PROFILE.clone())
         .with_encryption_key(key.as_public_key())
         .as_utf8()
         .encrypt(card.as_bytes())

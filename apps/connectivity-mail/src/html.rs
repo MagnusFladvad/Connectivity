@@ -305,7 +305,9 @@ pub fn with_descriptions(html: &str) -> String {
             } else {
                 "Image without a description"
             };
-            out.push_str(&format!(" alt=\"{text}\""));
+            out.push_str(" alt=\"");
+            out.push_str(text);
+            out.push('"');
         }
         rest = after;
     }

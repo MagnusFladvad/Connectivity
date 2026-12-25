@@ -849,9 +849,13 @@ async fn mails(on: &Terminal, command: Command) -> Outcome {
         Command::Expire { mails, at: None } => {
             on.run("keep_mails", json!({ "mails": mails })).await
         }
-        Command::Expire { mails, at } => {
-            on.run("expire_mails", json!({ "mails": mails, "at": at }))
-                .await
+        Command::Expire {
+            mails,
+            at: Some(at),
+        } => {
+            let question = format!("Let {} mails be deleted for good at {at}?", mails.len());
+            let asked = json!({ "mails": mails, "at": at });
+            on.run_if_agreed(&question, "expire_mails", asked).await
         }
         Command::MarkSafe { mail } => on.run("mark_safe", json!({ "mail": mail })).await,
         Command::ReportPhishing { mail } => {
