@@ -22,7 +22,7 @@ axum = { version = "0.8", default-features = false, features = ["http1", "json",
 base64 = "0.22"
 bytes = "1"
 chromiumoxide = "0.9.1"
-chrono = { version = "0.4.42", default-features = false, features = ["clock", "std"] }
+chrono = { version = "0.4.42", default-features = false, features = ["clock", "serde", "std"] }
 chrono-tz = "0.10.4"
 clap = { version = "4.6", features = ["derive"] }
 # Dioxus draws the windows, and the same pages in a browser (liveview).
@@ -32,6 +32,7 @@ dioxus-liveview = { version = "0.7.10", default-features = false, features = ["a
 dioxus-ssr = "0.7.10"
 dirs = "7"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
+iana-time-zone = "0.1.65"
 hex = "0.4.3"
 hmac = "0.12"
 nix = { version = "0.31", default-features = false, features = ["user", "socket"] }

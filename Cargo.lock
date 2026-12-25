@@ -209,6 +209,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
+ "zbus",
 ]
 
 [[package]]
@@ -878,6 +879,7 @@ dependencies = [
  "iana-time-zone",
  "js-sys",
  "num-traits",
+ "serde",
  "wasm-bindgen",
  "windows-link 0.2.1",
 ]
@@ -1033,8 +1035,39 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
- "zbus",
  "zeroize",
+]
+
+[[package]]
+name = "connectivity-calendar"
+version = "0.1.0-alpha"
+dependencies = [
+ "account-guard",
+ "accounts-client",
+ "app-mcp",
+ "app-testkit",
+ "app-ui",
+ "async-trait",
+ "axum",
+ "calendar-data",
+ "chrono",
+ "clap",
+ "connectivity-accounts",
+ "dioxus",
+ "dirs 7.0.0",
+ "futures-util",
+ "iana-time-zone",
+ "proton-api",
+ "proton-auth",
+ "proton-calendar",
+ "proton-testkit",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.24",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

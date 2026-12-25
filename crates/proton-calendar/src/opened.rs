@@ -127,13 +127,19 @@ impl Opened {
         signers: &Signers,
         events: Vec<CalendarEvent>,
     ) -> Result<(), CalendarError> {
-        let parts = events.iter().flat_map(|event| {
-            let shared = event.shared_events.iter().chain(&event.calendar_events);
-            shared.chain(&event.attendees_events)
-        });
-        let signed = parts.filter(|part| part.is_signed());
+        let mut authors = std::collections::BTreeSet::new();
+        for event in &events {
+            for parts in [
+                &event.shared_events,
+                &event.calendar_events,
+                &event.attendees_events,
+            ] {
+                let signed = parts.iter().filter(|part| part.is_signed());
+                authors.extend(signed.map(|part| part.author.clone()));
+            }
+        }
         signers
-            .load(api, account, signed.map(|part| part.author.as_str()))
+            .load(api, account, authors.iter().map(String::as_str))
             .await?;
         for event in events {
             self.keep(event, account, signers);

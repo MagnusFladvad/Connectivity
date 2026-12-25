@@ -1,7 +1,5 @@
 //! Telling the user, through the desktop, that an account stopped.
 
-use std::collections::HashMap;
-
 use account_guard::{Event, EventKind};
 
 /// What the user is told. `None` for events that need no attention.
@@ -21,33 +19,7 @@ pub fn notice(name: &str, service: &str, event: &Event) -> Option<(String, Strin
     }
 }
 
-/// Shows a notice. Without a desktop this only logs why it couldn't.
+/// Shows a notice.
 pub async fn show(title: String, text: String) {
-    if let Err(error) = send(&title, &text).await {
-        tracing::warn!(%error, "can't show a notice");
-    }
-}
-
-async fn send(title: &str, text: &str) -> zbus::Result<()> {
-    let bus = zbus::Connection::session().await?;
-    let actions: [&str; 0] = [];
-    let hints: HashMap<&str, zbus::zvariant::Value<'_>> = HashMap::new();
-    bus.call_method(
-        Some("org.freedesktop.Notifications"),
-        "/org/freedesktop/Notifications",
-        Some("org.freedesktop.Notifications"),
-        "Notify",
-        &(
-            "Connectivity Accounts",
-            0u32,
-            crate::APP_ID,
-            title,
-            text,
-            actions.as_slice(),
-            hints,
-            -1i32,
-        ),
-    )
-    .await?;
-    Ok(())
+    app_ui::notice::show("Connectivity Accounts", crate::APP_ID, &title, &text).await;
 }

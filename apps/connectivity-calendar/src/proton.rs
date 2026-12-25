@@ -1,0 +1,242 @@
+//! Proton Calendar as a [`CalendarService`].
+
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use calendar_data::{Event, Moment, Scope, Tz};
+use chrono::NaiveDate;
+use proton_api::ApiClient;
+use proton_auth::AccountKeys;
+use proton_calendar as theirs;
+use proton_calendar::Calendars;
+
+use crate::{
+    Calendar, CalendarChange, CalendarId, CalendarService, Entry, EventId, Holidays, Imported,
+    Kind, NewCalendar, Problem, Usual,
+};
+
+/// An account's calendars at Proton.
+pub struct Proton(Calendars);
+
+impl Proton {
+    /// For an account. Sends nothing yet.
+    #[must_use]
+    pub fn new(api: Arc<ApiClient>, keys: AccountKeys) -> Self {
+        Self(Calendars::new(api, keys))
+    }
+}
+
+fn id(calendar: &CalendarId) -> theirs::CalendarId {
+    theirs::CalendarId::new(&calendar.0)
+}
+
+fn event_id(event: &EventId) -> theirs::CalendarEventId {
+    theirs::CalendarEventId::new(&event.0)
+}
+
+fn our_id(event: &theirs::CalendarEventId) -> EventId {
+    EventId(event.as_str().to_owned())
+}
+
+fn entry(found: theirs::Found) -> Entry {
+    Entry {
+        calendar: CalendarId(found.calendar.as_str().to_owned()),
+        id: our_id(&found.id),
+        event: found.event,
+        unreadable: found.unreadable,
+        doubt: found.doubt,
+    }
+}
+
+#[async_trait]
+impl CalendarService for Proton {
+    fn colors(&self) -> &'static [(&'static str, &'static str)] {
+        &theirs::COLORS
+    }
+
+    fn addresses(&self) -> Vec<String> {
+        self.0.addresses()
+    }
+
+    fn web_page(&self, entry: &Entry) -> String {
+        let start = entry.event.start.instant(Tz::UTC).timestamp();
+        // Both IDs are of letters that an address can have, but for `=`.
+        let safe = |id: &str| id.replace('=', "%3D");
+        format!(
+            "https://calendar.proton.me/event?Action=VIEW&CalendarID={}&EventID={}&RecurrenceID={start}",
+            safe(&entry.calendar.0),
+            safe(&entry.id.0)
+        )
+    }
+
+    async fn calendars(&self) -> Result<Vec<Calendar>, Problem> {
+        let listed = self.0.calendars().await?;
+        let default = self.0.default_calendar().await?;
+        let calendars = listed.into_iter().map(|one| Calendar {
+            is_default: default.as_ref() == Some(&one.id),
+            id: CalendarId(one.id.as_str().to_owned()),
+            name: one.name,
+            about: one.about,
+            color: one.color,
+            shown: one.shown,
+            kind: match one.kind {
+                theirs::Kind::Own => Kind::Own,
+                theirs::Kind::Shared => Kind::Shared,
+                theirs::Kind::Subscribed => Kind::Followed,
+                theirs::Kind::Holidays => Kind::Holidays,
+            },
+            owner: one.owner,
+            address: one.address,
+            writable: one.writable,
+            usable: one.active,
+        });
+        Ok(calendars.collect())
+    }
+
+    async fn events(
+        &self,
+        calendar: &CalendarId,
+        first: NaiveDate,
+        last: NaiveDate,
+        zone: Tz,
+    ) -> Result<Vec<Entry>, Problem> {
+        let found = self.0.events(&id(calendar), first, last, zone).await?;
+        Ok(found.into_iter().map(entry).collect())
+    }
+
+    async fn everything(&self, calendar: &CalendarId) -> Result<Vec<Entry>, Problem> {
+        let found = self.0.everything(&id(calendar)).await?;
+        Ok(found.into_iter().map(entry).collect())
+    }
+
+    async fn event(&self, calendar: &CalendarId, event: &EventId) -> Result<Entry, Problem> {
+        Ok(entry(self.0.event(&id(calendar), &event_id(event)).await?))
+    }
+
+    async fn refresh(&self) -> Result<bool, Problem> {
+        Ok(self.0.refresh().await?)
+    }
+
+    async fn create(&self, calendar: &CalendarId, event: Event) -> Result<EventId, Problem> {
+        Ok(our_id(&self.0.create(&id(calendar), event).await?))
+    }
+
+    async fn change(
+        &self,
+        calendar: &CalendarId,
+        event: &EventId,
+        shown: Moment,
+        changed: Event,
+        scope: Scope,
+    ) -> Result<EventId, Problem> {
+        let (calendar, event) = (id(calendar), event_id(event));
+        let made = self.0.change(&calendar, &event, shown, changed, scope);
+        Ok(our_id(&made.await?))
+    }
+
+    async fn delete(
+        &self,
+        calendar: &CalendarId,
+        event: &EventId,
+        shown: Moment,
+        scope: Scope,
+    ) -> Result<(), Problem> {
+        let (calendar, event) = (id(calendar), event_id(event));
+        Ok(self.0.delete(&calendar, &event, shown, scope).await?)
+    }
+
+    async fn move_to(
+        &self,
+        calendar: &CalendarId,
+        event: &EventId,
+        to: &CalendarId,
+    ) -> Result<EventId, Problem> {
+        let (from, event, to) = (id(calendar), event_id(event), id(to));
+        Ok(our_id(&self.0.move_to(&from, &event, &to).await?))
+    }
+
+    async fn create_calendar(&self, new: &NewCalendar) -> Result<CalendarId, Problem> {
+        let new = new.clone();
+        let details = theirs::NewCalendarDetails {
+            name: new.name,
+            about: new.about,
+            color: new.color,
+            address: new.address,
+            link: new.link,
+        };
+        let made = self.0.create_calendar(&details).await?;
+        Ok(CalendarId(made.as_str().to_owned()))
+    }
+
+    async fn change_calendar(
+        &self,
+        calendar: &CalendarId,
+        change: &CalendarChange,
+    ) -> Result<(), Problem> {
+        let change = change.clone();
+        let details = theirs::CalendarDetails {
+            name: change.name,
+            about: change.about,
+            color: change.color,
+            shown: change.shown,
+        };
+        Ok(self.0.change_calendar(&id(calendar), &details).await?)
+    }
+
+    async fn delete_calendar(&self, calendar: &CalendarId) -> Result<(), Problem> {
+        Ok(self.0.delete_calendar(&id(calendar)).await?)
+    }
+
+    async fn set_default(&self, calendar: &CalendarId) -> Result<(), Problem> {
+        Ok(self.0.set_default(&id(calendar)).await?)
+    }
+
+    async fn usual(&self, calendar: &CalendarId) -> Result<Usual, Problem> {
+        let defaults = self.0.defaults(&id(calendar)).await?;
+        Ok(Usual {
+            minutes: defaults.minutes,
+            alerts: defaults.alerts,
+            day_alerts: defaults.day_alerts,
+        })
+    }
+
+    async fn set_usual(&self, calendar: &CalendarId, usual: &Usual) -> Result<(), Problem> {
+        let defaults = theirs::Defaults {
+            minutes: usual.minutes,
+            alerts: usual.alerts.clone(),
+            day_alerts: usual.day_alerts.clone(),
+        };
+        Ok(self.0.set_defaults(&id(calendar), &defaults).await?)
+    }
+
+    async fn holidays(&self) -> Result<Vec<Holidays>, Problem> {
+        let listed = self.0.holidays().await?.into_iter().map(|one| Holidays {
+            id: CalendarId(one.id.as_str().to_owned()),
+            country: one.country,
+            language: one.language,
+        });
+        Ok(listed.collect())
+    }
+
+    async fn add_holidays(&self, calendar: &CalendarId, color: &str) -> Result<(), Problem> {
+        Ok(self.0.add_holidays(&id(calendar), color).await?)
+    }
+
+    async fn import(
+        &self,
+        calendar: &CalendarId,
+        file: &str,
+        zone: Tz,
+    ) -> Result<Imported, Problem> {
+        let imported = self.0.import(&id(calendar), file, zone).await?;
+        Ok(Imported {
+            added: imported.added,
+            without_people: imported.without_people,
+            left_out: imported.left_out,
+        })
+    }
+
+    async fn export(&self, calendar: &CalendarId, zone: Tz) -> Result<(String, usize), Problem> {
+        Ok(self.0.export(&id(calendar), zone).await?)
+    }
+}

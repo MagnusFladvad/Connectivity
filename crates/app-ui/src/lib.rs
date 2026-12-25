@@ -12,6 +12,7 @@
 )]
 
 pub mod desktop;
+pub mod notice;
 pub mod package;
 pub mod parts;
 mod platform;
