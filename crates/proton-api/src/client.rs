@@ -203,6 +203,12 @@ impl ApiClient {
             .await
     }
 
+    /// Reads any address, as Proton answers it. For live tests that record
+    /// what an answer holds; everything else uses the typed calls.
+    pub async fn read_raw(&self, path: &str) -> Result<serde_json::Value, ApiError> {
+        self.get(path).await
+    }
+
     pub(crate) async fn post<T: DeserializeOwned>(
         &self,
         path: &str,

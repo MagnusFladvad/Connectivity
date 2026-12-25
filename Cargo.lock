@@ -5197,7 +5197,9 @@ dependencies = [
  "proton-crypto",
  "proton-drive",
  "rand 0.9.5",
+ "serde_json",
  "sha1",
+ "tokio",
 ]
 
 [[package]]
