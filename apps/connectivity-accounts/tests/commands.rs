@@ -121,9 +121,9 @@ async fn every_command_does_what_it_says() {
     assert_eq!(first["in_combined"], json!(false));
     assert_eq!(first["notify"], json!(false));
     setup.does(&["default", "drive", "two@example.org"]).await;
-    assert_eq!(setup.first().await["default_for"], json!([]));
+    assert_eq!(setup.first().await["default_for"], json!(["mail"]));
     setup.does(&["access", "work", "drive", "off"]).await;
-    assert_eq!(setup.first().await["apps"], json!([]));
+    assert_eq!(setup.first().await["apps"], json!(["mail"]));
 
     setup.does(&["pause", "work"]).await;
     let shown = setup.does(&["list"]).await;
@@ -198,7 +198,7 @@ async fn an_assistant_can_use_every_tool_but_never_resume() {
     assert!(history.contains("You paused"), "{history}");
     let listed = &answers[5].as_ref().expect("a list")["accounts"];
     assert_eq!(listed[0]["name"], "Work");
-    assert_eq!(setup.first().await["apps"], json!([]));
+    assert_eq!(setup.first().await["apps"], json!(["mail"]));
 
     let refused = setup
         .ask(&[
