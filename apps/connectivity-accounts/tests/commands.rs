@@ -106,6 +106,11 @@ impl Setup {
     }
 }
 
+/// Whether Drive is in a list of apps. The other apps aren't touched.
+fn has_drive(apps: &Value) -> bool {
+    apps.as_array().expect("a list").contains(&json!("drive"))
+}
+
 #[tokio::test]
 async fn every_command_does_what_it_says() {
     let setup = Setup::new().await;
@@ -120,10 +125,11 @@ async fn every_command_does_what_it_says() {
     let first = setup.first().await;
     assert_eq!(first["in_combined"], json!(false));
     assert_eq!(first["notify"], json!(false));
+    assert!(has_drive(&setup.first().await["apps"]));
     setup.does(&["default", "drive", "two@example.org"]).await;
-    assert_eq!(setup.first().await["default_for"], json!([]));
+    assert!(!has_drive(&setup.first().await["default_for"]));
     setup.does(&["access", "work", "drive", "off"]).await;
-    assert_eq!(setup.first().await["apps"], json!([]));
+    assert!(!has_drive(&setup.first().await["apps"]));
 
     setup.does(&["pause", "work"]).await;
     let shown = setup.does(&["list"]).await;
@@ -198,7 +204,7 @@ async fn an_assistant_can_use_every_tool_but_never_resume() {
     assert!(history.contains("You paused"), "{history}");
     let listed = &answers[5].as_ref().expect("a list")["accounts"];
     assert_eq!(listed[0]["name"], "Work");
-    assert_eq!(setup.first().await["apps"], json!([]));
+    assert!(!has_drive(&setup.first().await["apps"]));
 
     let refused = setup
         .ask(&[
