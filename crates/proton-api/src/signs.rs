@@ -118,6 +118,7 @@ mod tests {
         assert_eq!(seen(Setting::Call, 422, Some(2500)), Sign::Ordinary);
         assert_eq!(seen(Setting::Call, 404, Some(2501)), Sign::Ordinary);
         assert_eq!(seen(Setting::Call, 409, Some(2000)), Sign::Ordinary);
+        assert_eq!(seen(Setting::Call, 409, Some(2511)), Sign::Ordinary);
         assert_eq!(seen(Setting::Storage, 404, None), Sign::Ordinary);
     }
 

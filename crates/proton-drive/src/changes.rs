@@ -2,7 +2,7 @@
 //! restore. Each builds its result locally instead of reading it back. Nothing
 //! here deletes anything permanently.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use proton_api::{
@@ -219,7 +219,8 @@ impl Drive {
 
     /// Moves items into another folder, keeping their names. Each item's
     /// result is reported separately; an item that changed on Proton meanwhile
-    /// fails with [`DriveError::OutOfSync`]. Calls: ⌈items/150⌉, plus one
+    /// fails with [`DriveError::OutOfSync`], and a folder above `new_parent`
+    /// with [`DriveError::IntoItself`]. Calls: ⌈items/150⌉, plus one
     /// details call if some items aren't loaded yet.
     pub async fn move_nodes(
         &self,
@@ -230,6 +231,15 @@ impl Drive {
         let target_hash_key = target.folder_hash_key(new_parent)?.clone();
         let target_key = target.keys.key.clone();
         let mut load_errors = self.load_uncached(ids).await?;
+        // Proton refuses this too, but with the code for a changed item.
+        let mut above = HashSet::new();
+        let mut next = Some(new_parent.clone());
+        while let Some(id) = next {
+            next = self.cached(&id).and_then(|keys| keys.parent.clone());
+            if !above.insert(id) {
+                break;
+            }
+        }
 
         let mut results = Vec::new();
         let mut jobs = Vec::new();
@@ -240,6 +250,7 @@ impl Drive {
                     .unwrap_or_else(|| DriveError::NotFound(id.clone()))),
                 Some(keys) => match keys.parent.clone() {
                     None => Err(DriveError::IsRoot),
+                    Some(_) if above.contains(id) => Err(DriveError::IntoItself),
                     Some(parent) => self.link_keys(&parent).await.map(|parent_keys| MoveJob {
                         keys,
                         link_id: id.clone(),

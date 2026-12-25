@@ -58,6 +58,9 @@ pub enum DriveError {
     /// The root folder can't be renamed or moved.
     #[error("the root folder can't be renamed or moved")]
     IsRoot,
+    /// A folder can't go into itself or a folder inside it.
+    #[error("a folder can't be moved into itself")]
+    IntoItself,
     /// Reading the content to upload, or writing a download, failed.
     #[error("can't read or write the file: {0}")]
     Io(#[from] std::io::Error),

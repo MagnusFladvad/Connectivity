@@ -14,6 +14,7 @@ use proton_api::LinkId;
 use proton_drive::{BLOCK_SIZE, Drive, DriveError, FileContent, Node, Resume};
 use proton_testkit::{TestAccount, in_test_folder};
 use sha1::{Digest, Sha1};
+use tokio::io::{AsyncRead, AsyncReadExt};
 
 fn content(data: &[u8]) -> FileContent<&[u8]> {
     FileContent {
@@ -232,11 +233,8 @@ async fn mistakes_are_caught_before_or_by_proton() {
             .expect("makes")
             .link_id;
         let moved = drive.move_nodes(std::slice::from_ref(&outer), &inner).await;
-        let error = match moved {
-            Ok(mut items) => items.remove(0).result.expect_err("a circle"),
-            Err(error) => error,
-        };
-        answer("move a folder into itself", &error);
+        let moved = moved.expect("answers").remove(0).result;
+        assert!(matches!(moved, Err(DriveError::IntoItself)), "{moved:?}");
         let left = drive.list_folder(folder).await.expect("lists");
         assert_eq!(left.nodes.len(), 2, "nothing moved");
     })
@@ -280,23 +278,45 @@ async fn an_upload_that_breaks_off_leaves_nothing_behind() {
 
 #[tokio::test]
 #[ignore = "calls Proton, on the test account"]
-async fn a_draft_left_by_a_crash_does_not_hold_the_name() {
+async fn an_upload_cut_off_by_a_crash_does_not_hold_the_name() {
     in_test_folder(async |drive, folder| {
-        let data = vec![7; 2 * BLOCK_SIZE];
-        // Dropped in the middle, as when the app is killed: no clean-up runs.
-        for wait in [Duration::from_millis(1500), Duration::from_millis(2500)] {
-            let upload = drive.upload_file(folder, "a.bin", content(&data));
-            if tokio::time::timeout(wait, upload).await.is_ok() {
-                eprintln!("NOT TESTED: the upload finished before it was dropped");
-                return;
-            }
-        }
+        let data = vec![7; BLOCK_SIZE];
+        // The content never comes to its end, and the upload is dropped in the
+        // middle, as when the app is killed: no clean-up runs.
+        let (_open, never) = tokio::io::duplex(1);
+        let upload = drive.upload_file(folder, "a.bin", endless(&data, never));
+        let cut = tokio::time::timeout(Duration::from_secs(10), upload).await;
+        cut.expect_err("it was still running");
         let shown = drive.list_folder(folder).await.expect("lists");
         assert!(shown.nodes.is_empty(), "an unfinished upload is not shown");
         let made = drive.upload_file(folder, "a.bin", content(b"done")).await;
-        made.expect("the name is free for us");
+        let file = made.expect("the name is free for us");
+
+        // The same for a new version.
+        let id = &file.link_id;
+        let revision = file.revision.as_ref().expect("a file").id.clone();
+        let (_open, never) = tokio::io::duplex(1);
+        let upload = drive.upload_revision(id, &revision, endless(&data, never));
+        let cut = tokio::time::timeout(Duration::from_secs(10), upload).await;
+        cut.expect_err("it was still running");
+        let versions = drive.versions(id).await.expect("lists");
+        assert_eq!(versions.len(), 1, "an unfinished version is not shown");
+        let made = drive.upload_revision(id, &revision, content(&data)).await;
+        made.expect("the file is free for us");
     })
     .await;
+}
+
+/// `data`, and then nothing more, without an end.
+fn endless(
+    data: &[u8],
+    never: tokio::io::DuplexStream,
+) -> FileContent<impl AsyncRead + Unpin + Send> {
+    FileContent {
+        reader: data.chain(never),
+        size: data.len() as u64 * 2,
+        modified: UNIX_EPOCH,
+    }
 }
 
 #[tokio::test]
