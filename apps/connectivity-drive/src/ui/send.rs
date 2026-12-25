@@ -80,6 +80,25 @@ pub(super) fn copy(shared: Shared, text: &str, done: &'static str) {
     });
 }
 
+/// Tells what is chosen in the page's `input`s, each time it changes: the
+/// names of files, and of a folder its own name.
+pub(super) fn chosen_names() -> document::Eval {
+    document::eval(
+        "const fields = [...document.querySelectorAll('input[type=file][data-upload]')];
+        const tell = () => {
+            if (!fields.some((field) => field.isConnected)) {
+                window.removeEventListener('change', tell, true);
+                return;
+            }
+            const files = fields.flatMap((field) => [...field.files]);
+            const names = files.map((file) => file.webkitRelativePath.split('/')[0] || file.name);
+            dioxus.send([...new Set(names)]);
+        };
+        window.addEventListener('change', tell, true);
+        await new Promise(() => {});",
+    )
+}
+
 /// Sends the files chosen in the page's `input`s to the app, one after
 /// another. Returns how many there were.
 pub(super) async fn send_chosen(folder: &str) -> Result<u64, Problem> {

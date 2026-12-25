@@ -341,11 +341,17 @@ fn Facts(here: Here, in_trash: bool) -> Element {
     });
     let place = match &*place.read() {
         Some(Ok(place)) => place.clone(),
-        _ => here.account.name.clone(),
+        Some(Err(_)) => here.account.name.clone(),
+        None => "Loading…".to_owned(),
+    };
+    let size = if item.kind == Kind::File {
+        "Size"
+    } else {
+        "Kind"
     };
     rsx! {
         dl { class: "facts",
-            div { dt { "Size" } dd { "{about(&item)}" } }
+            div { dt { "{size}" } dd { "{about(&item)}" } }
             div { dt { "Changed" } dd { "{words::time(item.changed)}" } }
             div { dt { "Created" } dd { "{words::time(item.created)}" } }
             if let Some(deleted) = item.deleted {
