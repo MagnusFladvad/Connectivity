@@ -224,6 +224,12 @@ Proton, iCloud and Outlook.
 
 ![Booking pages and settings, dark](dark/calendar-5-booking-settings.png)
 
+### Built differently
+
+- Copying and moving are behind one button, "Copy or move", for all calendars, not only those of other accounts.
+- The settings of calendars are on the app's Settings page.
+- Invitations have no number beside them, because counting reads half a year of events in every account.
+
 ## Contacts
 
 Proton, iCloud and Outlook. Proton Contacts is a panel inside the other Proton apps, but is a full app here.

@@ -21,9 +21,10 @@ These send nothing to Proton. They need Chromium or Chrome for the pages, found 
 | Pages | In a real browser, from the program itself to the service. Controls are found by role and name, as a screen reader finds them |
 | Accessibility | On every page the tests open: names, headings, contrast, target size, and no sideways scrolling at 320 pixels. The colors are also checked in `app-ui` |
 | The web page's lock | Without the key, with a wrong key, and from another site |
+| Days, repeats, time zones and calendar files | With made-up events, in `calendar-data` |
 | Commands and MCP | Every command and every tool of an app, by running the program. The protocol itself in `app-mcp` |
-| Drive's window | It opens, on a screen nobody sees (`xvfb-run` and `xdotool`) |
-| That nothing in Drive is forgotten | `coverage.rs` fails if a command, tool, operation or control appears in no test. What is left out is listed there with the reason |
+| The windows of Drive and Calendar | They open, on a screen nobody sees (`xvfb-run` and `xdotool`) |
+| That nothing in Drive or Calendar is forgotten | `coverage.rs` fails if a command, tool, operation or control appears in no test. What is left out is listed there with the reason |
 
 ## Against the real Proton
 
@@ -36,7 +37,8 @@ cargo test --workspace -- --ignored --test-threads=1
 
 - The tests use the installed app's sign-in, limits and pauses. If Proton objects to anything, the account stops, and so do the tests.
 - Each test that writes makes one new folder, works only in it, and deletes it for good by its ID, also when the test fails. The rest of the drive, and the rest of the trash, is not touched.
-- Drive's own tests refuse to run if Drive may use any other account, because the app shows all of them together. In Accounts, turn Drive off for the others.
+- Calendar's tests do the same in a new calendar, and a few add a second one. A free account has room for three, so there may be only one before. Some choose another default calendar for a moment, and then choose the old one again.
+- The tests of Drive and Calendar themselves refuse to run if the app may use any other account, because it shows all of them together. In Accounts, turn the app off for the others.
 - `CONNECTIVITY_PICTURES` names a folder for pictures of the pages, for a person to look at.
 - They print Proton's status and code for each refusal (`ANSWER`), and what they could not reach (`NOT TESTED`). Add `--nocapture` to see it.
 
@@ -48,6 +50,11 @@ cargo test --workspace -- --ignored --test-threads=1
 | A key dated after Proton's own time, which Proton refuses | `crates/proton-drive/tests/live_clock.rs` |
 | Taken names, changes from elsewhere, deleted items, broken-off uploads, unfinished drafts, wrong use | `crates/proton-drive/tests/live_refusals.rs` |
 | Drive's commands, MCP tools and pages, and the window's own version of the pages in a browser | `apps/connectivity-drive/tests/live*.rs` |
+| What our sign-in may do in Mail and Calendar | `crates/proton-testkit/tests/reach.rs` |
+| Events, every kind of repeat, changing one, later or all of them, changes from elsewhere, moving, files, calendars, holidays, links | `crates/proton-calendar/tests/live.rs` |
+| Calendar's commands, MCP tools and pages, and the window's own version of the pages in a browser | `apps/connectivity-calendar/tests/live*.rs` |
+
+**The tests of Calendar have not met Proton yet**, except the first: [our sign-in may not use it](apis/proton.md#what-our-sign-in-may-do).
 
 ### Someone who receives
 
@@ -81,5 +88,8 @@ CI never runs these tests, because it has no account to sign in with. They run o
 - **"Empty the trash".** The test account's trash holds other things. It deletes the items it lists, as "Delete forever" does, and that is tested.
 - **Online documents.** Only Proton's own page makes them.
 - **"Show more" in long folders.** It needs hundreds of files.
+- **Events with people in Calendar:** the invitations of others, and the buttons to write to them. It needs someone who invites the test account.
+- **Shared calendars, and an event's own color.** Both need a paid plan.
+- **Calendar's alerts as notices on the desktop.** When they are due is tested, but not that they appear.
 - **The desktop's own window for choosing files.**
 - **A screen reader**, by a person.

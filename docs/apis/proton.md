@@ -53,6 +53,17 @@ Decision (Magnus, 2026-12-24): use our own honest name, and otherwise behave lik
 
 The [Drive SDK guidelines](https://github.com/ProtonDriveApps/sdk#usage-guidelines-for-personal-projects) require this for Drive. They allow personal, non-commercial projects, ask for `x-pm-appversion: external-drive-{name}@{semver}-{channel}`, and forbid posing as an official client. They also say the SDK is not yet ready for third-party production use. We have not found an equivalent published rule for Mail, Calendar or Contacts.
 
+### What our sign-in may do
+
+Accounts signs in with the client ID that Proton gives to other people's Drive apps, `external-drive`. On 2026-12-25 one session of it, on the test account, was asked for Mail and Calendar. The test is `crates/proton-testkit/tests/reach.rs`, and it stops each half at its first refusal.
+
+| Request | Answer |
+| --- | --- |
+| `calendar/v1`, `mail/v4/settings` | Answered |
+| `calendar/v1/user-settings`, `mail/v4/messages/count` | Refused: 403 with code 9100 |
+
+Proton's web apps call 9100 a missing scope, so the session lacks a permission (Read). It is not a block: the account stayed active. Proton's sign-in page lets a client whose ID starts with `external-` ask for any product, but says that the server refuses IDs it does not know (Read). Whether it knows `external-mail` and `external-calendar` is not tested.
+
 ### Pacing
 
 - Changes are fetched through an event feed: get the latest event ID once, then ask for what came after it (Observed).
