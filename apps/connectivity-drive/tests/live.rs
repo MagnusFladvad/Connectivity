@@ -108,7 +108,7 @@ async fn search_finds_and_keeps_up() {
         assert!(
             recent
                 .windows(2)
-                .all(|two| two[0].changed >= two[1].changed)
+                .all(|two| two[0].touched >= two[1].touched)
         );
     })
     .await;

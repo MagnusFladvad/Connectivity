@@ -161,6 +161,7 @@ fn item(node: Node, scope: &str) -> Item {
             .as_ref()
             .and_then(|r| r.modification_time)
             .unwrap_or(node.modify_time),
+        touched: node.modify_time,
         created: node.create_time,
         deleted: node.trash_time,
         shared: node.shared,
@@ -645,7 +646,6 @@ impl DriveService for Proton {
 
     async fn recent(&self) -> Result<Vec<Item>, Problem> {
         let recent = self.index.read(&self.mine, |nodes| {
-            // Changed at Proton: a file from long ago uploaded now is recent.
             let mut files: Vec<&Node> = nodes.filter(|node| !node.is_folder()).collect();
             files.sort_by_key(|node| std::cmp::Reverse(node.modify_time));
             files.into_iter().take(RECENT).cloned().collect()

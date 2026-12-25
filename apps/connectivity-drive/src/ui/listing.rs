@@ -347,7 +347,12 @@ fn Row(here: Here, in_trash: bool, several_accounts: bool) -> Element {
     if several_accounts {
         about = format!("{}. {about}", here.account.name);
     }
-    let day = words::day(item.deleted.unwrap_or(item.changed));
+    // The day that the list goes by.
+    let day = words::day(match item.deleted {
+        Some(deleted) => deleted,
+        None if *shared.page.read() == Page::Recent => item.touched,
+        None => item.changed,
+    });
     let name = item.name.clone();
     let icon = icon(item);
     rsx! {

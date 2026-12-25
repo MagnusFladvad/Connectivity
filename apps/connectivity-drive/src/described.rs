@@ -53,6 +53,7 @@ pub fn item(account: &AccountInfo, item: &Item) -> Value {
         },
         "size": item.size,
         "changed": time(item.changed),
+        "touched": time(item.touched),
         "created": time(item.created),
         "deleted": item.deleted.and_then(time),
         "shared": item.shared,

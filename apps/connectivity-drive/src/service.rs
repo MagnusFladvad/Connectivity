@@ -76,6 +76,10 @@ pub struct Item {
     pub size: Option<u64>,
     /// When its content changed (Unix time).
     pub changed: i64,
+    /// When anything about it last changed at the service, such as its content
+    /// or its name (Unix time). A file from long ago that was uploaded now is
+    /// new here.
+    pub touched: i64,
     /// When it was made at the service (Unix time).
     pub created: i64,
     /// When it was deleted (Unix time), if it is in the trash.

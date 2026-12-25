@@ -408,8 +408,9 @@ struct Permissions {
 struct Empty {}
 
 /// The kinds of shared things Drive shows: folders (1), files (2) and documents
-/// (5 and 6). Photos and albums belong to the Photos app.
-const SHARE_TARGETS: [u8; 4] = [1, 2, 5, 6];
+/// (5). Photos and albums belong to the Photos app. Proton refuses the whole
+/// question if it names a kind above 5.
+const SHARE_TARGETS: [u8; 3] = [1, 2, 5];
 
 /// Who an invitation went to: they are two lists at Proton.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

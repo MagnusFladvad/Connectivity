@@ -276,10 +276,16 @@ impl Out {
 
     /// Items of all accounts. An account that failed is not silent, but the
     /// others count.
-    fn together(&self, answer: &Together<Item>) {
+    fn together(&self, view: &View, answer: &Together<Item>) {
         self.show(&described::together(answer), || {
             for (account, item) in &answer.found {
-                println!("{}  [{}]", line(item), account.name);
+                // The time that the list goes by.
+                let time = match view {
+                    View::Recent => item.touched,
+                    View::Deleted => item.deleted.unwrap_or(item.changed),
+                    _ => item.changed,
+                };
+                println!("{}  [{}]", line_at(time, item), account.name);
                 println!("    {}", written(&account.id, &item.id));
             }
         });
@@ -306,6 +312,10 @@ impl Out {
 /// An item on one line. Others may have chosen the name, so it can't bring
 /// commands for the terminal.
 fn line(item: &Item) -> String {
+    line_at(item.changed, item)
+}
+
+fn line_at(time: i64, item: &Item) -> String {
     let size = match item.kind {
         Kind::Folder => "folder".to_owned(),
         Kind::Document => "document".to_owned(),
@@ -313,7 +323,7 @@ fn line(item: &Item) -> String {
         Kind::File => item.size.map(words::size).unwrap_or_default(),
     };
     let shared = if item.shared { "  (shared)" } else { "" };
-    let time = words::time(item.changed);
+    let time = words::time(time);
     format!("{time}  {size:>11}  {}{shared}", plain(&item.name))
 }
 
@@ -413,12 +423,17 @@ async fn show(hub: &Hub, out: &Out, command: Command) -> Outcome {
             println!("{value:#}");
         }
         Command::Search { words } => {
-            out.together(&hub.view(&View::Search(words.join(" "))).await?);
+            let view = View::Search(words.join(" "));
+            out.together(&view, &hub.view(&view).await?);
         }
-        Command::Recent => out.together(&hub.view(&View::Recent).await?),
-        Command::Trash => out.together(&hub.view(&View::Deleted).await?),
-        Command::Shared { with_me: true } => out.together(&hub.view(&View::SharedWithMe).await?),
-        Command::Shared { with_me: false } => out.together(&hub.view(&View::SharedByMe).await?),
+        Command::Recent => out.together(&View::Recent, &hub.view(&View::Recent).await?),
+        Command::Trash => out.together(&View::Deleted, &hub.view(&View::Deleted).await?),
+        Command::Shared { with_me: true } => {
+            out.together(&View::SharedWithMe, &hub.view(&View::SharedWithMe).await?);
+        }
+        Command::Shared { with_me: false } => {
+            out.together(&View::SharedByMe, &hub.view(&View::SharedByMe).await?);
+        }
         Command::Versions { item } => {
             let place = hub.place(&item).await?;
             let versions = place.files.versions(&place.item.id).await?;

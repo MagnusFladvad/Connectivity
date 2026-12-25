@@ -116,6 +116,15 @@ async fn menus_and_questions_work_with_the_keyboard() {
     page.click("button", "Upload").await;
     page.see("dialog", "Upload").await;
     page.check("uploading").await;
+    // The page goes on after a file is chosen, and says what is wrong.
+    let file = setup.folder.path().join("a.txt");
+    std::fs::write(&file, "a").expect("writes");
+    page.choose("upload-files", &file).await;
+    page.click("button", "Start upload").await;
+    page.read("Can't reach Proton.").await;
+    page.see("dialog", "Upload").await;
+    page.click("button", "Cancel").await;
+    page.gone("dialog", "Upload").await;
 }
 
 #[tokio::test]

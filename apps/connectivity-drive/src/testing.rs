@@ -14,6 +14,7 @@ pub(crate) fn item(name: &str, kind: Kind) -> Item {
         kind,
         size: (kind == Kind::File).then_some(1),
         changed: 0,
+        touched: 0,
         created: 0,
         deleted: None,
         shared: false,
