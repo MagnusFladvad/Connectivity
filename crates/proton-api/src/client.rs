@@ -11,7 +11,9 @@ use std::time::Duration;
 
 use account_guard::{Answer, CallKind, Gate, Sign, call_label};
 use bytes::Bytes;
-use reqwest::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue, RETRY_AFTER};
+use reqwest::header::{
+    ACCEPT, AUTHORIZATION, CONTENT_TYPE, DATE, HeaderMap, HeaderValue, RETRY_AFTER,
+};
 use reqwest::{Method, StatusCode, multipart};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -503,6 +505,10 @@ impl ApiClient {
         let response = build(&http).send().await?;
         let status = response.status();
         let retry_after = retry_after(response.headers());
+        let date = response.headers().get(DATE);
+        if let Some(date) = date.and_then(|date| date.to_str().ok()) {
+            proton_crypto::proton_said(date);
+        }
         let body = response.bytes().await.map_err(|error| no_answer(&error));
         let code = body.as_ref().ok().and_then(|body| proton_code(body));
         Ok((signs::read(setting, status, code, retry_after), body))

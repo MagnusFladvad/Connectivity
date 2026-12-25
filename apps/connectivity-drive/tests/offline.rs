@@ -251,3 +251,21 @@ fn every_tool_says_what_it_does() {
         assert!(tool.expect("is there").contains("kind: Destroys"), "{name}");
     }
 }
+
+#[tokio::test]
+async fn a_large_file_is_chosen_without_stopping_the_page() {
+    let setup = Setup::new(&["someone.with.a.long.name@example.org"]).await;
+    let big = setup.folder.path().join("big.bin");
+    std::fs::write(&big, vec![1; 60 * 1024 * 1024]).expect("a file");
+    let (_site, page) = setup.open(Scheme::Light).await;
+    for _ in 0..3 {
+        page.click("button", "Upload").await;
+        page.see("dialog", "Upload").await;
+        page.choose("upload-files", &big).await;
+        page.read("big.bin").await;
+        page.check("a chosen file").await;
+        page.focused("Upload").await;
+        page.press("Escape").await;
+        page.gone("dialog", "Upload").await;
+    }
+}

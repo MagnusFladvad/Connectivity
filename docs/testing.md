@@ -21,7 +21,7 @@ These send nothing to Proton. They need Chromium or Chrome for the pages, found 
 | Pages | In a real browser, from the program itself to the service. Controls are found by role and name, as a screen reader finds them |
 | Accessibility | On every page the tests open: names, headings, contrast, target size, and no sideways scrolling at 320 pixels. The colors are also checked in `app-ui` |
 | The web page's lock | Without the key, with a wrong key, and from another site |
-| MCP | The protocol in `app-mcp`, the tools in each app |
+| Commands and MCP | Every command and every tool of an app, by running the program. The protocol itself in `app-mcp` |
 | Drive's window | It opens, on a screen nobody sees (`xvfb-run` and `xdotool`) |
 | That nothing in Drive is forgotten | `coverage.rs` fails if a command, tool, operation or control appears in no test. What is left out is listed there with the reason |
 
@@ -38,7 +38,16 @@ cargo test --workspace -- --ignored --test-threads=1
 - Each test that writes makes one new folder, works only in it, and deletes it for good by its ID, also when the test fails. The rest of the drive, and the rest of the trash, is not touched.
 - Drive's own tests refuse to run if Drive may use any other account, because the app shows all of them together. In Accounts, turn Drive off for the others.
 - `CONNECTIVITY_PICTURES` names a folder for pictures of the pages, for a person to look at.
-- They cover signing in and renewing a session, pausing and resuming, folders, files of every size, resumed downloads, renaming, moving, copying, versions, the trash, thumbnails, computers, public links, saved links, search and transfers. Drive does it all again through its commands, MCP tools and pages, and through the window's own version of the pages in a browser.
+- They print Proton's status and code for each refusal (`ANSWER`), and what they could not reach (`NOT TESTED`). Add `--nocapture` to see it.
+
+| What | Where |
+| --- | --- |
+| Session renewal, the profile, a sign-in that waits and is given up, pausing and resuming from the library, the terminal and the page | `apps/connectivity-accounts/tests/live.rs` |
+| Folders, files of every size, resumed downloads, renaming, moving, copying, versions, the trash, thumbnails, computers, public links, saved links, search | `crates/proton-drive/tests/live.rs` |
+| Account, keys, space, the change feed, free names, odd names, folders in every order, more items than fit in one call | `crates/proton-drive/tests/live_calls.rs` |
+| A key dated after Proton's own time, which Proton refuses | `crates/proton-drive/tests/live_clock.rs` |
+| Taken names, changes from elsewhere, deleted items, broken-off uploads, unfinished drafts, wrong use | `crates/proton-drive/tests/live_refusals.rs` |
+| Drive's commands, MCP tools and pages, and the window's own version of the pages in a browser | `apps/connectivity-drive/tests/live*.rs` |
 
 ### Someone who receives
 
@@ -61,7 +70,11 @@ CI never runs these tests, because it has no account to sign in with. They run o
 
 ## What is not tested
 
-- **How a real block looks.** Proton is never provoked, so the signs in [account protection](apis/account-protection.md#proton) come from its source code.
+- **A real block, a rate limit or a human check.** Proton is never provoked, so the signs in [account protection](apis/account-protection.md#proton) come from its source code.
+- **A full drive.** It would take filling the account.
+- **A session that Proton ended.** It would sign the account out.
+- **Approving a sign-in, and signing out at Proton.** Both need a person in the browser.
+- **A file of more than 20 blocks** (80 MB), where the list of blocks comes in several parts.
 - **Drive as the one who receives:** answering invitations, using, copying and leaving shared items in the app itself. The receiver is a real account, so the app must not look into it. The calls below the app are tested.
 - **Copying between two accounts.** It needs a second account to write to.
 - **Letting in someone who made an account after the invitation.** It needs a new person each time.

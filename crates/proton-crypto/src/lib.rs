@@ -10,6 +10,7 @@
 mod account;
 mod calendar;
 mod caught;
+mod clock;
 mod content;
 mod error;
 mod fork;
@@ -25,6 +26,7 @@ pub use calendar::{
     generate_calendar_key, generate_event_key, open_calendar_passphrase, open_event_key,
     seal_event_key, sign_part, unlock_calendar_key, verify_part,
 };
+pub use clock::proton_said;
 pub use content::{
     ContentKey, EncryptedBlock, NewContentKey, block_hash, decrypt_block, decrypt_content_key,
     decrypt_thumbnail, encrypt_block, encrypt_thumbnail, generate_content_key, manifest,

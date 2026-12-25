@@ -10,13 +10,13 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use proton_rpgp::pgp::crypto::sym::SymmetricKeyAlgorithm;
 use proton_rpgp::{
-    AsPublicKeyRef, DEFAULT_PROFILE, DataEncoding, Decryptor, Encryptor, ExternalDetachedSignature,
-    KeyGenerator, KeyLock, LockedPrivateKey, PrivateKey, PublicKey, SessionKey, Signer, Verifier,
+    AsPublicKeyRef, DEFAULT_PROFILE, DataEncoding, Decryptor, ExternalDetachedSignature, KeyLock,
+    LockedPrivateKey, PrivateKey, PublicKey, SessionKey, Verifier,
 };
 
 use crate::caught::{caught, caught_or, panicked};
 use crate::node::{random_passphrase, utf8};
-use crate::{CryptoError, Secret, Verification, Verified};
+use crate::{CryptoError, Secret, Verification, Verified, clock};
 
 /// The user ID of every calendar key: a name and no address.
 const KEY_NAME: &str = "Calendar key";
@@ -54,14 +54,14 @@ pub struct EncryptedPart {
 }
 
 fn generated_session_key(key: &PublicKey) -> Result<SessionKey, CryptoError> {
-    Encryptor::new(DEFAULT_PROFILE.clone())
+    clock::encryptor(DEFAULT_PROFILE.clone())
         .with_encryption_key(key)
         .generate_session_key()
         .map_err(|e| CryptoError::encrypt("make a session key", e))
 }
 
 fn sealed(session_key: &SessionKey, key: &PublicKey) -> Result<String, CryptoError> {
-    Encryptor::new(DEFAULT_PROFILE.clone())
+    clock::encryptor(DEFAULT_PROFILE.clone())
         .with_encryption_key(key)
         .encrypt_session_key(session_key)
         .map(|packet| BASE64.encode(packet))
@@ -71,7 +71,7 @@ fn sealed(session_key: &SessionKey, key: &PublicKey) -> Result<String, CryptoErr
 /// Makes the key of a new calendar for an address.
 pub fn generate_calendar_key(address_key: &PrivateKey) -> Result<NewCalendarKey, CryptoError> {
     let passphrase = random_passphrase();
-    let key = KeyGenerator::new(DEFAULT_PROFILE.clone())
+    let key = clock::key_generator(DEFAULT_PROFILE.clone())
         .with_user_id(KEY_NAME, "")
         .generate()
         .map_err(|e| CryptoError::encrypt("generate a calendar key", e))?;
@@ -189,7 +189,7 @@ pub fn open_event_key(key_packet: &str, keys: &[PrivateKey]) -> Result<SessionKe
 
 /// Signs a part of an event that Proton may read.
 pub fn sign_part(text: &str, signer: &PrivateKey) -> Result<String, CryptoError> {
-    let signature = Signer::new(DEFAULT_PROFILE.clone())
+    let signature = clock::signer(DEFAULT_PROFILE.clone())
         .with_signing_key(signer)
         .sign_detached(text.as_bytes(), DataEncoding::Armored)
         .map_err(|e| CryptoError::encrypt("sign an event", e))?;
@@ -203,7 +203,7 @@ pub fn encrypt_part(
     signer: &PrivateKey,
 ) -> Result<EncryptedPart, CryptoError> {
     const WHAT: &str = "encrypt an event";
-    let message = Encryptor::new(DEFAULT_PROFILE.clone())
+    let message = clock::encryptor(DEFAULT_PROFILE.clone())
         .with_session_key(session_key)
         .encrypt(text.as_bytes())
         .map_err(|e| CryptoError::encrypt(WHAT, e))?;

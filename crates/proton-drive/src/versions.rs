@@ -1,11 +1,16 @@
 //! Older versions of a file.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use proton_api::{LinkId, RevisionId};
 
 use crate::drive::{blocking, decrypt_revision};
 use crate::{Drive, DriveError, Revision};
+
+/// How long to wait before each look at whether a version is back, in seconds:
+/// half a minute in all.
+const RESTORE_WAITS: [u64; 7] = [1, 1, 2, 3, 5, 8, 10];
 
 /// One version of a file, decrypted.
 #[derive(Clone, Debug)]
@@ -47,15 +52,38 @@ impl Drive {
     }
 
     /// Makes an older version the one the file holds. The version it held
-    /// becomes an older version itself, so nothing is lost. Calls: 1.
+    /// becomes an older version itself, so nothing is lost.
+    ///
+    /// Proton says yes first and does it a little later. Until then the file
+    /// has its old content, and copying it can fail, so this waits for the end.
+    /// Calls: 3 or more, the last ones a second or more apart.
     pub async fn restore_version(
         &self,
         file: &LinkId,
         version: &RevisionId,
     ) -> Result<(), DriveError> {
+        // It may come back under its own ID or as a new version.
+        let before = self.current_version(file).await?;
+        if before.as_ref() == Some(version) {
+            return Ok(());
+        }
         self.api()
             .restore_version(self.volume_id(), file, version)
             .await?;
-        Ok(())
+        for seconds in RESTORE_WAITS {
+            tokio::time::sleep(Duration::from_secs(seconds)).await;
+            let now = self.current_version(file).await?;
+            if now.is_some() && now != before {
+                return Ok(());
+            }
+        }
+        Err(DriveError::StillRestoring)
+    }
+
+    /// The version a file holds now; none in the middle of a change.
+    async fn current_version(&self, file: &LinkId) -> Result<Option<RevisionId>, DriveError> {
+        let listed = self.api().file_versions(self.volume_id(), file).await?;
+        let mut current = listed.into_iter().filter(|version| version.current);
+        Ok(current.next().map(|version| version.revision.revision_id))
     }
 }
