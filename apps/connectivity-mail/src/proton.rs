@@ -16,7 +16,13 @@ use proton_crypto::Verification;
 use proton_mail::{FileForDraft, Mailbox, Password, SendOptions, sieve};
 use tokio::sync::Mutex;
 
-use crate::service::*;
+use crate::service::{
+    Address, AddressId, Answer, Change, Contact, ConversationId, Draft, Each, FileId, Filter,
+    Folder, FolderId, Group, Kind, Listed, Mail, MailFile, MailId, NewFile, NewFilter, Newsletter,
+    NewsletterChange, NewsletterId, OpenMail, Origin, Person, Protection, Query, Role, RuleId,
+    SavedDraft, Sender, SenderRule, Sending, Sent, Setting, Text, Unsubscribing, Verdict, Warning,
+    Where,
+};
 use crate::{MailService, Problem};
 
 /// What folders are for, and their labels.
@@ -228,7 +234,7 @@ impl Proton {
         Ok(made.chain(labels).collect())
     }
 
-    fn draft(&self, draft: &Draft) -> proton_mail::Draft {
+    fn draft(draft: &Draft) -> proton_mail::Draft {
         proton_mail::Draft {
             from: proton_api::AddressId::new(&*draft.from.0),
             to: to_proton(&draft.to),
@@ -709,7 +715,7 @@ impl MailService for Proton {
         draft: &Draft,
         origin: Option<&Origin>,
     ) -> Result<SavedDraft, Problem> {
-        let content = self.draft(draft);
+        let content = Self::draft(draft);
         let mut drafts = self.drafts.lock().await;
         let saved = if let Some(id) = known {
             let before = match drafts.remove(id) {
@@ -853,7 +859,10 @@ impl MailService for Proton {
                 save_contacts: None,
             },
         };
-        let sent = self.mailbox.send(saved, &self.draft(draft), &options).await;
+        let sent = self
+            .mailbox
+            .send(saved, &Self::draft(draft), &options)
+            .await;
         // Whatever happened, what is known of the draft is old now.
         drafts.remove(id);
         Ok(Sent {
