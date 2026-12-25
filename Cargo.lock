@@ -1061,6 +1061,7 @@ dependencies = [
  "proton-auth",
  "proton-calendar",
  "proton-testkit",
+ "rand 0.9.5",
  "serde",
  "serde_json",
  "tempfile",

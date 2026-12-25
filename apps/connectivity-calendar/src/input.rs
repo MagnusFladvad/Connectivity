@@ -304,6 +304,7 @@ mod tests {
 
     const COLORS: &[(&str, &str)] = &[("Fern", "#3CBB3A")];
 
+    #[expect(clippy::unnecessary_wraps, reason = "every field is optional")]
     fn some(text: &str) -> Option<String> {
         Some(text.to_owned())
     }
