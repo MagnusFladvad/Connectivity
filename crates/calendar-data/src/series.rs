@@ -58,7 +58,8 @@ pub fn occurrences(event: &Event, first: NaiveDate, last: NaiveDate, zone: Tz) -
 }
 
 /// Whether two starts are the same repeat, in whatever zone they are written.
-fn same(one: Moment, other: Moment) -> bool {
+#[must_use]
+pub fn same(one: Moment, other: Moment) -> bool {
     one.is_day() == other.is_day() && one.instant(Tz::UTC) == other.instant(Tz::UTC)
 }
 

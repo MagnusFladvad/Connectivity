@@ -59,11 +59,13 @@ pub enum App {
     Accounts,
     /// Drive.
     Drive,
+    /// Calendar.
+    Calendar,
 }
 
 impl App {
     /// The apps that use accounts. Accounts manages them and isn't one.
-    pub const USERS: &'static [Self] = &[Self::Drive];
+    pub const USERS: &'static [Self] = &[Self::Drive, Self::Calendar];
 
     /// Its name, for the user.
     #[must_use]
@@ -71,6 +73,7 @@ impl App {
         match self {
             Self::Accounts => "Accounts",
             Self::Drive => "Drive",
+            Self::Calendar => "Calendar",
         }
     }
 
@@ -80,6 +83,7 @@ impl App {
         match self {
             Self::Accounts => "Sign in and manage accounts",
             Self::Drive => "Files and folders",
+            Self::Calendar => "Events and calendars",
         }
     }
 }

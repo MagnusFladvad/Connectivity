@@ -5145,6 +5145,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "proton-calendar"
+version = "0.1.0-alpha"
+dependencies = [
+ "accounts-client",
+ "base64 0.22.1",
+ "calendar-data",
+ "chrono",
+ "futures-util",
+ "proton-api",
+ "proton-auth",
+ "proton-crypto",
+ "proton-rpgp",
+ "proton-testkit",
+ "rand 0.9.5",
+ "serde_json",
+ "thiserror 2.0.24",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "proton-crypto"
 version = "0.1.0-alpha"
 dependencies = [
@@ -5234,6 +5255,7 @@ dependencies = [
  "hex",
  "proton-api",
  "proton-auth",
+ "proton-calendar",
  "proton-crypto",
  "proton-drive",
  "rand 0.9.5",

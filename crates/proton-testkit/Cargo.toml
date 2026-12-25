@@ -15,6 +15,7 @@ futures-util.workspace = true
 hex.workspace = true
 proton-api.workspace = true
 proton-auth.workspace = true
+proton-calendar.workspace = true
 proton-crypto.workspace = true
 proton-drive.workspace = true
 rand.workspace = true

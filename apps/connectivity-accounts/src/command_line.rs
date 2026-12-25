@@ -39,12 +39,14 @@ enum Switch {
 #[derive(Clone, Copy, ValueEnum)]
 enum AppName {
     Drive,
+    Calendar,
 }
 
 impl From<AppName> for App {
     fn from(name: AppName) -> Self {
         match name {
             AppName::Drive => Self::Drive,
+            AppName::Calendar => Self::Calendar,
         }
     }
 }

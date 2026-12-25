@@ -20,7 +20,7 @@ pub use file::{CalendarFile, Skipped, read_file, write_file};
 pub use moment::Moment;
 pub use repeat::{Ends, Every, Repeat, WeekdayOf};
 pub use series::{
-    Occurrence, Scope, change_all, change_later, change_one, end_before, occurrences,
+    Occurrence, Scope, change_all, change_later, change_one, end_before, occurrences, same,
 };
 pub use text::{Component, Property, escaped, unescaped};
 pub use zones::zone;

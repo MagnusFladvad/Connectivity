@@ -297,8 +297,20 @@ pub struct CalendarEvent {
     /// Its name in every calendar app. Repeats and their replacements share it.
     #[serde(rename = "UID")]
     pub uid: String,
-    /// When it starts (Unix time).
+    /// When it starts (Unix time). For whole days, midnight in UTC.
     pub start_time: i64,
+    /// When it is over (Unix time). For whole days, midnight after the last.
+    #[serde(default)]
+    pub end_time: i64,
+    /// Where the clock shows its start.
+    #[serde(default)]
+    pub start_timezone: String,
+    /// 1 if it lasts whole days.
+    #[serde(default)]
+    pub full_day: u8,
+    /// When it was last changed (Unix time).
+    #[serde(default)]
+    pub modify_time: i64,
     /// Which repeat it is instead of (Unix time).
     #[serde(rename = "RecurrenceID")]
     pub recurrence_id: Option<i64>,
@@ -443,6 +455,8 @@ pub struct EventContent {
     pub notifications: Option<Vec<EventAlert>>,
     /// Its own color.
     pub color: Option<String>,
+    /// The title of a video call made with Proton. Always `null` from here.
+    pub video_conferencing_data: (),
     /// The session key of the shared parts. Only for new events.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shared_key_packet: Option<String>,
@@ -483,8 +497,10 @@ pub enum EventSync {
     /// Add an event.
     #[serde(rename_all = "PascalCase")]
     Create {
-        /// 1: replace an event of the same name, as importing does.
-        overwrite: u8,
+        /// 1: replace an event of the same name, as importing does. Not for an
+        /// event that moves.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        overwrite: Option<u8>,
         /// The event.
         event: Box<EventContent>,
     },
@@ -928,19 +944,19 @@ mod tests {
             ..EventContent::default()
         };
         let create = EventSync::Create {
-            overwrite: 0,
+            overwrite: Some(0),
             event: Box::new(content.clone()),
         };
         assert_eq!(
             serde_json::to_value(create).expect("encodes"),
             json!({ "Overwrite": 0, "Event": {
                 "Permissions": 1, "IsPersonalSingleEdit": false, "Notifications": null,
-                "Color": null, "SharedKeyPacket": "a2V5", "SharedEventContent": [],
-                "Attendees": [],
+                "Color": null, "VideoConferencingData": null, "SharedKeyPacket": "a2V5",
+                "SharedEventContent": [], "Attendees": [],
             }})
         );
         let moved = EventSync::Create {
-            overwrite: 0,
+            overwrite: Some(0),
             event: Box::new(EventContent {
                 moved_from: Some(MovedEvent {
                     source_calendar_id: CalendarId::new("c"),
