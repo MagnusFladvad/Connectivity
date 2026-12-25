@@ -339,7 +339,9 @@ impl DriveService for Proton {
     }
 
     async fn trashed(&self) -> Result<Vec<Item>, Problem> {
-        Ok(items(self.mine.trashed().await?.nodes, MINE))
+        let mut found = items(self.mine.trashed().await?.nodes, MINE);
+        found.sort_by_key(|item| std::cmp::Reverse(item.deleted));
+        Ok(found)
     }
 
     async fn restore(&self, ids: &[ItemId]) -> Result<Each, Problem> {

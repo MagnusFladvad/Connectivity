@@ -269,3 +269,29 @@ async fn a_large_file_is_chosen_without_stopping_the_page() {
         page.gone("dialog", "Upload").await;
     }
 }
+
+#[tokio::test]
+async fn the_same_page_of_another_account_is_read_again() {
+    let setup = Setup::new(&["one@example.org", "two@example.org"]).await;
+    let (_site, page) = setup.open(Scheme::Light).await;
+    page.click("button", "Computers").await;
+    page.see("heading", "Can't show this").await;
+    page.click("button", "two@example.org").await;
+    page.see("list", "two@example.org").await;
+    // Both say the same without the service, so the first one gets a mark.
+    page.until(
+        "a mark",
+        "(document.querySelector('main [role=alert]').dataset.first = 'yes')",
+    )
+    .await;
+    page.until(
+        "the other account's button",
+        "(document.querySelector('[aria-label=\"two@example.org\"] li:nth-child(2) button').click(), true)",
+    )
+    .await;
+    page.until(
+        "the other account's page",
+        "!document.querySelector('[data-first]') && !!document.querySelector('main [role=alert]')",
+    )
+    .await;
+}

@@ -392,7 +392,7 @@ fn Shown(page: Page) -> Element {
     if page == Page::Start || gone {
         return rsx! { ToDefault {} };
     }
-    match page {
+    let shown = match page {
         Page::Transfers => rsx! { TransfersPage {} },
         Page::Settings => rsx! { Overview {} },
         Page::Computers(account) => rsx! { Computers { key: "{account}", account } },
@@ -408,7 +408,10 @@ fn Shown(page: Page) -> Element {
             };
             rsx! { Listing { key: "{key}", page } }
         }
-    }
+    };
+    // Keys count only inside something: without this, the page of another
+    // account would keep showing the first one.
+    rsx! { {shown} }
 }
 
 /// Goes to the default account's files.
