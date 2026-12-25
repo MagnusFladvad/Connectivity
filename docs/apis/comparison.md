@@ -22,7 +22,7 @@ The projects themselves are listed in the file for each service.
 | Proton's web apps (observed) | `web-mail@…`, `web-drive@…` | Reserved for Proton |
 | rclone | `external-drive-rclone@…` | Follows Proton's rule. The user can change it |
 | go-proton-api | `go-proton-api` unless changed | |
-| proton-cli, hydroxide | `Other` | Works outside Drive's naming rule |
+| proton-cli, hydroxide | `Other` | Works outside Drive's naming rule. [What it opens](proton.md#what-other-projects-found-read-2026-12-25) |
 
 **Odd:** hydroxide also sends the `User-Agent` of Firefox 101 from 2022 while calling itself `Other`, still sends the old `x-pm-apiversion: 3`, and uses some addresses without version numbers, such as `/contacts`. We observed none of this in the web app.
 
