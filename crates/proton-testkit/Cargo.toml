@@ -1,6 +1,6 @@
 [package]
 name = "proton-testkit"
-description = "Test helpers: a fake Proton with a real encrypted account and drive"
+description = "Runs tests against the real Proton, on the test account only"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,15 +9,12 @@ authors.workspace = true
 publish = false
 
 [dependencies]
-account-guard.workspace = true
-base64.workspace = true
+accounts-client.workspace = true
+futures-util.workspace = true
 proton-api.workspace = true
 proton-auth.workspace = true
-proton-crypto.workspace = true
-proton-fake.workspace = true
-proton-rpgp.workspace = true
-serde_json.workspace = true
-tokio = { workspace = true, features = ["io-std", "io-util"] }
+proton-drive.workspace = true
+rand.workspace = true
 
 [lints]
 workspace = true

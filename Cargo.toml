@@ -36,7 +36,6 @@ nix = { version = "0.31", default-features = false, features = ["user", "socket"
 oo7 = { version = "0.6.0", default-features = false, features = ["tokio", "native_crypto"] }
 rand = "0.9"
 reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "rustls-tls", "http2", "stream"] }
-rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "tokio"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 rustls-webpki = { version = "0.103", default-features = false, features = ["alloc"] }
 serde = { version = "1", features = ["derive"] }
@@ -63,7 +62,6 @@ proton-api = { path = "crates/proton-api" }
 proton-auth = { path = "crates/proton-auth" }
 proton-crypto = { path = "crates/proton-crypto" }
 proton-drive = { path = "crates/proton-drive" }
-proton-fake = { path = "crates/proton-fake" }
 proton-testkit = { path = "crates/proton-testkit" }
 
 [workspace.lints.rust]

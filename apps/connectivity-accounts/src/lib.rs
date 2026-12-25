@@ -16,8 +16,14 @@ pub mod ui;
 pub mod words;
 
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
+
+use accounts_client::AccountId;
+use proton_api::Session;
+use proton_auth::KeyPassphrases;
+
+use registry::{Record, Registry};
 
 pub use hub::{Config, Hub};
 pub use secrets::Secrets;
@@ -37,11 +43,16 @@ pub const ENTRY: app_ui::package::Entry = app_ui::package::Entry {
     icon: include_str!("icon.svg"),
 };
 
-/// The service in this process, for tests of any app that uses accounts:
+/// An address of this computer where nothing listens.
+const NOWHERE: &str = "http://127.0.0.1:9/";
+
+/// The service in this process, for tests of any app that uses accounts. It
+/// can't reach Proton: calls fail as they do offline.
 ///
 /// ```no_run
-/// # async fn example(proton: &str, folder: &std::path::Path) {
-/// let service = connectivity_accounts::TestService::start(proton, folder);
+/// # async fn example(folder: &std::path::Path) {
+/// connectivity_accounts::TestService::add_account(folder, "someone@example.org").await;
+/// let service = connectivity_accounts::TestService::start(folder);
 /// let accounts = accounts_client::Accounts::at(service.socket(), accounts_client::App::Drive);
 /// # }
 /// ```
@@ -51,19 +62,60 @@ pub struct TestService {
 }
 
 impl TestService {
-    /// Starts a service with its files in `folder`, for the fake Proton at
-    /// `proton`. Sign-ins are looked at every 20 ms, and no notices are shown.
+    /// Stores an account that is signed in, with made-up secrets. Do this
+    /// before the service starts.
+    ///
+    /// # Panics
+    ///
+    /// If the folder can't be used.
+    pub async fn add_account(folder: &Path, address: &str) -> AccountId {
+        let id = AccountId(format!("test-{address}"));
+        let secret = secrets::Secret {
+            session: Session {
+                uid: "made-up-uid".to_owned(),
+                access_token: "made-up-access".to_owned(),
+                refresh_token: "made-up-refresh".to_owned(),
+            },
+            key_passphrases: KeyPassphrases::default(),
+        };
+        Secrets::Files(folder.join("secrets"))
+            .save(&id, &secret)
+            .await
+            .expect("the secret is stored");
+        let mut registry = Registry::load(folder).expect("the list can be read");
+        registry.accounts.push(Record {
+            id: id.clone(),
+            service: accounts_client::Service::Proton,
+            user: address.to_owned(),
+            name: address.to_owned(),
+            email: address.to_owned(),
+            profile: accounts_client::Profile {
+                display_name: String::new(),
+                used_space: 1_500_000_000,
+                max_space: 5_000_000_000,
+            },
+            signed_in_at: 1_760_000_000,
+            in_combined: true,
+            apps: accounts_client::App::USERS.to_vec(),
+            notify: true,
+            guard: account_guard::Saved::default(),
+        });
+        registry.save(folder).expect("the list is stored");
+        id
+    }
+
+    /// Starts a service with its files in `folder`. No notices are shown.
     ///
     /// # Panics
     ///
     /// If the folder can't be used.
     #[must_use]
-    pub fn start(proton: &str, folder: &std::path::Path) -> Self {
+    pub fn start(folder: &Path) -> Self {
         let socket = folder.join("accounts.sock");
         let hub = Hub::open(Config {
             folder: folder.to_owned(),
             secrets: Secrets::Files(folder.join("secrets")),
-            proton: proton.to_owned(),
+            proton: NOWHERE.to_owned(),
             sign_in_poll: Duration::from_millis(20),
             notices: false,
         })
@@ -79,7 +131,7 @@ impl TestService {
 
     /// The socket, for [`accounts_client::Accounts::at`].
     #[must_use]
-    pub fn socket(&self) -> &std::path::Path {
+    pub fn socket(&self) -> &Path {
         &self.socket
     }
 

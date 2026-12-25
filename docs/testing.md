@@ -1,48 +1,44 @@
 # Testing
 
+There is no imitation of Proton. What Proton answers is tested against Proton, on the test account. Everything else is tested without a service.
+
+## Without an account
+
 ```bash
 cargo test --workspace
 cargo clippy --workspace --all-targets
 cargo fmt --check
 ```
 
-The tests need no account and no network. They need Chromium or Chrome for the pages, found in `PATH` or named by `CONNECTIVITY_BROWSER`.
-
-## What is tested, and how
+These send nothing to Proton. They need Chromium or Chrome for the pages, found in `PATH` or named by `CONNECTIVITY_BROWSER`.
 
 | What | How |
 | --- | --- |
 | When an account waits, stops and resumes | Every rule in [account protection](apis/account-protection.md) with a made-up clock, in `account-guard` |
-| Calls to Proton | Against `proton-fake`, which checks fields, types and headers as Proton's schema describes them, and knows nothing of our own types |
-| Encryption | With real keys, made as Proton makes them. Damaged data must give errors, not crashes |
-| The Accounts service | Over its real socket: several apps at once, restarts, lost connections, blocks, ended sessions |
-| Pages | In a real browser, from the program itself to the fake Proton. Controls are found by role and name, as a screen reader finds them |
+| What each of Proton's answers means | The table of warning signs, in `proton-api` |
+| Encryption | With new keys. Damaged data must give errors, not crashes |
+| The Accounts service | Over its real socket: restarts, lost connections, a block in one app stopping the others, a service that can't be reached |
+| Pages | In a real browser, from the program itself to the service. Controls are found by role and name, as a screen reader finds them |
 | Accessibility | On every page the tests open: names, headings, contrast, target size, and no sideways scrolling at 320 pixels. The colors are also checked in `app-ui` |
 | The web page's lock | Without the key, with a wrong key, and from another site |
 | MCP | The protocol in `app-mcp`, the tools in each app |
 
-## What is not tested yet
+## Against the real Proton
 
-- **The real Proton, with this code.** The Proton crates come from pdsync, which uses them against it, but their move here and the calls marked "Read" in [proton.md](apis/proton.md#calls-only-our-own-client-makes) have only met the fake.
-- **The keyring** has no automatic test, because it needs a desktop session.
+Install the Accounts app and sign in with the **test account**. Then name its address, so that no other account can be used by mistake:
+
+```bash
+read -r CONNECTIVITY_TEST_ACCOUNT && export CONNECTIVITY_TEST_ACCOUNT
+cargo test --workspace -- --ignored --test-threads=1
+```
+
+- The tests use the installed app's sign-in, limits and pauses. If Proton objects to anything, the account stops, and so do the tests.
+- Each test that writes makes one new folder, works only in it, and deletes it for good by its ID, also when the test fails. The rest of the drive, and the rest of the trash, is not touched.
+- They cover signing in and renewing a session, pausing and resuming, folders, files of every size, resumed downloads, renaming, moving, copying, versions and the trash.
+
+Never use another account, and never cause a block on purpose ([account protection](apis/account-protection.md)).
+
+## What is not tested
+
+- **How a real block looks.** Proton is never provoked, so the signs in [account protection](apis/account-protection.md#proton) come from its source code.
 - **A screen reader**, by a person.
-
-## Rules for real accounts
-
-The [development practices](development.md) and [account protection](apis/account-protection.md) apply. Writes go to the Proton test account only. Never cause a block on purpose: that is what the fake is for.
-
-## Try an app without an account
-
-```bash
-cargo run -p proton-testkit --bin fake-proton
-```
-
-It prints its address. In another terminal:
-
-```bash
-export CONNECTIVITY_TEST_PROTON=<that address> CONNECTIVITY_SECRETS=files
-export CONNECTIVITY_ACCOUNTS_SOCKET=/tmp/try/accounts.sock XDG_DATA_HOME=/tmp/try
-cargo run -p connectivity-accounts
-```
-
-Start a sign-in and paste the link after `approve` in the first terminal. `block` makes Proton ask for a human check on the next check of the account, and `end` ends every session.
