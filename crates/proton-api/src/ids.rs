@@ -56,3 +56,11 @@ id_type!(
     /// A position in an event stream (`EventID`).
     EventId
 );
+id_type!(
+    /// A calendar (`CalendarID`).
+    CalendarId
+);
+id_type!(
+    /// An event in a calendar (`ID`).
+    CalendarEventId
+);

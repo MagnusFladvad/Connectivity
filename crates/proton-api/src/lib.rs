@@ -10,6 +10,7 @@
 
 mod account;
 mod auth;
+mod calendar;
 mod changes;
 mod client;
 mod computers;
@@ -30,6 +31,14 @@ mod versions;
 
 pub use account::{Address, AddressKey, ProductSpace, PublicAddressKey, Space, User, UserKey};
 pub use auth::{ForkedSession, SessionFork, encode_uri_component};
+pub use calendar::{
+    AttendeesInfo, Calendar, CalendarBootstrap, CalendarChanges, CalendarEvent, CalendarKey,
+    CalendarKind, CalendarMember, CalendarOwner, CalendarPassphrase, CalendarSettings,
+    CalendarUserSettings, ChangedEvent, EVENTS_PAGE, EventAlert, EventAttendee, EventChange,
+    EventContent, EventPart, EventSync, EventsKind, EventsPage, EventsWindow, HolidaysCalendar,
+    IMPORT_BATCH, JoinCalendar, MemberChange, MemberPassphrase, MovedEvent, NewCalendar,
+    NewCalendarKeys, NewEventPart, PublicSessionKey, SettingsChange, SplitMessage,
+};
 pub use changes::{
     CopyLink, CreateFolder, MOVE_BATCH, MoveItem, MoveMultiple, RenameLink, TRASH_BATCH,
 };
@@ -41,7 +50,9 @@ pub use computers::{
 pub use download::{BLOCKS_PAGE, BlockLocation, RevisionBlocks, Thumbnail};
 pub use error::{ApiError, LinkResult};
 pub use events::{EventType, VolumeEvent, VolumeEvents};
-pub use ids::{AddressId, EventId, LinkId, RevisionId, ShareId, VolumeId};
+pub use ids::{
+    AddressId, CalendarEventId, CalendarId, EventId, LinkId, RevisionId, ShareId, VolumeId,
+};
 pub use links::{
     ActiveRevision, AvailableHashes, Children, DETAILS_BATCH, FileDetails, FolderDetails,
     LinkCommon, LinkDetails, LinkMembership, LinkSharing, LinkState, LinkType, PendingHash,

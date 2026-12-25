@@ -8,6 +8,7 @@
 //! crypto model only touches this crate.
 
 mod account;
+mod calendar;
 mod caught;
 mod content;
 mod error;
@@ -19,6 +20,11 @@ mod verification;
 mod xattr;
 
 pub use account::{import_public_key, key_passphrase, unlock_address_key, unlock_user_key};
+pub use calendar::{
+    CalendarEntry, EncryptedPart, NewCalendarKey, decrypt_part, encrypt_part, enter_calendar,
+    generate_calendar_key, generate_event_key, open_calendar_passphrase, open_event_key,
+    seal_event_key, sign_part, unlock_calendar_key, verify_part,
+};
 pub use content::{
     ContentKey, EncryptedBlock, NewContentKey, block_hash, decrypt_block, decrypt_content_key,
     decrypt_thumbnail, encrypt_block, encrypt_thumbnail, generate_content_key, manifest,
