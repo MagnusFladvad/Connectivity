@@ -35,7 +35,8 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, Command};
 
 /// How long something may take to appear. Longer than the calls to a service
-/// that can't be reached are tried, and than a real service takes at its slowest.
+/// that can't be reached are tried, and than Proton takes to bring back an older
+/// version of a file.
 const PATIENCE: Duration = Duration::from_mins(1);
 
 /// An app's own program, serving its web page.

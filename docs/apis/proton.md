@@ -193,7 +193,7 @@ Newer lists use `AnchorID` and `More` for paging. Listing a folder takes two ste
 | POST `drive/v2/volumes/{id}/delete_multiple` | Remove our own unfinished uploads |
 | GET and POST `drive/v2/volumes/{id}/files/{id}/revisions` | List the versions of a file, and start a new one |
 | POST `drive/v2/volumes/{id}/files/{id}/revisions/small` | New version of a small file in one call |
-| POST `drive/v2/volumes/{id}/files/{id}/revisions/{id}/restore` | Bring back an old version. Proton may answer that it does this later |
+| POST `drive/v2/volumes/{id}/files/{id}/revisions/{id}/restore` | Bring back an old version. Proton answers 202 and does it a few seconds later. Until then the file has its old content, and copying it can fail |
 | DELETE `drive/v2/volumes/{id}/files/{id}/revisions/{id}` | Drop an unfinished version |
 | GET `drive/shares/{id}` | The key of a computer's folder |
 

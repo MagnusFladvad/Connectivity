@@ -29,6 +29,9 @@ pub enum DriveError {
     /// never a reason to rename anything.
     #[error("another device is uploading a new version of this file")]
     VersionInProgress,
+    /// Proton agreed to bring back an older version, but hasn't done it yet.
+    #[error("Proton is still restoring the version, which can take a few minutes")]
+    StillRestoring,
     /// The item changed on Proton since it was read; read it again first.
     /// (Proton's code 2000 also covers other unmet requirements, so its own
     /// message is kept.)
