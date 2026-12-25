@@ -1,0 +1,28 @@
+[package]
+name = "proton-mail"
+description = "Proton Mail operations: list, read, sort, write and send, with the encryption"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+base64.workspace = true
+bytes.workspace = true
+mail-builder.workspace = true
+mail-parser.workspace = true
+proton-api.workspace = true
+proton-auth.workspace = true
+proton-crypto.workspace = true
+rand.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

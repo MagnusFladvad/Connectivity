@@ -12,6 +12,7 @@ mod caught;
 mod content;
 mod error;
 mod fork;
+mod mail;
 mod node;
 mod secret;
 mod sharing;
@@ -26,6 +27,12 @@ pub use content::{
 };
 pub use error::CryptoError;
 pub use fork::{decrypt_fork_payload, new_fork_key};
+pub use mail::{
+    MailPassword, SealedFile, SealedMail, can_encrypt_to, decrypt_card, decrypt_mail, encrypt_card,
+    encrypt_mail, export_public_key, file_key, fingerprint, import_public_key_bytes,
+    key_for_password, key_for_reader, lock_mail, open_file, open_key, public_key_bytes, seal_file,
+    seal_mail, sign_card, verify_signature,
+};
 pub use node::{
     NewNodeKey, NodeKeys, NodeKind, decrypt_hash_key, decrypt_name, decrypt_node_key, encrypt_name,
     encrypt_passphrase, generate_hash_key, generate_node_key, lookup_hash, name_session_key,

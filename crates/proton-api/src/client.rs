@@ -109,6 +109,16 @@ pub(crate) enum Body {
         block: Option<Bytes>,
         thumbnail: Option<Bytes>,
     },
+    /// Form fields, as the attachment upload wants them.
+    Form(Vec<(&'static str, Field)>),
+}
+
+/// The value of a form field.
+#[derive(Clone)]
+pub(crate) enum Field {
+    Text(String),
+    /// Bytes, sent as a file.
+    File(Bytes),
 }
 
 impl Body {
@@ -246,6 +256,37 @@ impl ApiClient {
         body: Body,
         auth: Auth,
     ) -> Result<T, ApiError> {
+        let (status, bytes) = self.answer(kind, method, path, body, auth).await?;
+        decode(status, &bytes)
+    }
+
+    /// Downloads something that isn't JSON, such as an attachment.
+    pub(crate) async fn fetch(&self, path: &str) -> Result<Bytes, ApiError> {
+        let (status, bytes) = self
+            .answer(
+                CallKind::Transfer,
+                Method::GET,
+                path,
+                Body::Empty,
+                Auth::Session,
+            )
+            .await?;
+        if status.is_success() {
+            Ok(bytes)
+        } else {
+            Err(refused(status, &bytes))
+        }
+    }
+
+    /// Sends a call, with retries, and returns what came back whatever it is.
+    async fn answer(
+        &self,
+        kind: CallKind,
+        method: Method,
+        path: &str,
+        body: Body,
+        auth: Auth,
+    ) -> Result<(StatusCode, Bytes), ApiError> {
         let url = format!("{}{path}", self.config.base_url);
         let setting = match auth {
             Auth::Session => Setting::Call,
@@ -257,6 +298,11 @@ impl ApiClient {
             setting,
             label: &label,
         };
+        // What carries files may take as long as a block does.
+        let timeout = match (&body, kind) {
+            (Body::Form(_), _) | (_, CallKind::Transfer) => self.config.storage_timeout,
+            _ => self.config.metadata_timeout,
+        };
         let mut refreshed = false;
         loop {
             let session = match auth {
@@ -267,7 +313,7 @@ impl ApiClient {
                 .send_with_retries(sort, |http| {
                     let mut request = http
                         .request(method.clone(), &url)
-                        .timeout(self.config.metadata_timeout)
+                        .timeout(timeout)
                         .headers(self.common_headers());
                     if let Some(session) = &session {
                         request = request.headers(session_headers(session));
@@ -286,6 +332,7 @@ impl ApiClient {
                             block.as_ref(),
                             thumbnail.as_ref(),
                         )),
+                        Body::Form(fields) => request.multipart(form(fields)),
                     }
                 })
                 .await?;
@@ -299,7 +346,7 @@ impl ApiClient {
                 refreshed = true;
                 continue;
             }
-            return decode(status, &bytes);
+            return Ok((status, bytes));
         }
     }
 
@@ -335,17 +382,7 @@ impl ApiClient {
         if status.is_success() {
             return Ok(bytes);
         }
-        match serde_json::from_slice::<ErrorBody>(&bytes) {
-            Ok(body) => Err(ApiError::Api {
-                status: status.as_u16(),
-                code: body.code,
-                message: body.error,
-                details: body.details,
-            }),
-            Err(_) => Err(ApiError::Http {
-                status: status.as_u16(),
-            }),
-        }
+        Err(refused(status, &bytes))
     }
 
     /// Makes sure the session is newer than one whose access token was
@@ -589,6 +626,35 @@ fn small_upload_form(
         }
     }
     form
+}
+
+fn form(fields: &[(&'static str, Field)]) -> multipart::Form {
+    let mut form = multipart::Form::new();
+    for (name, field) in fields {
+        form = match field {
+            Field::Text(text) => form.text(*name, text.clone()),
+            Field::File(bytes) => form.part(
+                *name,
+                multipart::Part::stream(bytes.clone()).file_name("blob"),
+            ),
+        };
+    }
+    form
+}
+
+/// The error in an answer to a call that doesn't answer with JSON.
+fn refused(status: StatusCode, bytes: &[u8]) -> ApiError {
+    match serde_json::from_slice::<ErrorBody>(bytes) {
+        Ok(body) => ApiError::Api {
+            status: status.as_u16(),
+            code: body.code,
+            message: body.error,
+            details: body.details,
+        },
+        Err(_) => ApiError::Http {
+            status: status.as_u16(),
+        },
+    }
 }
 
 /// How a request is counted and its answer read.

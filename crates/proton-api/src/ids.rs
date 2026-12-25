@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 macro_rules! id_type {
     ($(#[$meta:meta])* $name:ident) => {
         $(#[$meta])*
-        #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+        #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
         #[serde(transparent)]
         pub struct $name(pub String);
 
@@ -55,4 +55,36 @@ id_type!(
 id_type!(
     /// A position in an event stream (`EventID`).
     EventId
+);
+id_type!(
+    /// A mail (`MessageID`).
+    MessageId
+);
+id_type!(
+    /// Mails that answer each other (`ConversationID`).
+    ConversationId
+);
+id_type!(
+    /// A folder or label of mail, also a built-in one (`LabelID`).
+    LabelId
+);
+id_type!(
+    /// A file in a mail (`AttachmentID`).
+    AttachmentId
+);
+id_type!(
+    /// A filter for new mail (`FilterID`).
+    FilterId
+);
+id_type!(
+    /// A newsletter that writes to the account (`NewsletterSubscriptionID`).
+    NewsletterId
+);
+id_type!(
+    /// An entry in the list of blocked and allowed senders.
+    SenderRuleId
+);
+id_type!(
+    /// A contact (`ContactID`).
+    ContactId
 );

@@ -17,6 +17,8 @@ proton-rpgp = "0.9.0"
 proton-srp = "0.8.4"
 
 aes-gcm = "0.10"
+# Cleans the HTML of mails.
+ammonia = "4"
 async-trait = "0.1"
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio", "multipart", "ws", "form"] }
 base64 = "0.22"
@@ -33,6 +35,9 @@ dirs = "7"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 hex = "0.4.3"
 hmac = "0.12"
+# Newer ones need a newer Rust than ours.
+mail-builder = { version = "0.4", default-features = false }
+mail-parser = { version = "0.11", features = ["full_encoding"] }
 nix = { version = "0.31", default-features = false, features = ["user", "socket"] }
 oo7 = { version = "0.6.0", default-features = false, features = ["tokio", "native_crypto"] }
 rand = "0.9"
@@ -64,6 +69,7 @@ proton-api = { path = "crates/proton-api" }
 proton-auth = { path = "crates/proton-auth" }
 proton-crypto = { path = "crates/proton-crypto" }
 proton-drive = { path = "crates/proton-drive" }
+proton-mail = { path = "crates/proton-mail" }
 proton-testkit = { path = "crates/proton-testkit" }
 
 [workspace.lints.rust]

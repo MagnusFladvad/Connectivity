@@ -13,11 +13,13 @@ mod auth;
 mod changes;
 mod client;
 mod computers;
+mod contacts;
 mod download;
 mod error;
 mod events;
 mod ids;
 mod links;
+mod mail;
 mod pins;
 mod session;
 mod shares;
@@ -28,7 +30,9 @@ mod thumbnails;
 mod upload;
 mod versions;
 
-pub use account::{Address, AddressKey, ProductSpace, PublicAddressKey, Space, User, UserKey};
+pub use account::{
+    Address, AddressKey, MailKeys, ProductSpace, PublicAddressKey, Space, User, UserKey,
+};
 pub use auth::{ForkedSession, SessionFork, encode_uri_component};
 pub use changes::{
     CopyLink, CreateFolder, MOVE_BATCH, MoveItem, MoveMultiple, RenameLink, TRASH_BATCH,
@@ -38,14 +42,26 @@ pub use computers::{
     Computer, ComputerSystem, NewComputer, NewComputerFolder, NewComputerShare, Share,
     ShareMembership,
 };
+pub use contacts::{Card, Contact, ContactEmail, SavedContact};
 pub use download::{BLOCKS_PAGE, BlockLocation, RevisionBlocks, Thumbnail};
 pub use error::{ApiError, LinkResult};
 pub use events::{EventType, VolumeEvent, VolumeEvents};
-pub use ids::{AddressId, EventId, LinkId, RevisionId, ShareId, VolumeId};
+pub use ids::{
+    AddressId, AttachmentId, ContactId, ConversationId, EventId, FilterId, LabelId, LinkId,
+    MessageId, NewsletterId, RevisionId, SenderRuleId, ShareId, VolumeId,
+};
 pub use links::{
     ActiveRevision, AvailableHashes, Children, DETAILS_BATCH, FileDetails, FolderDetails,
     LinkCommon, LinkDetails, LinkMembership, LinkSharing, LinkState, LinkType, PendingHash,
     TRASH_PAGE,
+};
+pub use mail::{
+    ActionResult, Attachment, AutoReply, Count, Delivery, DraftAction, DraftContent, Filter, Flags,
+    FolderSort, Header, HeaderValue, Label, LabelKind, MESSAGES_PAGE, MailChange, MailChanges,
+    MailSettings, Message, MessageQuery, NewAttachment, Newsletter, NewsletterMove, Newsletters,
+    Package, PackageType, PasswordCheck, Person, Recipient, SENDER_BLOCKED, SENDER_INBOX,
+    SENDER_SPAM, SenderRule, SendingKey, Setting, Unsubscribe, UnsubscribeMail, WholeMessage,
+    folders,
 };
 pub use pins::{MISMATCH as PIN_MISMATCH, PINS_CHECKED, PROTON_PINS};
 pub use session::{Renewer, Session, SessionSaver};
