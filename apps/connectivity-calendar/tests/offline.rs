@@ -191,6 +191,7 @@ async fn the_terminal_goes_on_without_the_service() {
     let (accounts, _) = setup.says(&["accounts", "--json"]).await;
     let accounts: serde_json::Value = serde_json::from_str(&accounts).expect("JSON");
     assert_eq!(accounts[0]["address"], "one@example.org");
+    let one = &setup;
     // Each waits for the service before it gives up, so they wait together.
     let mut waiting = Vec::new();
     for command in [
@@ -200,8 +201,8 @@ async fn the_terminal_goes_on_without_the_service() {
         &["search", "dinner"],
         &["invitations"],
     ] {
-        waiting.push(async {
-            let (_, said) = setup.says(command).await;
+        waiting.push(async move {
+            let (_, said) = one.says(command).await;
             assert_eq!(said, format!("one@example.org: {OFFLINE}\n"), "{command:?}");
         });
     }
@@ -218,8 +219,8 @@ async fn the_terminal_goes_on_without_the_service() {
         &["default", "Personal"],
         &["rm-calendar", "Personal", "--yes"],
     ] {
-        waiting.push(async {
-            let said = setup.fails(command).await;
+        waiting.push(async move {
+            let said = one.fails(command).await;
             assert!(said.contains("Can't reach Proton"), "{command:?}: {said}");
         });
     }
