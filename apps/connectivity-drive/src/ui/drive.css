@@ -39,6 +39,8 @@
 .files { position: relative; display: grid; }
 .files input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .files input:focus-visible + label { outline: 3px solid var(--accent); outline-offset: 2px; }
+.side .quiet { padding: 0 .7rem; }
+.line + .buttons { padding: .5rem 0; }
 .link { overflow-wrap: anywhere; }
 @media (max-width: 60rem) {
   .preview { min-height: 8rem; }
