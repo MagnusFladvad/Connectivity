@@ -364,7 +364,7 @@ pub fn Menu(
             }
         }
     });
-    let id = control_id(&label);
+    let id = use_control_id();
     rsx! {
         div {
             class: "menu",
@@ -479,7 +479,7 @@ pub fn TextField(
     #[props(default)]
     hint: Option<String>,
 ) -> Element {
-    let id = control_id(&label);
+    let id = use_control_id();
     let error_id = format!("{id}-error");
     let hint_id = format!("{id}-hint");
     rsx! {
@@ -552,7 +552,7 @@ pub fn Choice(
     /// Called with the value the user picks.
     onchange: EventHandler<String>,
 ) -> Element {
-    let id = control_id(&label);
+    let id = use_control_id();
     rsx! {
         div { class: "line",
             label { class: "what", r#for: "{id}", "{label}" }
@@ -569,13 +569,10 @@ pub fn Choice(
     }
 }
 
-fn control_id(label: &str) -> String {
-    let words = label.to_lowercase();
-    let safe: String = words
-        .chars()
-        .map(|c| if c.is_alphanumeric() { c } else { '-' })
-        .collect();
-    format!("field-{safe}")
+/// An ID that ties a control to its label. Two controls can have the same
+/// label, one for each account for example, so it isn't made of the label.
+fn use_control_id() -> String {
+    use_hook(|| format!("field-{}", dioxus::core::current_scope_id().0))
 }
 
 /// How a card stands out.

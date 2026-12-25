@@ -209,7 +209,7 @@ pub(super) fn EditPage(editing: Editing) -> Element {
     );
     rsx! {
         div { class: "page",
-            div { class: "cards",
+            div { class: "editing",
                 Card {
                     title: if is_new { "New event" } else { "Edit event" },
                     weight: Weight::Strong,
@@ -285,16 +285,18 @@ pub(super) fn EditPage(editing: Editing) -> Element {
                         Button { label: "Cancel", onclick: move |()| shared.go(Page::Calendar) }
                     }
                 }
-                if is_single {
-                    Card { title: "Repeat",
-                        p { class: "quiet", "This one of a series was changed by itself. To change how the series repeats, edit another one of it." }
+                div { class: "stack",
+                    if is_single {
+                        Card { title: "Repeat",
+                            p { class: "quiet", "This one of a series was changed by itself. To change how the series repeats, edit another one of it." }
+                        }
+                    } else {
+                        RepeatCard { draft }
                     }
-                } else {
-                    RepeatCard { draft }
-                }
-                AlertsCard { draft, usual }
-                Card { title: "People and video calls",
-                    p { class: "quiet", "Inviting people and making links for Proton Meet or Zoom works only in the browser so far. A link you put in the place or the note gets a button to join." }
+                    AlertsCard { draft, usual }
+                    Card { title: "People and video calls",
+                        p { class: "quiet", "Inviting people and making links for Proton Meet or Zoom works only in the browser so far. A link you put in the place or the note gets a button to join." }
+                    }
                 }
             }
         }

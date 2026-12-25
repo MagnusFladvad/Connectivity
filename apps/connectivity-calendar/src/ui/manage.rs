@@ -31,6 +31,15 @@ pub(super) fn SettingsPage() -> Element {
     let shared = Shared::use_it();
     let accounts = shared.accounts.read().clone();
     let calendars = shared.calendars.read().found.clone();
+    // Two accounts can both have a "Personal".
+    let several = accounts.len() > 1;
+    let called = move |account: &AccountInfo, calendar: &Calendar| {
+        if several {
+            format!("{} in {}", calendar.name, account.name)
+        } else {
+            calendar.name.clone()
+        }
+    };
     rsx! {
         div { class: "page",
             h2 { "Settings" }
@@ -46,7 +55,12 @@ pub(super) fn SettingsPage() -> Element {
                     h2 { "{account.service.name()}: {account.name}" }
                     div { class: "cards",
                         for (_ , calendar) in calendars.iter().filter(|(of, _)| of.id == account.id).cloned() {
-                            CalendarCard { key: "{calendar.id.0}", account: account.clone(), calendar }
+                            CalendarCard {
+                                key: "{calendar.id.0}",
+                                called: called(&account, &calendar),
+                                account: account.clone(),
+                                calendar,
+                            }
                         }
                         AddCard { account: account.clone() }
                     }
@@ -131,12 +145,11 @@ fn AddCard(account: AccountInfo) -> Element {
     }
 }
 
-/// A calendar and what can be done with it.
+/// A calendar and what can be done with it. Its controls name it as `called`.
 #[component]
-fn CalendarCard(account: AccountInfo, calendar: Calendar) -> Element {
+fn CalendarCard(account: AccountInfo, calendar: Calendar, called: String) -> Element {
     let shared = Shared::use_it();
     let platform = use_platform();
-    let name = calendar.name.clone();
     let is_own = calendar.kind == Kind::Own;
     let ask = |question: fn(AccountInfo, Calendar) -> Question| {
         let (account, calendar) = (account.clone(), calendar.clone());
@@ -168,7 +181,7 @@ fn CalendarCard(account: AccountInfo, calendar: Calendar) -> Element {
     };
     let color = shared_color(&calendar.color);
     rsx! {
-        Card { title: name.clone(),
+        Card { title: calendar.name.clone(),
             Line { label: words::kind(&calendar), value: color }
             if !calendar.about.is_empty() {
                 Line { label: "Description", value: calendar.about.clone() }
@@ -181,22 +194,22 @@ fn CalendarCard(account: AccountInfo, calendar: Calendar) -> Element {
             }
             if calendar.writable && calendar.usable {
                 Switch {
-                    label: "New events go to {name}",
+                    label: "New events go to {called}",
                     on: calendar.is_default,
                     onchange: make_default,
                 }
-                UsualChoices { account: account.clone(), calendar: calendar.clone() }
+                UsualChoices { account: account.clone(), calendar: calendar.clone(), called: called.clone() }
             }
             div { class: "buttons",
-                Button { label: "Edit {name}", onclick: ask(Question::EditCalendar) }
+                Button { label: "Edit {called}", onclick: ask(Question::EditCalendar) }
                 if calendar.writable && calendar.usable {
-                    Button { label: "Import into {name}", onclick: ask(Question::Import) }
+                    Button { label: "Import into {called}", onclick: ask(Question::Import) }
                 }
                 if calendar.usable {
-                    Button { label: "Export {name}", onclick: export }
+                    Button { label: "Export {called}", onclick: export }
                 }
                 Button {
-                    label: if is_own { "Delete {name}" } else { "Remove {name}" },
+                    label: if is_own { "Delete {called}" } else { "Remove {called}" },
                     look: Look::Danger,
                     onclick: ask(Question::DeleteCalendar),
                 }
@@ -215,9 +228,8 @@ fn shared_color(color: &str) -> String {
 
 /// How long new events are, and their alerts.
 #[component]
-fn UsualChoices(account: AccountInfo, calendar: Calendar) -> Element {
+fn UsualChoices(account: AccountInfo, calendar: Calendar, called: String) -> Element {
     let shared = Shared::use_it();
-    let name = calendar.name.clone();
     let (of, id) = (account.id.clone(), calendar.id.clone());
     let usual = use_loaded(move |hub| {
         let (of, id) = (of.clone(), id.clone());
@@ -291,14 +303,14 @@ fn UsualChoices(account: AccountInfo, calendar: Calendar) -> Element {
     let (day_alerts, day_alert) = alert_options(&usual.day_alerts, true);
     rsx! {
         Choice {
-            label: "Event length in {name}",
+            label: "Event length in {called}",
             options: lengths,
             chosen: usual.minutes.to_string(),
             onchange: set_length,
         }
-        Choice { label: "Alert in {name}", options: alerts, chosen: alert, onchange: set_alert }
+        Choice { label: "Alert in {called}", options: alerts, chosen: alert, onchange: set_alert }
         Choice {
-            label: "Alert of whole days in {name}",
+            label: "Alert of whole days in {called}",
             options: day_alerts,
             chosen: day_alert,
             onchange: set_day_alert,

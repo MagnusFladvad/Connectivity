@@ -96,7 +96,7 @@ button { cursor: pointer; }
 .heading h2 { flex: 1 1 auto; overflow-wrap: anywhere; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; align-items: start; }
 .stack { display: grid; gap: 1rem; align-content: start; }
-.card { border: 1px solid var(--line); border-radius: 8px; padding: .9rem 1.05rem; display: grid; gap: .6rem; }
+.card { border: 1px solid var(--line); border-radius: 8px; padding: .9rem 1.05rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; }
 .card.strong { border-color: var(--edge); }
 .card.danger { border: 2px solid var(--danger); }
 .line { display: flex; align-items: center; gap: .75rem; min-height: 2.6rem; padding: .35rem 0; border-bottom: 1px solid var(--line); }
