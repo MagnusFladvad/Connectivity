@@ -642,6 +642,7 @@ async fn a_taken_name_is_asked_about() {
         page.see("heading", &s.folder.name).await;
         upload(&page, &new).await;
         page.see("dialog", "The name is taken").await;
+        page.focused("The name is taken").await;
         page.press("Escape").await;
         page.click("button", "Transfers").await;
         page.read("Failed").await;

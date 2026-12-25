@@ -34,7 +34,9 @@ pub fn size(bytes: u64) -> String {
         amount /= 1000.0;
         unit += 1;
     }
-    if unit == 0 {
+    if bytes == 1 {
+        "1 byte".to_owned()
+    } else if unit == 0 {
         format!("{bytes} bytes")
     } else {
         format!("{amount:.1} {}", UNITS[unit])
@@ -47,6 +49,8 @@ mod tests {
 
     #[test]
     fn sizes_and_times_are_readable() {
+        assert_eq!(size(0), "0 bytes");
+        assert_eq!(size(1), "1 byte");
         assert_eq!(size(999), "999 bytes");
         assert_eq!(size(1_500_000_000), "1.5 GB");
         assert_eq!(size(u64::MAX), "18446744.1 TB");

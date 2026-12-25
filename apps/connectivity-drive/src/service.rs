@@ -303,7 +303,7 @@ pub trait DriveService: Send + Sync {
     /// Moves items to the trash.
     async fn trash(&self, ids: &[ItemId]) -> Result<Each, Problem>;
 
-    /// What is in the trash.
+    /// What is in the trash, the latest deleted first.
     async fn trashed(&self) -> Result<Vec<Item>, Problem>;
 
     /// Puts items back where they were.

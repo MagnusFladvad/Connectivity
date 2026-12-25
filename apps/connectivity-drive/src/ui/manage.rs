@@ -77,6 +77,8 @@ pub fn Versions(account: AccountId, item: ItemId) -> Element {
                                                     let files = ready.hub.files(&here.account.id).await?;
                                                     files.restore_version(&here.item.id, &version).await
                                                 });
+                                                // Proton takes a few seconds.
+                                                shared.say("Restoring.");
                                             }
                                         },
                                     }

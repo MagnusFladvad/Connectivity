@@ -64,7 +64,7 @@ button { cursor: pointer; }
 .top .search { flex: 0 1 27.5rem; }
 .top .actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-left: auto; }
 .side { background: var(--side); border-right: 1px solid var(--line); overflow: auto; padding: .5rem; }
-.side h2 { font-size: .9rem; color: var(--quiet); padding: .6rem .7rem .2rem; }
+.side h2 { font-size: .9rem; overflow-wrap: anywhere; color: var(--quiet); padding: .6rem .7rem .2rem; }
 .side button {
   display: flex; align-items: center; gap: .6rem; width: 100%; min-height: 2.1rem;
   padding: .3rem .6rem; border: 2px solid transparent; border-radius: 6px;

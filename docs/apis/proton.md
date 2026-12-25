@@ -193,9 +193,22 @@ Newer lists use `AnchorID` and `More` for paging. Listing a folder takes two ste
 | POST `drive/v2/volumes/{id}/delete_multiple` | Remove our own unfinished uploads |
 | GET and POST `drive/v2/volumes/{id}/files/{id}/revisions` | List the versions of a file, and start a new one |
 | POST `drive/v2/volumes/{id}/files/{id}/revisions/small` | New version of a small file in one call |
-| POST `drive/v2/volumes/{id}/files/{id}/revisions/{id}/restore` | Bring back an old version. Proton may answer that it does this later |
+| POST `drive/v2/volumes/{id}/files/{id}/revisions/{id}/restore` | Bring back an old version. Proton answers 202 and does it a few seconds later. Until then the file has its old content, and copying it can fail |
 | DELETE `drive/v2/volumes/{id}/files/{id}/revisions/{id}` | Drop an unfinished version |
 | GET `drive/shares/{id}` | The key of a computer's folder |
+
+How Proton refuses (Tested 2026-12-25, by `live_refusals.rs`, `live_calls.rs` and `live_clock.rs` in `crates/proton-drive/tests`):
+
+| What was asked | Answer |
+| --- | --- |
+| A small new version of a file over one that is not the newest | HTTP 409, code 2511 |
+| Trash or restore something that is deleted for good | HTTP 200, code 2501 for the item |
+| Delete it again | HTTP 200, code 2511 for the item |
+| Rename an item by an old name, or move a folder into a folder inside it | Code 2000. Only the text tells them apart, so our client looks at the folders first |
+| Move more than 100 items in one call | HTTP 400, code 2000 |
+| Upload a file whose name an unfinished upload holds | Code 2500, with the draft in `Details` |
+| Make a folder with a key dated after Proton's own time, even by a moment | HTTP 422, code 200501. New keys therefore get the time of Proton's latest answer |
+| Use a name that is taken, to make, rename, copy, move or restore | Code 2500 |
 
 **Coming change (Read):** Proton plans to move Drive to a new encryption model around the end of 2026 or early 2027. Clients that only know the current model will then stop working until updated.
 

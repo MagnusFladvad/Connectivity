@@ -1,9 +1,13 @@
 //! Accounts against the real Proton, on the test account (`docs/testing.md`).
 //! Proton is never made to refuse a call: that could get the account blocked.
 
+use std::time::Duration;
+
 use account_guard::{Reason, Refusal, State};
-use accounts_client::{App, Failure};
+use accounts_client::{App, Failure, Service, SignInState};
+use app_testkit::{Page, Scheme, Site};
 use proton_testkit::TestAccount;
+use tokio::process::Command;
 
 #[tokio::test]
 #[ignore = "calls Proton, on the test account"]
@@ -55,4 +59,86 @@ async fn a_paused_account_stops_and_one_check_resumes_it() {
     let now = TestAccount::find(App::Accounts).await;
     assert_eq!(now.info.state, State::Active);
     api.user().await.expect("goes on");
+}
+
+#[tokio::test]
+#[ignore = "calls Proton, on the test account"]
+async fn the_profile_is_read_again() {
+    let account = TestAccount::find(App::Accounts).await;
+    let id = &account.info.id;
+    account.accounts.refresh(id).await.expect("Proton answers");
+    let now = TestAccount::find(App::Accounts).await;
+    assert!(now.info.profile.max_space > 0);
+}
+
+#[tokio::test]
+#[ignore = "calls Proton"]
+async fn a_sign_in_waits_for_approval_and_can_be_given_up() {
+    let account = TestAccount::find(App::Accounts).await;
+    let accounts = &account.accounts;
+    let sign_in = accounts.begin_sign_in(Service::Proton).await;
+    let sign_in = sign_in.expect("Proton gives a page");
+    // The link holds a key: no message shows it.
+    assert!(
+        sign_in
+            .url
+            .starts_with("https://account.proton.me/desktop/login?"),
+        "it is Proton's own page"
+    );
+    assert!(!sign_in.code.is_empty());
+    // Long enough for Proton to be asked, and to say "not yet".
+    tokio::time::sleep(Duration::from_secs(8)).await;
+    let state = accounts.sign_in_state(&sign_in.id).await;
+    assert!(matches!(state, Ok(SignInState::Waiting)));
+    accounts.cancel_sign_in(&sign_in.id).await.expect("ends");
+    let state = accounts.sign_in_state(&sign_in.id).await;
+    assert!(matches!(state, Err(Failure::Gone)));
+}
+
+#[tokio::test]
+#[ignore = "calls Proton, on the test account"]
+async fn the_terminal_pauses_checks_and_resumes() {
+    let account = TestAccount::find(App::Accounts).await;
+    let id = account.info.id.0.clone();
+    let run = async |command: &str| {
+        let output = Command::new(env!("CARGO_BIN_EXE_connectivity-accounts"))
+            .args([command, &id])
+            .output()
+            .await
+            .expect("runs");
+        assert!(output.status.success(), "{command} failed");
+        String::from_utf8(output.stdout).expect("text")
+    };
+    run("pause").await;
+    let resumed = run("resume").await;
+    assert!(resumed.contains("works again"));
+    let history = run("history").await;
+    let last = history.trim_end().lines().last().expect("a history");
+    assert!(last.contains("HTTP 200, code 1000"), "{last}");
+}
+
+#[tokio::test]
+#[ignore = "calls Proton, on the test account"]
+async fn the_page_pauses_checks_and_resumes() {
+    let account = TestAccount::find(App::Accounts).await;
+    let folder = tempfile::tempdir().expect("a folder");
+    let site = Site::start(
+        Command::new(env!("CARGO_BIN_EXE_connectivity-accounts"))
+            .args(["web", "--address", "127.0.0.1:0"])
+            .env("XDG_DATA_HOME", folder.path()),
+    )
+    .await;
+    let page = Page::open(site.link(), Scheme::Light).await;
+    page.click("button", &account.info.name).await;
+    page.see("heading", &account.info.name).await;
+    page.click("button", "Refresh").await;
+    page.click("button", "Pause now").await;
+    page.see("heading", "This account is paused").await;
+    page.click("button", "Resume").await;
+    page.click("checkbox", "I have checked the account in the browser")
+        .await;
+    page.click("button", "Resume").await;
+    page.gone("heading", "This account is paused").await;
+    page.see("button", "Pause now").await;
+    assert!(!page.has("heading", "That did not work").await);
 }

@@ -511,7 +511,7 @@ mod tests {
     #[test]
     fn items_say_what_they_are() {
         let mut file = item("a.txt", Kind::File);
-        assert_eq!(about(&file), "1 bytes");
+        assert_eq!(about(&file), "1 byte");
         file.size = None;
         file.shared = true;
         assert_eq!(about(&file), "File. Shared");

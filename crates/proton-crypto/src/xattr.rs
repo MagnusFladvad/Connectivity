@@ -4,11 +4,12 @@
 use std::collections::BTreeMap;
 
 use proton_rpgp::{
-    AsPublicKeyRef, DEFAULT_PROFILE, DataEncoding, Decryptor, Encryptor, PrivateKey, PublicKey,
+    AsPublicKeyRef, DEFAULT_PROFILE, DataEncoding, Decryptor, PrivateKey, PublicKey,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::caught::caught;
+use crate::clock;
 use crate::{CryptoError, Verification, Verified};
 
 /// `Common.Digests`.
@@ -105,7 +106,7 @@ pub fn encrypt_xattr(
     node_key: &PrivateKey,
     signer: &PrivateKey,
 ) -> Result<String, CryptoError> {
-    let message = Encryptor::new(DEFAULT_PROFILE.clone())
+    let message = clock::encryptor(DEFAULT_PROFILE.clone())
         .with_encryption_key(node_key.as_public_key())
         .with_signing_key(signer)
         .compress()

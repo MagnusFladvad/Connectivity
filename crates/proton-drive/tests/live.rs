@@ -174,14 +174,11 @@ async fn an_older_version_can_be_read_and_restored() {
             .restore_version(id, &older.revision.id)
             .await
             .expect("restores");
-        // Proton may do it a little later.
-        for _ in 0..10 {
-            if read(drive, &load(drive, id).await).await == b"first" {
-                return;
-            }
-            tokio::time::sleep(Duration::from_secs(1)).await;
-        }
-        panic!("the older version did not come back");
+        assert_eq!(read(drive, &load(drive, id).await).await, b"first");
+        let versions = drive.versions(id).await.expect("lists");
+        let mut kept = versions.iter().filter(|version| !version.current);
+        let second = kept.any(|version| version.revision.size == Some(10));
+        assert!(second, "what it held is an older version now");
     })
     .await;
 }

@@ -183,7 +183,18 @@ fn Upload() -> Element {
     let mut chosen = use_signal(Vec::<PathBuf>::new);
     let mut sending = use_signal(|| false);
     let mut mistake = use_signal(|| None::<String>);
-    // A browser's files come through the page's own route instead.
+    // A browser only tells the names. Its files come through the page's own
+    // route when the upload starts.
+    use_effect(move || {
+        if platform == Platform::Web {
+            spawn(async move {
+                let mut names = send::chosen_names();
+                while let Ok(now) = names.recv::<Vec<PathBuf>>().await {
+                    chosen.set(now);
+                }
+            });
+        }
+    });
     let pick = move |event: FormEvent| {
         if platform == Platform::Desktop {
             let files = event.files();
@@ -250,9 +261,8 @@ fn Upload() -> Element {
                     onclick: upload,
                 }
             },
-            for (id , label , folder) in [("upload-files", "Files", false), ("upload-folder", "A folder", true)] {
-                div { key: "{id}", class: "field",
-                    label { r#for: id, "{label}" }
+            for (id , label , folder) in [("upload-files", "Choose files", false), ("upload-folder", "Choose a folder", true)] {
+                div { key: "{id}", class: "files",
                     input {
                         id,
                         r#type: "file",
@@ -262,6 +272,7 @@ fn Upload() -> Element {
                         "data-upload": "true",
                         onchange: pick,
                     }
+                    label { class: "button", r#for: id, "{label}" }
                 }
             }
             if !chosen.read().is_empty() {
