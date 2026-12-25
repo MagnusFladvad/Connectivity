@@ -9,6 +9,7 @@
 mod common;
 
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use app_testkit::{Page, Scheme, Site};
 use common::{Live, content, live, new_word, soon};
@@ -439,7 +440,7 @@ async fn a_link_gets_a_password_and_an_end() {
         page.see("button", "Save link settings").await;
         page.set("combobox", "Link allows", "Edit").await;
         page.write("textbox", "Password", "a test word").await;
-        let week = std::time::SystemTime::now() + std::time::Duration::from_hours(7 * 24);
+        let week = std::time::SystemTime::now() + Duration::from_hours(7 * 24);
         let day = week
             .duration_since(std::time::UNIX_EPOCH)
             .expect("after 1970");
@@ -658,6 +659,33 @@ async fn a_taken_name_is_asked_about() {
     .await;
 }
 
+/// Waits for the only transfer on the page as long as it gets further, however
+/// slow the line is.
+async fn uploaded(page: &Page, name: &str) {
+    const PATIENCE: Duration = Duration::from_secs(90);
+    let mut last = (String::new(), Instant::now());
+    loop {
+        let text = page.text().await;
+        // Without the account's address, because this may be printed.
+        let now: Vec<&str> = text
+            .lines()
+            .skip_while(|line| *line != name)
+            .filter(|line| !line.trim().is_empty() && !line.contains('@'))
+            .collect();
+        if now.contains(&"Done") {
+            return;
+        }
+        let now = now.join(" | ");
+        assert!(!now.contains("Failed"), "{now}");
+        if now != last.0 {
+            println!("{now}");
+            last = (now, Instant::now());
+        }
+        assert!(last.1.elapsed() < PATIENCE, "it stopped at: {}", last.0);
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+}
+
 #[tokio::test]
 #[ignore = "calls Proton, on the test account"]
 async fn a_transfer_is_paused_on_the_page() {
@@ -677,10 +705,8 @@ async fn a_transfer_is_paused_on_the_page() {
         page.read("Cancelled").await;
         assert!(s.names(&s.folder.id).await.is_empty());
         page.click("button", "Try again").await;
-        soon("it is uploaded", async || {
-            s.names(&s.folder.id).await == ["big.bin"]
-        })
-        .await;
+        uploaded(&page, "big.bin").await;
+        assert_eq!(s.names(&s.folder.id).await, ["big.bin"]);
         page.click("button", "Clear finished").await;
         page.read("Uploads, downloads and copies appear here.")
             .await;
