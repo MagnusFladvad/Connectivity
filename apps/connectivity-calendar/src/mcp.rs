@@ -64,7 +64,7 @@ fn fields(more: Value) -> Value {
     let mut all = json!({
         "title": text("Its title"),
         "start": text("When it starts: 2027-01-14 18:00, or 2027-01-14 for whole days"),
-        "end": text("When it ends; for whole days, the last day"),
+        "end": text("When it ends, or only the time on the same day; for whole days, the last day"),
         "zone": text("The time zone of start and end, such as Europe/Oslo. Without it: the user's"),
         "where": text("Where it is"),
         "note": text("A note"),

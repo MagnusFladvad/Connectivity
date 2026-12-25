@@ -254,6 +254,7 @@ async fn the_views_show_what_is_there() {
             time("2027-03-17 22:00"),
         ))
         .await;
+        page.click("button", "Next day").await;
         page.click("button", "Refresh").await;
         page.see(
             "button",

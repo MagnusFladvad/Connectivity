@@ -17,7 +17,8 @@ pub struct Fields {
     /// When it starts, as "2027-01-14 18:00", or 2027-01-14 for whole days
     #[arg(long)]
     pub start: Option<String>,
-    /// When it ends; for whole days, the last day
+    /// When it ends, or only the time on the same day; for whole days, the last
+    /// day
     #[arg(long)]
     pub end: Option<String>,
     /// The time zone of its times, as Europe/Oslo
@@ -218,7 +219,13 @@ impl Fields {
             }
         }
         if let Some(end) = &self.end {
-            let (day, time) = read_moment("End", end)?;
+            let end = end.trim();
+            let (day, time) = if !draft.all_day && NaiveTime::parse_from_str(end, "%H:%M").is_ok() {
+                // A time alone is on the day it starts.
+                (read_day("Start", &draft.start_day)?, Some(end.to_owned()))
+            } else {
+                read_moment("End", end)?
+            };
             if time.is_none() != draft.all_day {
                 return Err(Problem::Other(
                     "Start and end must both have a time, or both be whole days.".to_owned(),
@@ -323,7 +330,12 @@ mod tests {
         assert_eq!(event.start, time("2027-01-14 18:00"));
         assert_eq!(event.end, time("2027-01-14 18:30"));
         assert_eq!(event.alerts, None);
+        fields.end = some("19:15");
+        let end = new(&fields).expect("is fine").end;
+        assert_eq!(end, time("2027-01-14 19:15"));
         fields.start = some("2027-01-14");
+        assert!(new(&fields).is_err(), "a whole day has no time");
+        fields.end = None;
         let event = new(&fields).expect("is fine");
         assert_eq!(event.start, Moment::Day(day("2027-01-14")));
         assert_eq!(event.end, Moment::Day(day("2027-01-15")));
