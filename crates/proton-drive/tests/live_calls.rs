@@ -49,7 +49,7 @@ async fn the_account_and_its_drive_are_read() {
     // A new connection, as after the computer slept.
     let before = api.requests_sent();
     api.reset_connections().expect("resets");
-    api.check().await.expect("answers on a new connection");
+    api.user().await.expect("answers on a new connection");
     assert_eq!(api.requests_sent(), before + 1);
 
     let drive = account.drive().await;

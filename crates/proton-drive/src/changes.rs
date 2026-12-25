@@ -220,7 +220,7 @@ impl Drive {
     /// Moves items into another folder, keeping their names. Each item's
     /// result is reported separately; an item that changed on Proton meanwhile
     /// fails with [`DriveError::OutOfSync`], and a folder above `new_parent`
-    /// with [`DriveError::IntoItself`]. Calls: ⌈items/150⌉, plus one
+    /// with [`DriveError::IntoItself`]. Calls: ⌈items/100⌉, plus one
     /// details call if some items aren't loaded yet.
     pub async fn move_nodes(
         &self,

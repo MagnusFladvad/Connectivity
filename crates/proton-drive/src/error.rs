@@ -24,10 +24,10 @@ pub enum DriveError {
         /// The item that holds the name.
         existing: Option<LinkId>,
     },
-    /// Another install is uploading a new version of this file: its draft
-    /// holds the file until it finishes or is given up. Tried again later;
-    /// never a reason to rename anything.
-    #[error("another device is uploading a new version of this file")]
+    /// An unfinished upload, usually of another install, holds the name of a
+    /// new file, or the file for a new version, until it finishes or is given
+    /// up. Tried again later; never a reason to rename anything.
+    #[error("an unfinished upload is in the way, perhaps from another device")]
     VersionInProgress,
     /// The item changed on Proton since it was read; read it again first.
     /// (Proton's code 2000 also covers other unmet requirements, so its own
