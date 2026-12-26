@@ -4,6 +4,8 @@ use std::rc::Rc;
 
 use dioxus::prelude::*;
 
+use crate::Platform;
+
 /// A picture beside words. It is hidden from screen readers: the words say it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[expect(missing_docs, reason = "the names say what they show")]
@@ -243,6 +245,18 @@ pub fn Button(
     }
 }
 
+/// Opens a link that was clicked. A window asks the desktop for that itself:
+/// Dioxus looks for the browser in its own way, which didn't find it on a real
+/// desktop. A browser follows the link.
+fn follow(event: &MouseEvent, href: &str) {
+    let is_page = ["https://", "http://", "mailto:"]
+        .iter()
+        .any(|start| href.starts_with(start));
+    if is_page && try_consume_context::<Platform>().is_some_and(|platform| platform.open(href)) {
+        event.prevent_default();
+    }
+}
+
 /// A link that looks like a button, to a page outside the app. It opens in the
 /// user's browser.
 #[component]
@@ -261,10 +275,13 @@ pub fn LinkButton(
     rsx! {
         a {
             class: look.class(),
-            href,
+            href: "{href}",
             target: "_blank",
             rel: "noreferrer noopener",
-            onclick: move |_| onclick.call(()),
+            onclick: move |event| {
+                follow(&event, &href);
+                onclick.call(());
+            },
             Picture { icon: Icon::External }
             "{label}"
         }
@@ -452,10 +469,13 @@ pub fn MenuEntry(
         li {
             if let Some(href) = href {
                 a {
-                    href,
+                    href: "{href}",
                     target: "_blank",
                     rel: "noreferrer noopener",
-                    onclick: move |_| open.set(None),
+                    onclick: move |event| {
+                        follow(&event, &href);
+                        open.set(None);
+                    },
                     span { class: "grow", "{label}" }
                     Picture { icon: Icon::External }
                 }

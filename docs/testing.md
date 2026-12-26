@@ -27,6 +27,7 @@ These send nothing to Proton. They need Chromium or Chrome for the pages, found 
 | A service from before an update | It is recognized by its deleted file |
 | Drive's window | It opens, on a screen nobody sees (`xvfb-run` and `xdotool`) |
 | Accounts in the file manager | With made-up files on a real mount: listing, reading parts, refusing every change, the switch in the settings, and one background program. It needs `fusermount3` |
+| Links in a window | A click opens the page through the desktop: a real window on the same kind of screen, and a stand-in for `xdg-open` that notes the address |
 | That nothing in Drive is forgotten | `coverage.rs` fails if a command, tool, operation or control appears in no test. What is left out is listed there with the reason |
 
 ## Against the real Proton
