@@ -109,6 +109,7 @@ fn InviteCard(here: Here) -> Element {
             names_item: names_item(),
         };
         let (account, id) = (here.account.id.clone(), here.item.id.clone());
+        let (invited, was_invited) = tokio::sync::oneshot::channel();
         shared.act("Invited.", async move |ready| {
             ready
                 .hub
@@ -116,10 +117,16 @@ fn InviteCard(here: Here) -> Element {
                 .await?
                 .invite(&id, &invite)
                 .await?;
-            // Kept if it fails, so that nothing has to be typed again.
-            email.set(String::new());
-            message.set(String::new());
+            let _ = invited.send(());
             Ok(())
+        });
+        // Kept if it fails, so that nothing has to be typed again. The card
+        // may be gone before the answer comes, and this goes with it.
+        spawn(async move {
+            if was_invited.await.is_ok() {
+                email.set(String::new());
+                message.set(String::new());
+            }
         });
     };
     rsx! {
