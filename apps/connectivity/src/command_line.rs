@@ -59,6 +59,20 @@ impl From<AppName> for App {
     }
 }
 
+/// A service, by name.
+#[derive(Clone, Copy, ValueEnum)]
+enum ServiceName {
+    Proton,
+}
+
+impl From<ServiceName> for Service {
+    fn from(name: ServiceName) -> Self {
+        match name {
+            ServiceName::Proton => Self::Proton,
+        }
+    }
+}
+
 #[derive(Subcommand)]
 enum Command {
     /// Show the accounts
@@ -67,14 +81,17 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// Sign in to a Proton account with its password, typed here, for every app
+    /// Sign in to an account with its password, typed here
     SignIn {
-        /// Sign in on the Proton page in the browser instead, for Drive only
+        /// The service the account is at
+        #[arg(default_value = "proton")]
+        service: ServiceName,
+        /// Sign in on the service's own page in the browser instead
         #[arg(long)]
-        proton_page: bool,
+        browser: bool,
         /// Show the link to that page instead of opening it
-        #[arg(long, requires = "proton_page")]
-        no_browser: bool,
+        #[arg(long, requires = "browser")]
+        no_open: bool,
     },
     /// Forget an account and end its session
     SignOut {
@@ -183,29 +200,35 @@ pub async fn run(arguments: Arguments) -> Outcome {
             }
         }
         Command::SignIn {
-            proton_page: true,
-            no_browser,
-        } => sign_in(&accounts, no_browser).await?,
-        Command::SignIn { .. } => sign_in_with_password(&accounts).await?,
+            service,
+            browser: true,
+            no_open,
+        } => sign_in(&accounts, service.into(), no_open).await?,
+        Command::SignIn { service, .. } => {
+            sign_in_with_password(&accounts, service.into()).await?;
+        }
         Command::SignOut { account } => {
-            if accounts.sign_out(&find(&account).await?).await? {
+            let account = find(&account).await?;
+            if accounts.sign_out(&account.id).await? {
                 println!("Signed out.");
             } else {
-                println!("{}", words::SESSION_LEFT_OPEN);
+                println!("{}", words::session_left_open(account.service));
             }
         }
-        Command::Pause { account } => accounts.pause(&find(&account).await?).await?,
+        Command::Pause { account } => accounts.pause(&find(&account).await?.id).await?,
         Command::Resume { account } => {
-            accounts.resume(&find(&account).await?).await?;
+            accounts.resume(&find(&account).await?.id).await?;
             println!("The account works again.");
         }
         Command::History { account } => {
-            let id = find(&account).await?;
-            for event in accounts.history(&id).await? {
-                println!("{}", words::event(Service::Proton, &event));
+            let account = find(&account).await?;
+            for event in accounts.history(&account.id).await? {
+                println!("{}", words::event(account.service, &event));
             }
         }
-        Command::Name { account, name } => accounts.set_name(&find(&account).await?, &name).await?,
+        Command::Name { account, name } => {
+            accounts.set_name(&find(&account).await?.id, &name).await?;
+        }
         Command::Access {
             account,
             app,
@@ -213,21 +236,21 @@ pub async fn run(arguments: Arguments) -> Outcome {
         } => {
             let allowed = matches!(allowed, Switch::On);
             accounts
-                .set_access(&find(&account).await?, app.into(), allowed)
+                .set_access(&find(&account).await?.id, app.into(), allowed)
                 .await?;
         }
         Command::Default { app, account } => {
             accounts
-                .set_default(app.into(), &find(&account).await?)
+                .set_default(app.into(), &find(&account).await?.id)
                 .await?;
         }
         Command::Combined { account, shown } => {
             let on = matches!(shown, Switch::On);
-            accounts.set_combined(&find(&account).await?, on).await?;
+            accounts.set_combined(&find(&account).await?.id, on).await?;
         }
         Command::Notify { account, told } => {
             let on = matches!(told, Switch::On);
-            accounts.set_notify(&find(&account).await?, on).await?;
+            accounts.set_notify(&find(&account).await?.id, on).await?;
         }
         // Done above, without the service.
         Command::Service | Command::Mcp | Command::Web { .. } | Command::PackageFiles { .. } => {}
@@ -266,15 +289,15 @@ async fn web(address: SocketAddr, public: Option<String>) -> Outcome {
 
 /// The account the user means: by ID, name or address. Two that fit are an
 /// error, never a guess.
-fn find(accounts: &[AccountInfo], given: &str) -> Result<AccountId, Failure> {
+fn find(accounts: &[AccountInfo], given: &str) -> Result<AccountInfo, Failure> {
     if let Some(account) = accounts.iter().find(|a| a.id.0 == given) {
-        return Ok(account.id.clone());
+        return Ok(account.clone());
     }
     let mut fitting = accounts
         .iter()
         .filter(|a| a.name.eq_ignore_ascii_case(given) || a.email.eq_ignore_ascii_case(given));
     match (fitting.next(), fitting.next()) {
-        (Some(account), None) => Ok(account.id.clone()),
+        (Some(account), None) => Ok(account.clone()),
         (None, _) => Err(Failure::Invalid(format!("There is no account {given}."))),
         _ => Err(Failure::Invalid(format!(
             "Several accounts are called {given}. Use the ID from `list --json`."
@@ -299,10 +322,10 @@ fn show(account: &AccountInfo) {
     }
 }
 
-async fn sign_in(accounts: &Accounts, no_browser: bool) -> Outcome {
-    let sign_in = accounts.begin_sign_in(Service::Proton).await?;
-    println!("{}", words::FULL_ACCESS);
-    if no_browser || !app_ui::desktop::open(&sign_in.url) {
+async fn sign_in(accounts: &Accounts, service: Service, no_open: bool) -> Outcome {
+    let sign_in = accounts.begin_sign_in(service).await?;
+    println!("{}", words::full_access(service));
+    if no_open || !app_ui::desktop::open(&sign_in.url) {
         println!(
             "Open this page in your browser. It is only for you:\n\n{}\n",
             sign_in.url
@@ -345,14 +368,14 @@ fn ask_hidden(question: &str) -> std::io::Result<Typed> {
     rpassword::prompt_password(format!("{question} (hidden): ")).map(Typed)
 }
 
-async fn sign_in_with_password(accounts: &Accounts) -> Outcome {
-    println!("{}\n", words::PASSWORD_ACCESS);
+async fn sign_in_with_password(accounts: &Accounts, service: Service) -> Outcome {
+    println!("{}\n", words::password_access(service));
     let address = ask("Address")?;
     if address.is_empty() {
         return Err("Type the account's address.".into());
     }
     let id = accounts
-        .sign_in_with_password(&address, ask_hidden("Password")?)
+        .sign_in_with_password(service, &address, ask_hidden("Password")?)
         .await?;
     loop {
         let answer = match accounts.sign_in_state(&id).await? {
@@ -362,15 +385,16 @@ async fn sign_in_with_password(accounts: &Accounts) -> Outcome {
             }
             SignInState::HumanCheck { url } => {
                 println!(
-                    "Proton wants to know that you are a person. Open this page and solve the \
-                     puzzle there. It is only for you:\n\n{url}\n"
+                    "{} wants to know that you are a person. Open this page and solve the \
+                     puzzle there. It is only for you:\n\n{url}\n",
+                    service.name()
                 );
                 ask("Then press Enter here")?;
                 Typed(String::new())
             }
             SignInState::Code { wrong } => {
                 if wrong {
-                    println!("Proton did not accept that code.");
+                    println!("{} did not accept that code.", service.name());
                 }
                 ask_hidden("Code from your authenticator app")?
             }

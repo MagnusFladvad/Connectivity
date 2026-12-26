@@ -26,9 +26,9 @@ pub struct Record {
     pub email: String,
     /// Its profile, as last seen.
     pub profile: Profile,
-    /// The ways it is signed in. Before there were two, all were on Proton's
-    /// page.
-    #[serde(default = "on_the_proton_page")]
+    /// The ways it is signed in. Before there were two, all were on the
+    /// service's page.
+    #[serde(default = "on_the_service_page")]
     pub ways: Vec<Way>,
     /// When it was signed in to (Unix seconds).
     pub signed_in_at: u64,
@@ -42,8 +42,8 @@ pub struct Record {
     pub guard: Saved,
 }
 
-fn on_the_proton_page() -> Vec<Way> {
-    vec![Way::ProtonPage]
+fn on_the_service_page() -> Vec<Way> {
+    vec![Way::ServicePage]
 }
 
 /// The accounts in the user's order, and which one each app uses for new things.

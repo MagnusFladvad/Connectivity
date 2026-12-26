@@ -157,14 +157,14 @@ async fn a_sign_in_without_an_answer_says_why() {
 #[tokio::test]
 async fn an_app_without_its_kind_of_sign_in_is_told_which() {
     let folder = tempfile::tempdir().expect("a folder");
-    let ways = [Way::ProtonPage];
+    let ways = [Way::ServicePage];
     let id = TestService::add_account_with(folder.path(), ADDRESS, &ways).await;
     let service = TestService::start(folder.path());
     let mail = Accounts::at(service.socket(), App::Mail);
     let listed = &mail.list().await.expect("lists")[0];
     assert!(!listed.is_signed_in_for(App::Mail) && listed.is_signed_in_for(App::Drive));
     let failure = mail.proton(&id).await.err().expect("is refused");
-    assert_eq!(failure, Failure::NeedsSignIn(App::Mail));
+    assert_eq!(failure, Failure::NeedsSignIn(App::Mail, Way::Password));
     assert_eq!(
         failure.to_string(),
         "Mail needs a sign-in with your password. Open Connectivity to do that."
@@ -194,7 +194,9 @@ async fn a_password_is_tried_once_and_kept_nowhere() {
     let typed = || Typed(password.to_owned());
     assert_eq!(format!("{:?}", typed()), "Typed");
 
-    let begun = accounts.sign_in_with_password(ADDRESS, typed()).await;
+    let begun = accounts
+        .sign_in_with_password(Service::Proton, ADDRESS, typed())
+        .await;
     let id = begun.expect("begins");
     let end = end_of(&accounts, &id).await;
     assert!(matches!(end, SignInState::Failed(_)), "{end:?}");
@@ -218,7 +220,7 @@ async fn a_password_sign_in_needs_an_address_and_a_password() {
     let accounts = setup.as_app(App::Accounts);
     for (address, password) in [("", "x"), ("  ", "x"), (ADDRESS, "")] {
         let begun = accounts
-            .sign_in_with_password(address, Typed(password.to_owned()))
+            .sign_in_with_password(Service::Proton, address, Typed(password.to_owned()))
             .await;
         assert!(matches!(begun, Err(Failure::Invalid(_))));
     }
@@ -273,7 +275,7 @@ async fn only_accounts_changes_accounts() {
     assert!(drive_app.begin_sign_in(Service::Proton).await.is_err());
     let typed = Typed("x".to_owned());
     let refused = drive_app
-        .sign_in_with_password(ADDRESS, typed.clone())
+        .sign_in_with_password(Service::Proton, ADDRESS, typed.clone())
         .await;
     assert_eq!(refused, Err(Failure::NotAllowed));
     let refused = drive_app.answer_sign_in("x", typed).await;

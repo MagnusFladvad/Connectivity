@@ -2,7 +2,7 @@
 //! nothing of what is in them.
 
 use account_guard::State;
-use accounts_client::{AccountInfo, App, Way, names};
+use accounts_client::{AccountInfo, App, Service, names};
 use app_ui::parts::{Button, Card, Icon, Look, Picture, Weight};
 use app_ui::{Platform, use_platform};
 use dioxus::prelude::*;
@@ -25,6 +25,15 @@ pub(super) fn used_in(account: &AccountInfo) -> impl Iterator<Item = App> {
         .iter()
         .copied()
         .filter(|app| account.apps.contains(app) && account.is_signed_in_for(*app))
+}
+
+/// Where an account is: its service, and its address unless that is its name.
+pub(super) fn at(account: &AccountInfo) -> String {
+    if account.name == account.email {
+        account.service.name().to_owned()
+    } else {
+        format!("{}, {}", account.service.name(), account.email)
+    }
 }
 
 /// An account's state, short enough for a row.
@@ -53,7 +62,9 @@ pub fn Home(wanted: String) -> Element {
     let several = accounts.len() > 1;
     let found: Vec<AccountInfo> = accounts
         .iter()
-        .filter(|account| fits(&account.name) || fits(&account.email))
+        .filter(|account| {
+            fits(&account.name) || fits(&account.email) || fits(account.service.name())
+        })
         .cloned()
         .collect();
     let nothing = installed.is_empty() && absent.is_empty() && found.is_empty();
@@ -68,10 +79,10 @@ pub fn Home(wanted: String) -> Element {
                     p { "Add an account here, and all your Connectivity apps can use it." }
                     div { class: "buttons",
                         Button {
-                            label: "Add a Proton account",
+                            label: "Add your first account",
                             look: Look::Primary,
                             icon: Icon::Add,
-                            onclick: move |()| shared.go(Page::SignIn(None, Way::Password)),
+                            onclick: move |()| shared.go(Page::add(Service::ALL[0])),
                         }
                     }
                 }
@@ -172,9 +183,7 @@ fn Row(account: AccountInfo) -> Element {
         li {
             div {
                 h3 { "{account.name}" }
-                if account.name != account.email {
-                    p { class: "quiet", "{account.email}" }
-                }
+                p { class: "quiet", "{at(&account)}" }
             }
             div { if apps.is_empty() { "No apps" } else { "{apps}" } }
             div { "{short_state(account.state)}" }
@@ -185,8 +194,8 @@ fn Row(account: AccountInfo) -> Element {
                         about: "to {account.name}",
                         look: Look::Primary,
                         onclick: {
-                            let id = id.clone();
-                            move |()| shared.go(Page::SignIn(Some(id.clone()), Way::Password))
+                            let page = Page::again(&account);
+                            move |()| shared.go(page.clone())
                         },
                     }
                 }
