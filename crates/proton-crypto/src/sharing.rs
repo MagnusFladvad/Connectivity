@@ -11,7 +11,7 @@ use proton_rpgp::{
     AsPublicKeyRef, DEFAULT_PROFILE, DataEncoding, Decryptor, EncryptedMessage, LockedPrivateKey,
     PrivateKey, PublicKey, SessionKey, SignatureContext, VerificationContext, Verifier,
 };
-use rand::Rng;
+use rand::RngExt;
 use rand::distr::Alphanumeric;
 
 use crate::caught::{caught, caught_or, panicked};

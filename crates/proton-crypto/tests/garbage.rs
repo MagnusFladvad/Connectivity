@@ -13,7 +13,7 @@ use proton_crypto::{
 };
 use proton_rpgp::{AsPublicKeyRef, DEFAULT_PROFILE, KeyGenerator};
 use rand::rngs::StdRng;
-use rand::{Rng, RngCore, SeedableRng};
+use rand::{Rng, RngExt, SeedableRng};
 
 /// The characters of base64.
 const BASE64: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
