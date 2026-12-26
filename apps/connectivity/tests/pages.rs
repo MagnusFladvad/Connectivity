@@ -257,3 +257,57 @@ async fn choices_are_kept_and_signing_out_is_asked_first() {
     page.click("button", "Home").await;
     page.see("heading", "No accounts yet").await;
 }
+
+#[tokio::test]
+async fn the_side_fits_its_names_until_the_user_sets_its_width() {
+    const WIDTH: &str = "document.querySelector('.side').offsetWidth";
+    let folder = tempfile::tempdir().expect("a folder");
+    TestService::add_account(folder.path(), "someone.with.a.name@example.org").await;
+    let setup = Setup::over(folder).await;
+    let page = setup.open(Scheme::Light).await;
+    let name = "someone.with.a.name@example.org (Proton)";
+    page.see("button", name).await;
+    let one_line = "[...document.querySelectorAll('.side .grow')]\
+        .every((name) => name.offsetHeight < 32)";
+    page.until("each name is on one line", one_line).await;
+
+    page.focus("separator", "Width of the side menu").await;
+    page.press("Home").await;
+    page.until("the side is narrow", &format!("{WIDTH} === 192"))
+        .await;
+    page.press("ArrowRight").await;
+    page.until("the side is wider", &format!("{WIDTH} === 208"))
+        .await;
+    page.check("a side that the user set").await;
+    // The next page that is opened keeps it.
+    page.until("it is kept", "localStorage.getItem('side') === '208'")
+        .await;
+    page.focus("separator", "Width of the side menu").await;
+    page.press("Enter").await;
+    page.until("it fits again", one_line).await;
+}
+
+#[tokio::test]
+async fn every_page_starts_at_its_top() {
+    let folder = tempfile::tempdir().expect("a folder");
+    for name in ["one", "two", "three", "four", "five", "six"] {
+        TestService::add_account(folder.path(), &format!("{name}@example.org")).await;
+    }
+    let setup = Setup::over(folder).await;
+    let page = setup.open(Scheme::Dark).await;
+    page.see("heading", "Your accounts").await;
+    page.resize(1200, 500).await;
+    page.until(
+        "the page is scrolled down",
+        "(() => { const body = document.querySelector('.body'); \
+         body.scrollTop = 200; return body.scrollTop === 200; })()",
+    )
+    .await;
+    page.click("button", "Default accounts").await;
+    page.see("heading", "Default accounts").await;
+    page.until(
+        "the next page is at its top",
+        "document.querySelector('.body').scrollTop === 0",
+    )
+    .await;
+}

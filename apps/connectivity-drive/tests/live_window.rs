@@ -111,7 +111,7 @@ async fn the_window_opens_accounts() {
 #[tokio::test]
 async fn the_window_opens() {
     const LOOK: &str = "\"$0\" & for _ in $(seq 100); do \
-        xdotool search --name '^Drive$' && kill $! && exit 0; sleep 0.2; done; exit 1";
+        xdotool search --class '^io.github.magnusfladvad.connectivity.drive$' && kill $! && exit 0; sleep 0.2; done; exit 1";
     let folder = tempfile::tempdir().expect("a folder");
     let service = TestService::start(folder.path());
     let looked = Command::new("xvfb-run")
