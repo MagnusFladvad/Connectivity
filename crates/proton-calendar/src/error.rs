@@ -44,6 +44,15 @@ pub enum CalendarError {
     /// A repeat of an event can't leave the others.
     #[error("only a whole event can move to another calendar, not some of its repeats")]
     PartOfSeries,
+    /// A move stopped before all of the event was in the new calendar.
+    #[error(
+        "only a part of the event was copied to the new calendar. \
+         The first one is still there as it was. {0}"
+    )]
+    MovedPartly(Box<CalendarError>),
+    /// A move stopped before the event was gone from the old calendar.
+    #[error("the event is in the new calendar, but the first one is still there. {0}")]
+    StillThere(Box<CalendarError>),
     /// Some of several changes failed.
     #[error("{done} of {all} changes were made, then: {reason}")]
     Partly {

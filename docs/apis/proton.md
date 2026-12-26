@@ -213,6 +213,8 @@ One address does all three changes, told apart by the entry in `Events`:
 - **Edit:** `ID` and `Event`, without a key packet.
 - **Delete:** `ID` and `DeletionReason`, without `Event`. The answer lists nothing about an event that was deleted, only code 1001 for the whole.
 
+An event moves to another calendar as a **create** there, with `SourceCalendarID` and `SharedEventID` of the old one, and then a **delete** of the old one with `DeletionReason` 1. A repeat that was changed alone can't move: it is refused with code 2000, "Cannot change calendar for single edit" (tested 2026-12-26). Proton's web app drops such changes; our client makes them again in the new calendar.
+
 An event's own `Color` is kept on a free account too (tested 2026-12-26), though Proton's own apps offer it only in paid plans. A free account has room for three calendars, where followed ones count too; one more is refused with 422, code 2011.
 
 An event is split into `SharedEventContent` and `CalendarEventContent`, each a list of parts with `Type`, `Data` and `Signature`.

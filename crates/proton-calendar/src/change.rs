@@ -296,9 +296,7 @@ impl Calendars {
         };
         let (known, family) = self.fresh(&mut source, event).await?;
         let mut arrive = Plan::default();
-        let mut leave = Plan::default();
-        let all = family.parent.iter().chain(&family.singles);
-        for one in all {
+        if let Some(one) = &family.parent {
             let keys = source.event_keys(&one.raw, &self.account)?;
             let signer = self.signer(&target)?;
             let mut stamped = one.read.event.clone();
@@ -315,10 +313,36 @@ impl Calendars {
                 overwrite: None,
                 event: Box::new(content),
             });
-            leave.delete(&one.raw.id, true);
         }
-        let made = self.send(&mut target, arrive).await?;
-        self.send(&mut source, leave).await?;
+        // Proton refuses to move a repeat that was changed alone: "Cannot
+        // change calendar for single edit". Its web app drops such changes.
+        // Here they are made again in the new calendar.
+        let mut again = Plan::default();
+        for one in &family.singles {
+            let mut stamped = one.read.event.clone();
+            stamped.stamp = Utc::now();
+            again.changes.push(self.creation(&target, &stamped)?);
+        }
+        let mut leave = Plan::default();
+        delete_from(&mut leave, &family.singles, None);
+        if let Some(parent) = &family.parent {
+            leave.delete(&parent.raw.id, true);
+        }
+
+        let mut made = Vec::new();
+        if !arrive.changes.is_empty() {
+            made = self.send(&mut target, arrive).await?;
+        }
+        if !again.changes.is_empty() {
+            let there = !made.is_empty();
+            match self.send(&mut target, again).await {
+                Ok(singles) => made.extend(singles),
+                Err(error) if there => return Err(CalendarError::MovedPartly(Box::new(error))),
+                Err(error) => return Err(error),
+            }
+        }
+        let left = self.send(&mut source, leave).await;
+        left.map_err(|error| CalendarError::StillThere(Box::new(error)))?;
         let place = family
             .parent
             .iter()

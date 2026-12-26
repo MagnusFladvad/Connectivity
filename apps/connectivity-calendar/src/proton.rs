@@ -256,6 +256,15 @@ impl From<CalendarError> for Problem {
                 "{done} of {all} changes were made. Then: {}",
                 Self::from(*reason)
             )),
+            CalendarError::MovedPartly(reason) => Self::Other(format!(
+                "Only a part of the event was copied to the new calendar. \
+                 The first one is still there as it was. {}",
+                Self::from(*reason)
+            )),
+            CalendarError::StillThere(reason) => Self::Other(format!(
+                "The event is in the new calendar, but the first one is still there. {}",
+                Self::from(*reason)
+            )),
             other => Self::Other(sentence(&other)),
         }
     }
@@ -294,5 +303,17 @@ mod tests {
         };
         let problem = Problem::from(refused).to_string();
         assert!(problem.contains("password again"), "{problem}");
+    }
+
+    #[test]
+    fn a_move_that_stops_says_what_is_where() {
+        let offline = || Box::new(CalendarError::Api(ApiError::Timeout));
+        let partly = Problem::from(CalendarError::MovedPartly(offline())).to_string();
+        assert!(
+            partly.contains("still there as it was. Can't reach"),
+            "{partly}"
+        );
+        let twice = Problem::from(CalendarError::StillThere(offline())).to_string();
+        assert!(twice.contains("still there. Can't reach"), "{twice}");
     }
 }
