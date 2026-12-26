@@ -30,6 +30,8 @@ One background process per user holds every sign-in. The first app that needs it
 
 **The service alone renews tokens.** Proton's refresh tokens work once, so two apps renewing the same session would end it. Apps get short-lived access tokens and the password that opens the account's keys. The refresh token never leaves the service.
 
+**An account can have two sessions,** because Proton lets the one from its sign-in page into Drive only ([the two ways](accounts.md#two-ways-to-sign-in)). `Way` in `accounts-client` says which apps use which. An app gets only its own kind, so Drive never holds the session that can change the account's settings.
+
 **What the socket protects against:** other users of the computer. It does not tell the user's own programs apart. An app says which one it is, and is believed, because any program of the user could read the user's files anyway. Turning an app off for an account is a choice, not a wall.
 
 ## One app, on the desktop and on the web

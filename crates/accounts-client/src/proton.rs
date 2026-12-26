@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use account_guard::{Answer, CallKind, Gate, Pass, Refusal};
 use async_trait::async_trait;
-use proton_api::{ApiClient, ApiClientConfig, ApiError, Renewer, Session};
+use proton_api::{ApiClient, ApiError, Renewer, Session};
 use proton_auth::AccountKeys;
 
 use crate::client::{Line, finish};
@@ -91,7 +91,7 @@ impl Accounts {
 
     /// A client for a Proton account, and the account's unlocked keys. The
     /// client asks the service before every call and gets renewed sessions
-    /// from it. Calls: 2 (the keys).
+    /// from it. The session is of the [kind](crate::Way) that this app needs. Calls: 2 (the keys).
     pub async fn proton(
         &self,
         account: &AccountId,
@@ -102,7 +102,7 @@ impl Accounts {
             account: account.clone(),
         });
         let api = ApiClient::new(
-            ApiClientConfig::new(credentials.base_url.clone()),
+            credentials.way.client(&credentials.base_url),
             Arc::clone(&gate) as Arc<dyn Gate>,
         )
         .map_err(|error| Failure::Service(error.to_string()))?;

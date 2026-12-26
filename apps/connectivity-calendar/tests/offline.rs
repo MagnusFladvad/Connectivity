@@ -2,7 +2,7 @@
 //! there is no account, or when Proton can't be reached. The account is made
 //! up, and nothing here is sent anywhere.
 
-use accounts_client::App;
+use accounts_client::{App, Failure, Way};
 use app_testkit::{Page, Scheme, Site};
 use connectivity_accounts::TestService;
 use tokio::process::Command;
@@ -16,9 +16,14 @@ struct Setup {
 
 impl Setup {
     async fn new(addresses: &[&str]) -> Self {
+        Self::signed_in(addresses, Way::ALL).await
+    }
+
+    /// With accounts that are signed in only in these ways.
+    async fn signed_in(addresses: &[&str], ways: &[Way]) -> Self {
         let folder = tempfile::tempdir().expect("a folder");
         for address in addresses {
-            TestService::add_account(folder.path(), address).await;
+            TestService::add_account_with(folder.path(), address, ways).await;
         }
         let service = TestService::start(folder.path());
         Self { service, folder }
@@ -65,6 +70,19 @@ async fn without_an_account_it_says_where_to_add_one() {
     let (_site, page) = setup.open(Scheme::Light).await;
     page.see("heading", "No accounts yet").await;
     page.check("no accounts").await;
+}
+
+#[tokio::test]
+async fn an_account_signed_in_only_for_drive_says_what_it_needs() {
+    let setup = Setup::signed_in(&["drive@example.org"], &[Way::ProtonPage]).await;
+    let needed = Failure::NeedsSignIn(App::Calendar).to_string();
+    let (_site, page) = setup.open(Scheme::Light).await;
+    page.read(&format!("drive@example.org: {needed}")).await;
+    page.check("an account without the sign-in").await;
+    let said = setup
+        .fails(&["new", "--title", "x", "--start", "2027-01-14"])
+        .await;
+    assert!(said.contains(&needed), "{said}");
 }
 
 #[tokio::test]

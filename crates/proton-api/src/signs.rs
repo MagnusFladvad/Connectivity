@@ -43,6 +43,8 @@ fn sign(setting: Setting, status: StatusCode, code: Option<i64>, retry_after: Op
         Some(10003) => return Sign::Stop(Reason::Disabled),
         Some(12100) => return Sign::Stop(Reason::Restricted),
         Some(5003) => return Sign::Stop(Reason::AppRefused),
+        // A wrong password or code. The user may type another.
+        Some(8002) if setting == Setting::Password => return Sign::Ordinary,
         Some(8002 | 12060) => return Sign::SignInAgain,
         _ => {}
     }
@@ -144,6 +146,7 @@ mod tests {
             );
         }
         // A wrong password.
-        assert_eq!(seen(Setting::Password, 422, Some(8002)), Sign::SignInAgain);
+        assert_eq!(seen(Setting::Password, 422, Some(8002)), Sign::Ordinary);
+        assert_eq!(seen(Setting::Call, 401, Some(8002)), Sign::SignInAgain);
     }
 }

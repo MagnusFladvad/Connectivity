@@ -10,6 +10,7 @@ use super::Shared;
 fn new_things(app: App) -> &'static str {
     match app {
         App::Drive => "Drive: uploads",
+        App::Mail => "Mail: new mails",
         App::Calendar => "Calendar: new events",
         App::Accounts => "Accounts",
     }

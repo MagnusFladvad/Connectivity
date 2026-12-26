@@ -8,6 +8,11 @@ use chrono::{DateTime, Local};
 pub const FULL_ACCESS: &str = "Signing in gives Connectivity full access to this Proton account. \
     Proton has no smaller access for apps like these.";
 
+/// What signing in with the password means. Shown before every such sign-in.
+pub const PASSWORD_ACCESS: &str = "This gives Connectivity full access to the account, also to \
+    its settings. Proton gets a proof of your password, not the password itself. The password is \
+    not saved, and it is forgotten when the sign-in ends.";
+
 /// After a sign-out that Proton didn't confirm.
 pub const SESSION_LEFT_OPEN: &str = "The account is gone from this computer, but Proton did not \
     confirm that the session ended. You can end it on Proton's page, under Security.";

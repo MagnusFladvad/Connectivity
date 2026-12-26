@@ -25,12 +25,9 @@ sha1.workspace = true
 account-guard.workspace = true
 async-trait.workspace = true
 rpassword.workspace = true
+serde_json.workspace = true
 tokio.workspace = true
 zeroize.workspace = true
 
 [lints]
 workspace = true
-
-[dev-dependencies]
-serde_json.workspace = true
-tokio.workspace = true

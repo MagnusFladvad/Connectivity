@@ -115,10 +115,18 @@ impl Hub {
         Ok(self.accounts.list().await?)
     }
 
-    /// The account for new events: the default one, else the first.
+    /// The account for new events: the default one, else the first that is
+    /// signed in for calendars.
     pub async fn default_account(&self) -> Result<AccountInfo, Problem> {
         let mut listed = self.accounts().await?;
-        let default = listed.iter().position(|a| a.is_default(App::Calendar));
+        let default = listed
+            .iter()
+            .position(|a| a.is_default(App::Calendar))
+            .or_else(|| {
+                listed
+                    .iter()
+                    .position(|a| a.is_signed_in_for(App::Calendar))
+            });
         if listed.is_empty() {
             return Err(Problem::Account(
                 "There is no account yet. Add one in Accounts, or let Calendar use one there."

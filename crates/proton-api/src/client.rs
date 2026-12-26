@@ -87,6 +87,17 @@ impl ApiClientConfig {
             pin_certificates: true,
         }
     }
+
+    /// The settings for a session made with the password. Proton has no name
+    /// for apps like ours there: `Other` is what other people's projects say.
+    /// Our own name is in the user agent.
+    #[must_use]
+    pub fn for_password(base_url: impl Into<String>) -> Self {
+        Self {
+            app_version: "Other".to_owned(),
+            ..Self::new(base_url)
+        }
+    }
 }
 
 impl Default for ApiClientConfig {
@@ -104,6 +115,8 @@ pub(crate) enum Auth {
     None,
     /// A sign-in with the password: no session, and sent only once.
     Password,
+    /// The second step of one: with its session, and sent only once.
+    SecondStep,
 }
 
 /// What a request sends.
@@ -266,7 +279,7 @@ impl ApiClient {
         let setting = match auth {
             Auth::Session => Setting::Call,
             Auth::None => Setting::SignIn,
-            Auth::Password => Setting::Password,
+            Auth::Password | Auth::SecondStep => Setting::Password,
         };
         let label = call_label(path);
         let sort = Sort {
@@ -277,7 +290,9 @@ impl ApiClient {
         let mut refreshed = false;
         loop {
             let session = match auth {
-                Auth::Session => Some(self.session().ok_or(ApiError::LoginRequired)?),
+                Auth::Session | Auth::SecondStep => {
+                    Some(self.session().ok_or(ApiError::LoginRequired)?)
+                }
                 Auth::None | Auth::Password => None,
             };
             let (status, bytes) = self

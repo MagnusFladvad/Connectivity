@@ -2,7 +2,7 @@
 
 `connectivity-calendar` shows the calendars of every account in one place. So far it has Proton Calendar. You sign in with [Accounts](accounts.md). The pages follow the [sketches](sketches/README.md#calendar).
 
-**It can't be used yet, so it has no package.** Proton refuses the sign-in that Accounts has now, because that sign-in is only for Drive. [What Proton answered](apis/proton.md#what-our-sign-in-may-do). [What is tested](testing.md).
+**It has no package yet**, because it hasn't been tested with Proton. [What is tested](testing.md). Calendar needs the sign-in [with your password](accounts.md#two-ways-to-sign-in): the one on Proton's page is only for Drive.
 
 ## What it does
 

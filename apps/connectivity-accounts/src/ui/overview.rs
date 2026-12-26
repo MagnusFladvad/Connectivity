@@ -1,7 +1,7 @@
 //! The list of accounts, and one account (sketches accounts-1 and -8).
 
 use account_guard::State;
-use accounts_client::{AccountId, AccountInfo, Accounts, App};
+use accounts_client::{AccountId, AccountInfo, Accounts, App, Way};
 use app_ui::parts::{Button, Card, Icon, Line, LinkButton, Look, Progress, Switch, Weight};
 use dioxus::prelude::*;
 
@@ -45,7 +45,7 @@ pub fn Overview(chosen: Option<AccountId>, wanted: String) -> Element {
                             label: "Add a Proton account",
                             look: Look::Primary,
                             icon: Icon::Add,
-                            onclick: move |()| shared.go(Page::SignIn(None)),
+                            onclick: move |()| shared.go(Page::SignIn(None, Way::ProtonPage)),
                         }
                     }
                 }
@@ -123,13 +123,6 @@ fn Account(account: AccountInfo) -> Element {
         section { class: "detail page", "aria-label": "{account.name}",
             div { class: "heading",
                 h2 { "{account.name}" }
-                Button {
-                    label: "Sign in again",
-                    onclick: {
-                        let id = id.clone();
-                        move |()| shared.go(Page::SignIn(Some(id.clone())))
-                    },
-                }
                 Button { label: "Sign out", look: Look::Danger, onclick: ask(Question::SignOut) }
                 if several {
                     Button {
@@ -176,10 +169,12 @@ fn Account(account: AccountInfo) -> Element {
                             all: account.profile.max_space,
                         }
                     }
-                    Card { title: "This sign-in",
-                        Line { label: "Signed in through", value: "Proton page" }
-                        Line { label: "Session", value: "Only for Connectivity" }
-                        Line { label: "Signed in", value: words::time(account.signed_in_at) }
+                    Card { title: "Sign-ins",
+                        for &way in Way::ALL {
+                            SignInLine { key: "{way:?}", account: account.clone(), way }
+                        }
+                        Line { label: "Last signed in", value: words::time(account.signed_in_at) }
+                        p { class: "quiet", "Only Connectivity uses these sessions." }
                     }
                     Card { title: "On the Proton page",
                         p { "Password, two-factor authentication, sessions, recovery, plan, preferences and import are changed at Proton." }
@@ -194,12 +189,32 @@ fn Account(account: AccountInfo) -> Element {
     }
 }
 
+/// Whether the account is signed in one way, and the button to do it.
+#[component]
+fn SignInLine(account: AccountInfo, way: Way) -> Element {
+    let shared = Shared::use_it();
+    let id = account.id.clone();
+    let done = account.ways.contains(&way);
+    let label = if done {
+        format!("Sign in again for {}", way.app_names())
+    } else {
+        format!("Sign in for {}", way.app_names())
+    };
+    rsx! {
+        Line { label: way.app_names(), value: if done { way.text() } else { "Not signed in" } }
+        div { class: "buttons",
+            Button { label, onclick: move |()| shared.go(Page::SignIn(Some(id.clone()), way)) }
+        }
+    }
+}
+
 /// What to do when the account can't be used now.
 #[component]
 fn Standing(account: AccountInfo) -> Element {
     let shared = Shared::use_it();
     let id = account.id.clone();
     let service = account.service.name();
+    let way = account.ways.first().copied().unwrap_or(Way::ProtonPage);
     match account.state {
         State::Active => {
             let Some(until) = account.waiting_until else {
@@ -218,7 +233,7 @@ fn Standing(account: AccountInfo) -> Element {
                     Button {
                         label: "Sign in",
                         look: Look::Primary,
-                        onclick: move |()| shared.go(Page::SignIn(Some(id.clone()))),
+                        onclick: move |()| shared.go(Page::SignIn(Some(id.clone()), way)),
                     }
                 }
             }
@@ -246,6 +261,15 @@ fn Standing(account: AccountInfo) -> Element {
     }
 }
 
+/// What an app does with the account, or what it still needs.
+fn hint(account: &AccountInfo, app: App) -> String {
+    if account.is_signed_in_for(app) {
+        app.purpose().to_owned()
+    } else {
+        format!("{}. Needs a sign-in, see Sign-ins", app.purpose())
+    }
+}
+
 #[component]
 fn AppsCard(account: AccountInfo) -> Element {
     let shared = Shared::use_it();
@@ -255,7 +279,7 @@ fn AppsCard(account: AccountInfo) -> Element {
                 Switch {
                     key: "{app:?}",
                     label: app.name(),
-                    hint: app.purpose(),
+                    hint: hint(&account, app),
                     on: account.apps.contains(&app),
                     onchange: {
                         let id = account.id.clone();

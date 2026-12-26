@@ -1,5 +1,5 @@
-//! Whether our own sign-in, which names itself as a Drive app, may also read
-//! the calendar and the mail. Reads only, and prints the names of the fields,
+//! Whether the sessions that Accounts gives to Calendar and Mail may read what
+//! those apps need. Reads only, and prints the names of the fields,
 //! never what is in them.
 
 use std::collections::BTreeSet;
@@ -105,20 +105,21 @@ async fn mail(api: &ApiClient) -> Result<(), String> {
     Ok(())
 }
 
-/// At most two calls are refused, one in each group, so that the account isn't
-/// stopped: that takes three in a row.
+/// The session that Accounts gives to this app.
+async fn session(app: App) -> std::sync::Arc<ApiClient> {
+    TestAccount::find(app).await.proton().await.0
+}
+
 #[tokio::test]
 #[ignore = "calls the real Proton, see docs/testing.md"]
-async fn our_sign_in_reads_calendar_and_mail() {
-    // An installed Accounts app may not know the newer apps yet.
-    let account = TestAccount::find(App::Drive).await;
-    let (api, _) = account.proton().await;
-    let (calendar, mail) = (calendar(&api).await, mail(&api).await);
-    for refused in [&calendar, &mail]
-        .into_iter()
-        .filter_map(|r| r.as_ref().err())
-    {
-        println!("ANSWER {refused}");
-    }
-    assert!(calendar.is_ok() && mail.is_ok(), "something was refused");
+async fn calendar_may_read_calendars() {
+    let answer = calendar(&*session(App::Calendar).await).await;
+    assert_eq!(answer, Ok(()));
+}
+
+#[tokio::test]
+#[ignore = "calls the real Proton, see docs/testing.md"]
+async fn mail_may_read_mails() {
+    let answer = mail(&*session(App::Mail).await).await;
+    assert_eq!(answer, Ok(()));
 }

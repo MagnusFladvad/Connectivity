@@ -1,15 +1,21 @@
 //! The command line. Every setting in the window can be changed here too.
 
+use std::io::Write;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::time::Duration;
 
 use account_guard::State;
-use accounts_client::{AccountId, AccountInfo, Accounts, App, Failure, Service, SignInState};
+use accounts_client::{
+    AccountId, AccountInfo, Accounts, App, Failure, Service, SignInState, Typed, Way,
+};
 use app_ui::web::{Options, Web};
 use clap::{Parser, Subcommand, ValueEnum};
 use connectivity_accounts::mcp::AccountTools;
 use connectivity_accounts::{Hub, Server, setup, ui, words};
+
+/// How often to ask our own service how a sign-in goes.
+const LOOK: Duration = Duration::from_millis(500);
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
@@ -39,6 +45,7 @@ enum Switch {
 #[derive(Clone, Copy, ValueEnum)]
 enum AppName {
     Drive,
+    Mail,
     Calendar,
 }
 
@@ -46,6 +53,7 @@ impl From<AppName> for App {
     fn from(name: AppName) -> Self {
         match name {
             AppName::Drive => Self::Drive,
+            AppName::Mail => Self::Mail,
             AppName::Calendar => Self::Calendar,
         }
     }
@@ -59,8 +67,11 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// Sign in to a Proton account in the browser
+    /// Sign in to a Proton account in the browser, for Drive
     SignIn {
+        /// Sign in with the password instead, typed here, for Mail and Calendar
+        #[arg(long, conflicts_with = "no_browser")]
+        password: bool,
         /// Show the link instead of opening it
         #[arg(long)]
         no_browser: bool,
@@ -171,7 +182,8 @@ pub async fn run(arguments: Arguments) -> Outcome {
                 }
             }
         }
-        Command::SignIn { no_browser } => sign_in(&accounts, no_browser).await?,
+        Command::SignIn { password: true, .. } => sign_in_with_password(&accounts).await?,
+        Command::SignIn { no_browser, .. } => sign_in(&accounts, no_browser).await?,
         Command::SignOut { account } => {
             if accounts.sign_out(&find(&account).await?).await? {
                 println!("Signed out.");
@@ -275,6 +287,11 @@ fn show(account: &AccountInfo) {
         account.service.name()
     );
     println!("  {}", words::state(account.service, account.state));
+    for &way in Way::ALL {
+        if !account.ways.contains(&way) {
+            println!("  Not signed in for {}", way.app_names());
+        }
+    }
     if matches!(account.state, State::Paused { .. }) {
         println!(
             "  Resume it with: connectivity-accounts resume {}",
@@ -298,15 +315,76 @@ async fn sign_in(accounts: &Accounts, no_browser: bool) -> Outcome {
     );
     loop {
         match accounts.sign_in_state(&sign_in.id).await? {
-            SignInState::Waiting => tokio::time::sleep(Duration::from_millis(500)).await,
-            SignInState::Done(id) => {
-                let listed = accounts.list().await?;
-                let email = listed.iter().find(|a| a.id == id).map(|a| a.email.as_str());
-                println!("Signed in to {}.", email.unwrap_or("the account"));
-                return Ok(());
-            }
+            SignInState::Done(id) => return signed_in(accounts, &id).await,
             SignInState::Failed(reason) => return Err(reason.into()),
+            // Only a sign-in with the password asks for more.
+            _ => tokio::time::sleep(LOOK).await,
         }
+    }
+}
+
+async fn signed_in(accounts: &Accounts, id: &AccountId) -> Outcome {
+    let listed = accounts.list().await?;
+    let account = listed.iter().find(|account| &account.id == id);
+    let email = account.map(|account| account.email.as_str());
+    println!("Signed in to {}.", email.unwrap_or("the account"));
+    Ok(())
+}
+
+/// Asks for a line that may be seen.
+fn ask(question: &str) -> std::io::Result<String> {
+    print!("{question}: ");
+    std::io::stdout().flush()?;
+    let mut line = String::new();
+    std::io::stdin().read_line(&mut line)?;
+    Ok(line.trim().to_owned())
+}
+
+/// Asks for something secret. It is read from the terminal, never from a pipe,
+/// so that it isn't written into scripts.
+fn ask_hidden(question: &str) -> std::io::Result<Typed> {
+    rpassword::prompt_password(format!("{question} (hidden): ")).map(Typed)
+}
+
+async fn sign_in_with_password(accounts: &Accounts) -> Outcome {
+    println!("{}\n", words::PASSWORD_ACCESS);
+    let address = ask("Address")?;
+    if address.is_empty() {
+        return Err("Type the account's address.".into());
+    }
+    let id = accounts
+        .sign_in_with_password(&address, ask_hidden("Password")?)
+        .await?;
+    loop {
+        let answer = match accounts.sign_in_state(&id).await? {
+            SignInState::Waiting => {
+                tokio::time::sleep(LOOK).await;
+                continue;
+            }
+            SignInState::HumanCheck { url } => {
+                println!(
+                    "Proton wants to know that you are a person. Open this page and solve the \
+                     puzzle there. It is only for you:\n\n{url}\n"
+                );
+                ask("Then press Enter here")?;
+                Typed(String::new())
+            }
+            SignInState::Code { wrong } => {
+                if wrong {
+                    println!("Proton did not accept that code.");
+                }
+                ask_hidden("Code from your authenticator app")?
+            }
+            SignInState::SecondPassword { wrong } => {
+                if wrong {
+                    println!("That password did not open the keys.");
+                }
+                ask_hidden("Second password")?
+            }
+            SignInState::Done(id) => return signed_in(accounts, &id).await,
+            SignInState::Failed(reason) => return Err(reason.into()),
+        };
+        accounts.answer_sign_in(&id, answer).await?;
     }
 }
 

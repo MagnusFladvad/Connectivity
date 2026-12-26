@@ -1,6 +1,7 @@
 //! The pages in a real browser, from the program itself to the service.
 //! Nothing here reaches Proton: the account is made up.
 
+use accounts_client::Way;
 use app_testkit::{Page, Scheme, Site};
 use connectivity_accounts::TestService;
 use tokio::process::Command;
@@ -17,6 +18,10 @@ impl Setup {
         if signed_in {
             TestService::add_account(folder.path(), "someone@example.org").await;
         }
+        Self::over(folder).await
+    }
+
+    async fn over(folder: tempfile::TempDir) -> Self {
         let service = TestService::start(folder.path());
         let site = Site::start(
             Command::new(env!("CARGO_BIN_EXE_connectivity-accounts"))
@@ -58,6 +63,57 @@ async fn signing_in_takes_consent() {
     // Nothing answers here: the page says so, and the user can try again.
     page.see("heading", "Sign-in did not finish").await;
     page.check("a failed sign-in").await;
+}
+
+#[tokio::test]
+async fn signing_in_with_the_password() {
+    let setup = Setup::new(false).await;
+    let page = setup.open(Scheme::Dark).await;
+    page.click("button", "Add a Proton account").await;
+    page.see("heading", "For Mail and Calendar").await;
+    page.click("button", "Sign in with your password").await;
+    page.see("heading", "Sign in with your password").await;
+    page.check("before typing the password").await;
+    page.write("textbox", "Address", "someone@example.org")
+        .await;
+    page.write("textbox", "Password", "made up").await;
+    page.click("button", "Sign in").await;
+    assert!(
+        !page.has("heading", "Asking Proton…").await,
+        "nothing starts without consent"
+    );
+    page.click("checkbox", "I understand that this gives full access")
+        .await;
+    page.click("button", "Sign in").await;
+    // Nothing answers here, and nothing is tried again.
+    page.see("heading", "Sign-in did not finish").await;
+    page.check("a failed sign-in with the password").await;
+    page.click("button", "Try again").await;
+    page.see("textbox", "Password").await;
+    // The other way is one click away.
+    page.click("button", "Sign in on the Proton page").await;
+    page.see("button", "Continue to Proton").await;
+}
+
+#[tokio::test]
+async fn an_account_shows_which_sign_in_it_lacks() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let ways = [Way::ProtonPage];
+    TestService::add_account_with(folder.path(), "someone@example.org", &ways).await;
+    let setup = Setup::over(folder).await;
+    let page = setup.open(Scheme::Light).await;
+    page.see("button", "Sign in again for Drive").await;
+    page.check("one sign-in").await;
+    page.click("button", "Sign in for Mail and Calendar").await;
+    page.see(
+        "heading",
+        "Sign in to someone@example.org for Mail and Calendar",
+    )
+    .await;
+    // The address is known, so only the password is asked for.
+    page.see("textbox", "Password").await;
+    assert!(!page.has("textbox", "Address").await);
+    page.check("the password for an account").await;
 }
 
 #[tokio::test]

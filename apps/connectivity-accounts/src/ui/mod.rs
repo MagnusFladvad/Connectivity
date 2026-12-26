@@ -7,11 +7,12 @@
 
 mod defaults;
 mod overview;
+mod password;
 mod questions;
 mod sign_in;
 
 use account_guard::State;
-use accounts_client::{AccountId, AccountInfo, Accounts, App, Failure, Service};
+use accounts_client::{AccountId, AccountInfo, Accounts, App, Failure, Service, Way};
 use app_ui::Program;
 use app_ui::parts::{
     Announcement, Button, Card, Frame, Icon, LinkButton, Look, Search, SideEntry, Weight,
@@ -20,6 +21,7 @@ use dioxus::prelude::*;
 
 use self::defaults::Defaults;
 use self::overview::Overview;
+use self::password::PasswordPage;
 use self::questions::{Question, Questions};
 use self::sign_in::SignInPage;
 
@@ -35,7 +37,7 @@ enum Page {
     /// The list, and the account chosen in it.
     All(Option<AccountId>),
     /// Signing in to an account; to one that is there already, if named.
-    SignIn(Option<AccountId>),
+    SignIn(Option<AccountId>, Way),
     /// Defaults and order.
     Defaults,
 }
@@ -139,7 +141,7 @@ fn Root() -> Element {
             label: "Add account",
             look: Look::Primary,
             icon: Icon::Add,
-            onclick: move |()| shared.go(Page::SignIn(None)),
+            onclick: move |()| shared.go(Page::SignIn(None, Way::ProtonPage)),
         }
         Button {
             label: "Refresh",
@@ -160,8 +162,8 @@ fn Root() -> Element {
             }
             SideEntry {
                 label: "Add account",
-                current: matches!(page, Page::SignIn(_)),
-                onclick: move |()| shared.go(Page::SignIn(None)),
+                current: matches!(page, Page::SignIn(..)),
+                onclick: move |()| shared.go(Page::SignIn(None, Way::ProtonPage)),
             }
             SideEntry {
                 label: "Default accounts",
@@ -213,8 +215,11 @@ fn Root() -> Element {
                 Page::All(chosen) => rsx! {
                     Overview { chosen, wanted: wanted() }
                 },
-                Page::SignIn(again) => rsx! {
+                Page::SignIn(again, Way::ProtonPage) => rsx! {
                     SignInPage { key: "{again:?}", again }
+                },
+                Page::SignIn(again, Way::Password) => rsx! {
+                    PasswordPage { key: "{again:?}", again }
                 },
                 Page::Defaults => rsx! {
                     Defaults {}

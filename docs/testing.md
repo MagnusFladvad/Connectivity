@@ -44,17 +44,17 @@ cargo test --workspace -- --ignored --test-threads=1
 
 | What | Where |
 | --- | --- |
-| Session renewal, the profile, a sign-in that waits and is given up, pausing and resuming from the library, the terminal and the page | `apps/connectivity-accounts/tests/live.rs` |
+| Session renewal, for Mail and Calendar too (sign in with the password first), the profile, a sign-in that waits and is given up, pausing and resuming from the library, the terminal and the page | `apps/connectivity-accounts/tests/live.rs` |
 | Folders, files of every size, resumed downloads, renaming, moving, copying, versions, the trash, thumbnails, computers, public links, saved links, search | `crates/proton-drive/tests/live.rs` |
 | Account, keys, space, the change feed, free names, odd names, folders in every order, more items than fit in one call | `crates/proton-drive/tests/live_calls.rs` |
 | A key dated after Proton's own time, which Proton refuses | `crates/proton-drive/tests/live_clock.rs` |
 | Taken names, changes from elsewhere, deleted items, broken-off uploads, unfinished drafts, wrong use | `crates/proton-drive/tests/live_refusals.rs` |
 | Drive's commands, MCP tools and pages, and the window's own version of the pages in a browser | `apps/connectivity-drive/tests/live*.rs` |
-| What our sign-in may do in Mail and Calendar | `crates/proton-testkit/tests/reach.rs` |
+| What the session for Calendar and the one for Mail may read | `crates/proton-testkit/tests/reach.rs` |
 | Events, every kind of repeat, changing one, later or all of them, changes from elsewhere, moving, files, calendars, holidays, links | `crates/proton-calendar/tests/live.rs` |
 | Calendar's commands, MCP tools and pages, and the window's own version of the pages in a browser | `apps/connectivity-calendar/tests/live*.rs` |
 
-**The tests of Calendar have not met Proton yet**, except the first: [our sign-in may not use it](apis/proton.md#what-our-sign-in-may-do).
+**The tests of Calendar have not met Proton yet.** They need the sign-in with the password.
 
 ### Someone who receives
 
@@ -91,6 +91,7 @@ CI never runs these tests, because it has no account to sign in with. They run o
 - **A full drive.** It would take filling the account.
 - **A session that Proton ended.** It would sign the account out.
 - **Approving a sign-in, and signing out at Proton.** Both need a person in the browser.
+- **The code of a second step, a second password and a wrong password.** The test account has neither of the first two, and wrong passwords could lock it. The steps come from go-proton-api's source code.
 - **A file of more than 20 blocks** (80 MB), where the list of blocks comes in several parts.
 - **Drive as the one who receives:** answering invitations, using, copying and leaving shared items in the app itself. The receiver is a real account, so the app must not look into it. The calls below the app are tested.
 - **Copying between two accounts.** It needs a second account to write to.

@@ -130,7 +130,7 @@ async fn serve(hub: &Arc<Hub>, mut client: Client) -> io::Result<()> {
         Request::Watch => watch(hub, client, app).await,
         Request::Credentials(account) => {
             let answer = match hub.allow(app, &account) {
-                Ok(()) => hub.credentials(&account).await,
+                Ok(()) => hub.credentials(app, &account).await,
                 Err(failure) => Err(failure),
             };
             reply(&mut client, answer).await
@@ -200,6 +200,12 @@ async fn manage(hub: &Arc<Hub>, mut client: Client, request: Request) -> io::Res
     let client = &mut client;
     match request {
         Request::BeginSignIn(service) => reply(client, hub.begin_sign_in(service).await).await,
+        Request::SignInWithPassword { address, password } => {
+            reply(client, hub.sign_in_with_password(&address, password)).await
+        }
+        Request::AnswerSignIn { id, answer } => {
+            reply(client, hub.answer_sign_in(&id, answer)).await
+        }
         Request::SignInState(id) => reply(client, hub.sign_in_state(&id)).await,
         Request::CancelSignIn(id) => {
             hub.cancel_sign_in(&id);

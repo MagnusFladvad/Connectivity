@@ -1,7 +1,7 @@
 //! Items for the unit tests.
 
 use account_guard::State;
-use accounts_client::{AccountId, AccountInfo, Profile, Service};
+use accounts_client::{AccountId, AccountInfo, Profile, Service, Way};
 
 use crate::{Item, ItemId, Kind};
 
@@ -37,6 +37,7 @@ pub(crate) fn account(name: &str) -> AccountInfo {
         state: State::Active,
         waiting_until: None,
         in_combined: true,
+        ways: Way::ALL.to_vec(),
         apps: Vec::new(),
         default_for: Vec::new(),
         notify: true,
