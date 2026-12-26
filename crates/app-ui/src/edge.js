@@ -28,7 +28,6 @@
   if (kept > 0) set(kept);
 
   new ResizeObserver(() => {
-    app.style.setProperty("--side", `${Math.round(width())}px`);
     edge.setAttribute("aria-valuenow", Math.round(width()));
     edge.setAttribute("aria-valuemin", least);
     edge.setAttribute("aria-valuemax", Math.round(most()));
