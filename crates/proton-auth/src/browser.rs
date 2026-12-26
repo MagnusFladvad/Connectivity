@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use proton_api::{ApiClient, Session};
+use proton_api::{ApiClient, ForkedSession, Session};
 use proton_crypto::Secret;
 
 use crate::{AuthError, KeyPassphrases};
@@ -101,17 +101,9 @@ impl BrowserLogin {
         let Some(forked) = api.session_fork_status(&self.selector).await? else {
             return Ok(None);
         };
-        let Some(refresh_token) = forked.refresh_token else {
-            return Err(AuthError::Api(proton_api::ApiError::Decode(
-                "the signed-in session came without a refresh token".to_owned(),
-            )));
-        };
-        let key_password = proton_crypto::decrypt_fork_payload(&self.key, &forked.payload)?;
-        api.set_session(Some(Session {
-            uid: forked.uid,
-            access_token: forked.access_token,
-            refresh_token,
-        }));
+        let payload = forked.payload.as_deref().ok_or_else(|| lacks("key"))?;
+        let key_password = proton_crypto::decrypt_fork_payload(&self.key, payload)?;
+        api.set_session(Some(session_of(forked)?));
         // The key password unlocks every user key (it's what the password
         // flow derives with the primary key's salt).
         let user = api.user().await?;
@@ -132,6 +124,36 @@ impl BrowserLogin {
             tokio::time::sleep(interval).await;
         }
     }
+}
+
+/// Gets a session for Drive from one that was made with the password, so that
+/// the user signs in once. Drive's may do less, and each goes on without the
+/// other. It is set on `drive`, a client without a session.
+pub async fn session_for_drive(
+    with_password: &ApiClient,
+    drive: &ApiClient,
+) -> Result<(), AuthError> {
+    let fork = drive.session_fork_init().await?;
+    with_password
+        .session_fork_approve(&fork.user_code, WEB_CLIENT_ID)
+        .await?;
+    let forked = drive.session_fork_status(&fork.selector).await?;
+    let forked = forked.ok_or_else(|| lacks("approval"))?;
+    drive.set_session(Some(session_of(forked)?));
+    Ok(())
+}
+
+fn session_of(forked: ForkedSession) -> Result<Session, AuthError> {
+    Ok(Session {
+        uid: forked.uid,
+        access_token: forked.access_token,
+        refresh_token: forked.refresh_token.ok_or_else(|| lacks("refresh token"))?,
+    })
+}
+
+fn lacks(what: &str) -> AuthError {
+    let text = format!("the new session came without its {what}");
+    AuthError::Api(proton_api::ApiError::Decode(text))
 }
 
 #[cfg(test)]

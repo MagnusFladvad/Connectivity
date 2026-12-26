@@ -1,4 +1,4 @@
-//! Drive with the installed Accounts app, on the Proton test account
+//! Drive with the installed Connectivity app, on the Proton test account
 //! (`docs/testing.md`). Everything happens in one new folder, which is deleted
 //! by its ID afterwards.
 

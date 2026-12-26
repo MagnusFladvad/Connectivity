@@ -4,7 +4,7 @@
 
 use app_mcp::Tools;
 use app_testkit::{Page, Scheme, Site};
-use connectivity_accounts::TestService;
+use connectivity::TestService;
 use connectivity_drive::mcp::DriveTools;
 use connectivity_drive::{Hub, View};
 use tokio::process::Command;
@@ -51,7 +51,7 @@ impl Setup {
 async fn without_an_account_it_says_where_to_add_one() {
     let setup = Setup::new(&[]).await;
     let said = setup.fails(&["ls"]).await;
-    assert_eq!(said, "There is no account yet. Add one in Accounts.\n");
+    assert_eq!(said, "There is no account yet. Add one in Connectivity.\n");
     let (_site, page) = setup.open(Scheme::Light).await;
     page.see("heading", "No accounts yet").await;
     page.check("no accounts").await;

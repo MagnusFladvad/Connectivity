@@ -8,7 +8,7 @@ use accounts_client::{Accounts, App};
 use app_testkit::{Page, Scheme};
 use app_ui::Platform;
 use app_ui::web::{Options, Web};
-use connectivity_accounts::TestService;
+use connectivity::TestService;
 
 use crate::testing::Samples;
 use crate::{Backend, Hub};

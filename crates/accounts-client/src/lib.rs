@@ -1,6 +1,6 @@
-//! How the apps reach the accounts the user signed in to in Accounts.
+//! How the apps reach the accounts the user signed in to in Connectivity.
 //!
-//! One background process, the Accounts service, keeps every sign-in and lets
+//! One background process, Connectivity's service, keeps every sign-in and lets
 //! every call through ([`account_guard`]), so that several apps together stay
 //! within one account's limits, and a blocked account stops everywhere at once.
 //! Apps talk to it over a socket only the user can open:
@@ -22,6 +22,7 @@
 
 mod client;
 mod paths;
+mod program;
 mod protocol;
 mod proton;
 
@@ -29,5 +30,6 @@ pub use client::{Accounts, Watcher};
 pub use paths::socket_path;
 pub use protocol::{
     AccountId, AccountInfo, App, Ask, Failure, Profile, ProtonCredentials, Request, Service,
-    SignIn, SignInState, Tokens, read_line, write_line,
+    SignIn, SignInState, Tokens, Typed, Way, names, read_line, write_line,
 };
+pub use proton::proton_client;

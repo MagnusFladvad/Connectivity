@@ -44,15 +44,15 @@ fn new_key() -> String {
     key
 }
 
-/// Makes an empty package `connectivity-<app>` in `folder`.
+/// Makes the empty package `app` in `folder`.
 fn make_package(folder: &Path, app: &str, version: usize) {
     let content = tempfile::tempdir().expect("a folder");
     let info = format!(
-        "pkgname = connectivity-{app}\npkgbase = connectivity\npkgver = {version}-1\n\
+        "pkgname = {app}\npkgbase = connectivity\npkgver = {version}-1\n\
          pkgdesc = Test\nbuilddate = 1\nsize = 0\narch = x86_64\n"
     );
     fs::write(content.path().join(".PKGINFO"), info).expect("the package's description");
-    let file = folder.join(format!("connectivity-{app}-{version}-1-x86_64.pkg.tar.zst"));
+    let file = folder.join(format!("{app}-{version}-1-x86_64.pkg.tar.zst"));
     let from = content.path();
     run(Command::new("bsdtar")
         .args(["--zstd", "-cf"])
@@ -70,10 +70,10 @@ fn publish(args: &[&str], key: &str) -> Output {
         .expect("connectivity-publish starts")
 }
 
-/// Publishes version `version` of both apps; returns the new site.
-fn publish_version(address: &str, version: usize, key: &str) -> TempDir {
+/// Publishes version `version` of `apps`; returns the new site.
+fn publish_version(address: &str, apps: &[&str], version: usize, key: &str) -> TempDir {
     let new = tempfile::tempdir().expect("a folder");
-    for app in ["accounts", "drive"] {
+    for app in apps {
         make_package(new.path(), app, version);
     }
     let out = tempfile::tempdir().expect("a folder");
@@ -119,16 +119,19 @@ async fn pacman_installs_only_what_the_key_signed() {
     let address = serve(live.clone()).await;
     let key = new_key();
 
-    // Six versions: the first one goes, as five are kept.
+    // Six versions: the first one goes, as five are kept. The last one no
+    // longer has `connectivity-old`.
     let mut out = None;
     for version in 1..=6 {
-        let site = publish_version(&address, version, &key);
+        let apps = ["connectivity", "connectivity-drive", "connectivity-old"];
+        let apps = if version == 6 { &apps[..2] } else { &apps };
+        let site = publish_version(&address, apps, version, &key);
         deploy(site.path(), &live);
         out = Some(site);
     }
     let out = out.expect("a site");
     let history = fs::read_to_string(live.join("x86_64/history")).expect("the history");
-    assert_eq!(history.lines().count(), 10, "{history}");
+    assert_eq!(history.lines().count(), 15, "{history}");
     assert!(
         !live
             .join("x86_64/connectivity-drive-1-1-x86_64.pkg.tar.zst")
@@ -191,17 +194,20 @@ async fn pacman_installs_only_what_the_key_signed() {
         .trim_end_matches(':');
     pacman_key(&["--add", path(&public)]);
     pacman_key(&["--lsign-key", fingerprint]);
-    let installed = pacman(&["-Sy", "connectivity-accounts", "connectivity-drive"]);
+    let installed = pacman(&["-Sy", "connectivity", "connectivity-drive"]);
     assert!(
         installed.status.success(),
         "{}",
         String::from_utf8_lossy(&installed.stderr)
     );
     let versions = String::from_utf8(pacman(&["-Q"]).stdout).expect("text");
-    assert_eq!(
-        versions,
-        "connectivity-accounts 6-1\nconnectivity-drive 6-1\n"
-    );
+    assert_eq!(versions, "connectivity 6-1\nconnectivity-drive 6-1\n");
+
+    // The dropped app can't be installed by name, but its file is still there.
+    let listed = String::from_utf8(pacman(&["-Slq"]).stdout).expect("text");
+    assert_eq!(listed, "connectivity\nconnectivity-drive\n");
+    let old = "x86_64/connectivity-old-5-1-x86_64.pkg.tar.zst";
+    assert!(live.join(old).exists());
 
     // A package changed after it was signed is refused, by pacman and by us.
     let drive = "x86_64/connectivity-drive-6-1-x86_64.pkg.tar.zst";
