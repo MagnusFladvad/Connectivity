@@ -26,7 +26,8 @@ const CHOSEN_PASSWORD: u8 = 1;
 pub enum Access {
     /// They accepted and can open the item.
     Member,
-    /// They were invited and haven't answered.
+    /// They were invited and haven't accepted. Proton doesn't tell the owner if
+    /// they declined.
     Invited,
     /// They were invited but have no Proton account yet.
     NeedsAccount,

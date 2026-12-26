@@ -1,0 +1,8 @@
+# Development practices
+
+- Sketch GUI changes first, in light and dark.
+- Test everything against the real services and document it. API docs come from those tests.
+- On real accounts, back up first, and change only items the tests created.
+- Keep passwords, tokens and personal data out of the repository.
+- Follow the [Google Rust style guide](https://google.github.io/styleguide/rustguide.html).
+- Keep code, docs and sketches up to date.

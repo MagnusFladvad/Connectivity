@@ -30,7 +30,7 @@ The hand-over is the better choice. Its steps:
 3. Ask GET `auth/v4/sessions/forks/{selector}` every 5 seconds, for at most 10 minutes. `422` means not approved yet.
 4. The answer has the tokens and a `Payload`: the key password, encrypted with AES-256-GCM.
 
-This sign-in is enough for Drive, but not for Mail or Calendar: see [What our sign-in may do](#what-our-sign-in-may-do).
+This sign-in is enough for Drive, but not for Mail or Calendar: see [What the browser's sign-in may do](#what-the-browsers-sign-in-may-do).
 
 ### Headers
 
@@ -53,9 +53,9 @@ Decision (Magnus, 2026-12-24): use our own honest name, and otherwise behave lik
 
 The [Drive SDK guidelines](https://github.com/ProtonDriveApps/sdk#usage-guidelines-for-personal-projects) require this for Drive. They allow personal, non-commercial projects, ask for `x-pm-appversion: external-drive-{name}@{semver}-{channel}`, and forbid posing as an official client. They also say the SDK is not yet ready for third-party production use. We have not found an equivalent published rule for Mail, Calendar or Contacts.
 
-### What our sign-in may do
+### What the browser's sign-in may do
 
-Accounts signs in with the client ID that Proton gives to other people's Drive apps, `external-drive`. On 2026-12-25 one session of it, on the test account, was asked for Mail and Calendar. The test is `crates/proton-testkit/tests/reach.rs`, and it stops each half at its first refusal.
+In the browser, Accounts signs in with the client ID that Proton gives to other people's Drive apps, `external-drive`. On 2026-12-25 one session of it, on the test account, was asked for Mail and Calendar. The test is `crates/proton-testkit/tests/reach.rs`, and it stops each half at its first refusal.
 
 | Request | Answer |
 | --- | --- |
@@ -64,15 +64,42 @@ Accounts signs in with the client ID that Proton gives to other people's Drive a
 
 Proton's web apps call 9100 a missing scope, so the session lacks a permission (Read). It is not a block: the account stayed active. Proton's sign-in page lets a client whose ID starts with `external-` ask for any product, but says that the server refuses IDs it does not know (Read). Other projects tried `external-mail` and `external-calendar`, and it does not know them (see below).
 
-#### What other projects found (read 2026-12-25)
+### Sign-in with the password
 
-We read these in the projects' own code and notes. We have tried none of it ourselves.
+The sign-in in the browser gives a session that may only read Drive, so Mail and Calendar need this one. No app of ours uses it yet. The steps are from [go-proton-api](https://github.com/ProtonMail/go-proton-api), which Proton Mail Bridge signs in with (Read 2026-12-26):
+
+1. POST `auth/v4/info` with `Username`. The answer has `Version`, `Modulus` (signed by Proton), `ServerEphemeral`, `Salt` and `SRPSession`.
+2. The app works out a proof of the password (SRP). The password itself is never sent.
+3. POST `auth/v4` with `Username`, `ClientEphemeral`, `ClientProof` and `SRPSession`. The answer has the tokens, `Scope` (what the session may do), `ServerProof`, `2FA` and `PasswordMode` (2 if a second password opens the keys). The app must check `ServerProof`.
+4. GET `core/v4/keys/salts` gives the salts that turn the password into the one that opens the keys.
+
+If Proton asks whether a person is there (code `9001`), `Details` has `HumanVerificationMethods` and `HumanVerificationToken`. Bridge shows the user `https://verify.proton.me/?methods=…&token=…`, and then sends steps 1 to 3 again, with the token in `x-pm-human-verification-token` and the methods in `x-pm-human-verification-token-type`.
+
+Bridge names itself in `x-pm-appversion`, and that name is not ours to use. We send `Other`, and our own name in `User-Agent`, to `https://mail-api.proton.me/`.
+
+Tested 2026-12-26, one sign-in on the test account (free, no second step at sign-in, one password):
+
+| Step | Answer |
+| --- | --- |
+| Sign-in | Code `9001` with the method `captcha`. After the user answered it on Proton's page, the same steps with its token gave a session |
+| `Scope` | `full locked self payments keys parent user loggedin nondelinquent mail vpn calendar drive docs pass verified settings wallet lumo meet` |
+| `calendar/v1/user-settings`, `mail/v4/messages/count` | Answered. The browser's session is refused both |
+| `core/v4/keys/salts` | Answered, and the password opens the keys |
+| DELETE `auth/v4` | Answered |
+
+This session may do nearly everything in the account, so it needs more care than the browser's. Not tested: an account with a second step or a second password, a wrong password, and how long the session lasts.
+
+How to run the test: [Testing](../testing.md#a-sign-in-with-the-password).
+
+### What other projects found (read 2026-12-25)
+
+We read these in the projects' own code and notes. Of these, we have tried `external-drive` and `Other` ourselves: see [above](#sign-in-with-the-password).
 
 | `x-pm-appversion` | Reported result | Source |
 | --- | --- | --- |
 | `external-mail-…` | Refused with code `5002` | [proton-mail-bridge-jmap](https://github.com/richarvey/proton-mail-bridge-jmap/blob/main/docs/decisions/0008-app-version-other.md), [carbonate](https://github.com/develonrails/carbonate/blob/main/docs/BROWSER-LOGIN-PLAN.md), [proton-mail-filter-dashboard](https://github.com/kev5655/proton-mail-filter-dashboard) |
 | `external-calendar-…` | Refused with code `5002` | carbonate, [proton-calendar-bridge](https://github.com/Barben360/proton-calendar-bridge/blob/main/spec/experiments/E03-client-identity.md) |
-| `external-drive-…` | Signs in, but no calendar: `9100` | carbonate, proton-calendar-bridge, and our own test above |
+| `external-drive-…` | Signs in, but no calendar: `9100` | carbonate, proton-calendar-bridge, and our own test [above](#what-the-browsers-sign-in-may-do) |
 | An invented name | Refused with code `2064` | [pm-light](https://github.com/koval01/pm-light), carbonate |
 | `Other` | Mail works | pm-light |
 | `Other` | Calendars can be read and changed | proton-calendar-bridge, [protonlite](https://github.com/0xClandestine/protonlite) |
@@ -175,6 +202,7 @@ An event is split into `SharedEventContent` and `CalendarEventContent`, each a l
 | GET `drive/volumes/{id}/trash?Page` | Trash |
 | GET `drive/v2/volumes/{id}/shares` | Items shared by me |
 | GET `drive/v2/sharedwithme`, `drive/v2/shares/invitations?ShareTargetTypes[]`, `drive/v2/shared-bookmarks` | Shared with me. `ShareTargetTypes` takes 0 to 5; one above that and Proton refuses the whole question |
+| POST `drive/v2/shares/invitations/{id}/reject` | Decline. The owner still sees the invitation afterwards, as if it were open. Proton's own code says that the owner should not be aware of it |
 | GET `drive/devices` | Computers |
 | GET `drive/volumes/{id}/photos`, `drive/photos/albums/shared-with-me` | Photo timeline and shared albums |
 | GET `drive/volumes/{id}/events/latest`, `drive/v2/volumes/{id}/events/{id}` | Change feed per volume |
