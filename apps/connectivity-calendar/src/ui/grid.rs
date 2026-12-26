@@ -1,7 +1,7 @@
-//! The calendar itself: a month, a week or a day.
+//! The calendar itself: a month, or some days with their hours.
 
 use app_ui::parts::{Button, Icon, Look};
-use calendar_data::Tz;
+use calendar_data::{Moment, Tz};
 use chrono::{Datelike, Duration, NaiveDate};
 use dioxus::prelude::*;
 
@@ -146,10 +146,6 @@ fn CalendarBar() -> Element {
             .iter()
             .map(|one| (one.id.0.clone(), one.name.clone())),
     );
-    let mut turn = move |forward| {
-        shared.picked.set(None);
-        shared.day.set(view.turn(day, forward));
-    };
     rsx! {
         div { class: "bar",
             h2 { "aria-live": "polite", "{heading}" }
@@ -158,7 +154,7 @@ fn CalendarBar() -> Element {
                 look: Look::Bare,
                 icon: Icon::Back,
                 icon_only: true,
-                onclick: move |()| turn(false),
+                onclick: move |()| shared.turn(false),
             }
             Button {
                 label: "Today",
@@ -172,7 +168,7 @@ fn CalendarBar() -> Element {
                 look: Look::Bare,
                 icon: Icon::Next,
                 icon_only: true,
-                onclick: move |()| turn(true),
+                onclick: move |()| shared.turn(true),
             }
             Button { label: "Go to date", onclick: move |()| shared.ask(Question::GoTo) }
             span { class: "push" }
@@ -366,7 +362,7 @@ fn MonthDay(date: NaiveDate, events: Vec<Shown>) -> Element {
     }
 }
 
-/// A week or a day, with its hours.
+/// A week, some days or one, with their hours.
 #[component]
 fn Days(events: Vec<Shown>) -> Element {
     let shared = Shared::use_it();
@@ -381,11 +377,21 @@ fn Days(events: Vec<Shown>) -> Element {
         .cloned()
         .collect();
     let (chosen, today) = ((shared.day)(), shared.today());
+    let second = shared.settings.read().second_zone();
+    let second = second.filter(|second| *second != zone);
+    let clocks: Vec<Tz> = second.into_iter().chain([zone]).collect();
+    let how_many = clocks.len();
     rsx! {
-        div { class: "days", style: "--days: {count}",
+        div { class: "days", style: "--days: {count}; --clocks: {how_many}",
             div { class: "scroll grid-of-days",
                 div { class: "dates",
-                    span {}
+                    div { class: "clocks", "aria-hidden": "true",
+                        if how_many > 1 {
+                            for clock in clocks.clone() {
+                                span { key: "{clock.name()}", title: clock.name(), "{words::zone_place(clock)}" }
+                            }
+                        }
+                    }
                     for date in days.clone() {
                         button {
                             key: "{date}",
@@ -407,17 +413,21 @@ fn Days(events: Vec<Shown>) -> Element {
                     }
                 }
                 div { class: "hours",
-                    ol { class: "clock", "aria-hidden": "true",
-                        for hour in 0..24 {
-                            li {
-                                key: "{hour}",
-                                onmounted: move |event| async move {
-                                    // The morning is at the top when the page opens.
-                                    if hour == 7 {
-                                        let _ = event.scroll_to(ScrollBehavior::Instant).await;
+                    div { class: "clocks", "aria-hidden": "true",
+                        for clock in clocks {
+                            ol { key: "{clock.name()}", class: "clock",
+                                for hour in 0..24 {
+                                    li {
+                                        key: "{hour}",
+                                        onmounted: move |event| async move {
+                                            // The morning is at the top when the page opens.
+                                            if hour == 7 {
+                                                let _ = event.scroll_to(ScrollBehavior::Instant).await;
+                                            }
+                                        },
+                                        if hour > 0 { "{hour_there(first, hour, zone, clock)}" }
                                     }
-                                },
-                                if hour > 0 { "{hour:02}:00" }
+                                }
                             }
                         }
                     }
@@ -439,6 +449,16 @@ fn WholeDays(shown: Shown, first: NaiveDate, count: usize) -> Element {
             EventButton { shown: shown.clone(), zone, "{words::title(&shown.entry.event)}, {shown.calendar.name}" }
         }
     }
+}
+
+/// What a clock elsewhere shows at a full hour here.
+fn hour_there(day: NaiveDate, hour: u32, here: Tz, there: Tz) -> String {
+    if here == there {
+        return format!("{hour:02}:00");
+    }
+    let clock = day.and_hms_opt(hour, 0, 0).unwrap_or_default();
+    let shown = Moment::Time(clock, here).seen_in(there);
+    shown.format("%H:%M").to_string()
 }
 
 #[component]

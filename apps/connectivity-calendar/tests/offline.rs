@@ -117,6 +117,15 @@ async fn the_calendar_works_while_the_service_cannot_be_reached() {
     page.see("heading", "11 to 17 January 2027").await;
     page.set("combobox", "Time zone", "Asia/Tokyo").await;
     page.check("a week").await;
+    page.click("button", "Work week").await;
+    page.see("heading", "11 to 15 January 2027").await;
+    page.click("button", "3 days").await;
+    page.see("heading", "15 to 17 January 2027").await;
+    page.check("three days").await;
+    page.click("button", "Next 3 days").await;
+    page.see("heading", "18 to 20 January 2027").await;
+    page.click("button", "Previous 3 days").await;
+    page.click("button", "Week").await;
     page.click("button", "Previous week").await;
     page.see("heading", "4 to 10 January 2027").await;
     page.click("button", "Today").await;
@@ -153,6 +162,9 @@ async fn settings_are_kept() {
     page.set("combobox", "Opens in", "Week").await;
     page.set("combobox", "Week starts on", "Sunday").await;
     page.click("switch", "Week numbers").await;
+    page.set("combobox", "Second time zone", "America/New_York")
+        .await;
+    page.click("switch", "Keyboard shortcuts").await;
     page.set("combobox", "Time zone", "Asia/Tokyo").await;
     let stored = setup
         .folder
@@ -170,9 +182,56 @@ async fn settings_are_kept() {
     let (_site, page) = setup.open(Scheme::Light).await;
     page.see("combobox", "Time zone").await;
     page.see("button", "Next week").await;
+    page.read("New York").await;
+    page.check("a week with two clocks").await;
+    // The shortcuts are off.
+    page.focus("button", "Next week").await;
+    page.press("5").await;
+    page.press("g").await;
+    page.see("button", "Next week").await;
+    assert!(!page.has("dialog", "Go to date").await);
     page.click("button", "Month").await;
     page.see("columnheader", "Sun").await;
     assert!(!page.has("columnheader", "Wk").await);
+}
+
+#[tokio::test]
+async fn single_keys_are_shortcuts() {
+    let setup = Setup::new(&["one@example.org"]).await;
+    let (_site, page) = setup.open(Scheme::Light).await;
+    page.see("button", "Next month").await;
+    page.press("g").await;
+    page.see("dialog", "Go to date").await;
+    page.set("Date", "Date", "2027-01-14").await;
+    // Not while a question is open.
+    page.focus("button", "Show").await;
+    page.press("1").await;
+    page.click("button", "Show").await;
+    page.see("heading", "January 2027").await;
+    page.press("j").await;
+    page.see("heading", "February 2027").await;
+    page.press("k").await;
+    page.see("heading", "January 2027").await;
+    for (key, heading) in [
+        ("1", "Thu 14 January 2027"),
+        ("2", "14 to 16 January 2027"),
+        ("3", "11 to 15 January 2027"),
+        ("4", "11 to 17 January 2027"),
+        ("5", "January 2027"),
+    ] {
+        page.press(key).await;
+        page.see("heading", heading).await;
+    }
+    // Typing is only typing.
+    page.focus("searchbox", "Search events").await;
+    page.press("j").await;
+    page.see("heading", "Search: j").await;
+    page.click("button", "All calendars").await;
+    page.see("heading", "January 2027").await;
+    page.press("t").await;
+    page.gone("heading", "January 2027").await;
+    page.press("n").await;
+    page.see("heading", "That did not work").await;
 }
 
 #[tokio::test]

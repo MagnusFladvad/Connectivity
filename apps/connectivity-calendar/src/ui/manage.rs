@@ -10,7 +10,7 @@ use dioxus::prelude::*;
 use super::dialogs::Question;
 use super::edit::{ZoneChoice, alert_times};
 use super::load::use_loaded;
-use super::{ManageAccounts, Shared, send, website};
+use super::{ManageAccounts, Shared, keys, send, website};
 use crate::{Calendar, Kind, Settings, Usual, View, words};
 
 impl Shared {
@@ -117,6 +117,21 @@ fn AppCard() -> Element {
                     shared.other_zone.set(None);
                     shared.set(|settings| settings.zone = Some(zone).filter(|zone| !zone.is_empty()));
                 },
+            }
+            ZoneChoice {
+                label: "Second time zone",
+                first: (String::new(), "None".to_owned()),
+                chosen: settings.second_zone.unwrap_or_default(),
+                onchange: move |zone: String| {
+                    let zone = Some(zone).filter(|zone| !zone.is_empty());
+                    shared.set(|settings| settings.second_zone = zone);
+                },
+            }
+            Switch {
+                label: "Keyboard shortcuts",
+                hint: keys::HINT,
+                on: settings.shortcuts,
+                onchange: move |on| shared.set(|settings| settings.shortcuts = on),
             }
         }
     }

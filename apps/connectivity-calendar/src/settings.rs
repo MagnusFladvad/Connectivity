@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 #[expect(missing_docs, reason = "the names say it")]
 pub enum View {
     Day,
+    ThreeDays,
+    WorkWeek,
     Week,
     #[default]
     Month,
@@ -19,13 +21,21 @@ pub enum View {
 
 impl View {
     /// Every view.
-    pub const ALL: [Self; 3] = [Self::Day, Self::Week, Self::Month];
+    pub const ALL: [Self; 5] = [
+        Self::Day,
+        Self::ThreeDays,
+        Self::WorkWeek,
+        Self::Week,
+        Self::Month,
+    ];
 
     /// Its name.
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
             Self::Day => "Day",
+            Self::ThreeDays => "3 days",
+            Self::WorkWeek => "Work week",
             Self::Week => "Week",
             Self::Month => "Month",
         }
@@ -36,6 +46,12 @@ impl View {
     pub fn days(self, day: NaiveDate, starts: Weekday) -> (NaiveDate, NaiveDate) {
         match self {
             Self::Day => (day, day),
+            Self::ThreeDays => (day, day + Duration::days(2)),
+            Self::WorkWeek => {
+                // The Monday of the week as the user sees it.
+                let first = week_start(week_start(day, starts) + Duration::days(6), Weekday::Mon);
+                (first, first + Duration::days(4))
+            }
             Self::Week => {
                 let first = week_start(day, starts);
                 (first, first + Duration::days(6))
@@ -55,7 +71,8 @@ impl View {
         let sign = if forward { 1 } else { -1 };
         let turned = match self {
             Self::Day => day.checked_add_signed(Duration::days(sign)),
-            Self::Week => day.checked_add_signed(Duration::days(7 * sign)),
+            Self::ThreeDays => day.checked_add_signed(Duration::days(3 * sign)),
+            Self::WorkWeek | Self::Week => day.checked_add_signed(Duration::days(7 * sign)),
             Self::Month if forward => day.checked_add_months(Months::new(1)),
             Self::Month => day.checked_sub_months(Months::new(1)),
         };
@@ -79,6 +96,10 @@ pub struct Settings {
     pub week_numbers: bool,
     /// The time zone everything is shown in. `None` for this computer's.
     pub zone: Option<String>,
+    /// Another time zone, whose hours are beside those of a day.
+    pub second_zone: Option<String>,
+    /// Whether single keys do something.
+    pub shortcuts: bool,
 }
 
 impl Default for Settings {
@@ -88,6 +109,8 @@ impl Default for Settings {
             week_starts: Weekday::Mon,
             week_numbers: true,
             zone: None,
+            second_zone: None,
+            shortcuts: true,
         }
     }
 }
@@ -118,6 +141,12 @@ impl Settings {
     pub fn zone(&self) -> Tz {
         let chosen = self.zone.as_deref().and_then(calendar_data::zone);
         chosen.unwrap_or_else(local_zone)
+    }
+
+    /// The other time zone the user wants to see.
+    #[must_use]
+    pub fn second_zone(&self) -> Option<Tz> {
+        self.second_zone.as_deref().and_then(calendar_data::zone)
     }
 }
 
@@ -153,6 +182,16 @@ mod tests {
         let (first, last) = days(View::Week, Weekday::Mon);
         assert_eq!((first, last), (day("2027-01-11"), day("2027-01-17")));
         assert_eq!(days(View::Day, Weekday::Mon).0, day("2027-01-14"));
+        let three = days(View::ThreeDays, Weekday::Mon);
+        assert_eq!(three, (day("2027-01-14"), day("2027-01-16")));
+        let work = (day("2027-01-11"), day("2027-01-15"));
+        for starts in [Weekday::Mon, Weekday::Sat, Weekday::Sun] {
+            assert_eq!(days(View::WorkWeek, starts), work);
+        }
+        // A Sunday is in the week before or in the one after.
+        let sunday = |starts| View::WorkWeek.days(day("2027-01-17"), starts).0;
+        assert_eq!(sunday(Weekday::Mon), day("2027-01-11"));
+        assert_eq!(sunday(Weekday::Sun), day("2027-01-18"));
     }
 
     #[test]
@@ -162,6 +201,8 @@ mod tests {
         assert_eq!(View::Month.turn(next, false), day("2027-01-28"));
         assert_eq!(View::Week.turn(next, true), day("2027-03-07"));
         assert_eq!(View::Day.turn(next, false), day("2027-02-27"));
+        assert_eq!(View::ThreeDays.turn(next, true), day("2027-03-03"));
+        assert_eq!(View::WorkWeek.turn(next, false), day("2027-02-21"));
     }
 
     #[test]
@@ -173,10 +214,13 @@ mod tests {
             week_starts: Weekday::Sun,
             week_numbers: false,
             zone: Some("Asia/Tokyo".to_owned()),
+            second_zone: Some("Europe/Oslo".to_owned()),
+            shortcuts: false,
         };
         chosen.write(folder.path()).expect("writes");
         assert_eq!(Settings::read(folder.path()), chosen);
         assert_eq!(chosen.zone(), Tz::Asia__Tokyo);
+        assert_eq!(chosen.second_zone(), Some(Tz::Europe__Oslo));
         std::fs::write(folder.path().join(FILE), "{").expect("writes");
         assert_eq!(Settings::read(folder.path()), Settings::default());
     }

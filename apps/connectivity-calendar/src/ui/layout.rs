@@ -99,6 +99,8 @@ async fn walk(platform: Platform, scheme: Scheme) {
     look(&page, &name("week-event")).await;
     page.click("button", "Close event").await;
     look(&page, &name("week")).await;
+    page.click("button", "Work week").await;
+    look(&page, &name("work-week")).await;
     page.click("button", "Day").await;
     look(&page, &name("day")).await;
 

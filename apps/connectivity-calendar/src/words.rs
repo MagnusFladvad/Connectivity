@@ -61,6 +61,21 @@ pub fn other_zone(event: &Event, zone: Tz) -> Option<String> {
     (there != event.start.seen_in(zone)).then(|| format!("{} in {}", clock(there), own.name()))
 }
 
+/// When an event is in the user's second time zone, if that differs.
+#[must_use]
+pub fn second_zone(event: &Event, zone: Tz, second: Option<Tz>) -> Option<String> {
+    let second = second.filter(|second| *second != zone)?;
+    event.start.zone()?;
+    Some(format!("{} in {}", when(event, second), second.name()))
+}
+
+/// The end of a time zone's name, such as "New York".
+#[must_use]
+pub fn zone_place(zone: Tz) -> String {
+    let name = zone.name();
+    name.rsplit('/').next().unwrap_or(name).replace('_', " ")
+}
+
 /// A weekday's name.
 #[must_use]
 pub fn weekday(day: Weekday) -> &'static str {
@@ -276,7 +291,7 @@ pub fn heading(view: View, day: NaiveDate, starts: Weekday) -> String {
     match view {
         View::Day => self::day(day),
         View::Month => day.format("%B %Y").to_string(),
-        View::Week => {
+        View::ThreeDays | View::WorkWeek | View::Week => {
             let from = if first.month() == last.month() {
                 first.format("%-d")
             } else if first.year() == last.year() {
@@ -319,6 +334,13 @@ mod tests {
         let oslo = Tz::Europe__Oslo;
         assert_eq!(when(&one, oslo), "Thu 14 January 2027, 18:00 to 20:00");
         assert_eq!(other_zone(&one, oslo), None);
+        assert_eq!(second_zone(&one, oslo, None), None);
+        assert_eq!(second_zone(&one, oslo, Some(oslo)), None);
+        assert_eq!(
+            second_zone(&one, oslo, Some(Tz::America__New_York)).as_deref(),
+            Some("Thu 14 January 2027, 12:00 to 14:00 in America/New_York")
+        );
+        assert_eq!(zone_place(Tz::America__New_York), "New York");
         let tokyo = Tz::Asia__Tokyo;
         assert_eq!(when(&one, tokyo), "Fri 15 January 2027, 02:00 to 04:00");
         let there = other_zone(&one, tokyo);
@@ -405,5 +427,9 @@ mod tests {
         assert_eq!(week("2027-01-01"), "28 December 2026 to 3 January 2027");
         let month = heading(View::Month, date("2027-01-14"), Weekday::Mon);
         assert_eq!(month, "January 2027");
+        let three = heading(View::ThreeDays, date("2027-01-30"), Weekday::Mon);
+        assert_eq!(three, "30 January to 1 February 2027");
+        let work = heading(View::WorkWeek, date("2027-01-14"), Weekday::Mon);
+        assert_eq!(work, "11 to 15 January 2027");
     }
 }

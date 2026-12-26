@@ -13,6 +13,7 @@ mod detail;
 mod dialogs;
 mod edit;
 mod grid;
+mod keys;
 #[cfg(test)]
 mod layout;
 mod lists;
@@ -207,6 +208,13 @@ impl Shared {
         self.view.set(view);
     }
 
+    /// Shows the next days, or those before.
+    fn turn(mut self, forward: bool) {
+        self.picked.set(None);
+        let day = self.view.peek().turn(*self.day.peek(), forward);
+        self.day.set(day);
+    }
+
     fn ask(mut self, question: Question) {
         self.question.set(Some(question));
     }
@@ -334,6 +342,7 @@ fn Root() -> Element {
     let platform = use_platform();
     use_future(move || follow_accounts(backend.clone(), shared));
     use_future(move || follow_changes(shared));
+    use_future(move || keys::follow(shared));
     use_future(move || async move {
         // A browser may be far from the computer that this runs on.
         if platform == Platform::Desktop {

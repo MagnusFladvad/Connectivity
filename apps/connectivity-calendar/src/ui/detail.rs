@@ -26,6 +26,7 @@ fn Fact(name: String, text: String) -> Element {
 pub(super) fn Detail(shown: Shown) -> Element {
     let mut shared = Shared::use_it();
     let zone = shared.zone();
+    let second = shared.settings.read().second_zone();
     let event = &shown.entry.event;
     let writable = shown.calendar.writable && shown.entry.unreadable.is_none();
     let has_people = event.has_people();
@@ -70,6 +71,10 @@ pub(super) fn Detail(shown: Shown) -> Element {
             dl { class: "facts",
                 Fact { name: "When", text: words::when(event, zone) }
                 Fact { name: "There", text: words::other_zone(event, zone).unwrap_or_default() }
+                Fact {
+                    name: "Your second time zone",
+                    text: words::second_zone(event, zone, second).unwrap_or_default(),
+                }
                 Fact { name: "Repeats", text: repeats }
                 Fact { name: "Calendar", text: shown.calendar.name.clone() }
                 Fact { name: "Account", text: "{shown.account.name}\n{words::service(&shown.account)}" }

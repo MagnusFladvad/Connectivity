@@ -4,10 +4,11 @@
 .calendars > .shown { min-height: 0; overflow: auto; display: flex; flex-direction: column; }
 .calendars > .detail { overflow: auto; background: var(--side); border-left: 1px solid var(--line); padding: 1rem 1.1rem; display: grid; gap: .8rem; align-content: start; }
 .loading { padding: .3rem .9rem; color: var(--quiet); }
-.bar h2 { flex: none; font-size: 1.2rem; }
+.bar h2 { flex: 0 1 auto; font-size: 1.2rem; }
 .bar .input { width: auto; max-width: 14rem; }
 .bar .push { flex: 1; }
-.views { display: flex; gap: .2rem; }
+.views { display: flex; flex-wrap: wrap; gap: .2rem; }
+.views .button { white-space: nowrap; }
 .button[aria-pressed="true"] { background: var(--chosen); border: 2px solid var(--accent); }
 .scroll { overflow: auto; flex: 1; min-height: 0; }
 
@@ -31,7 +32,9 @@
 .event[aria-current] { outline: 3px solid var(--accent); outline-offset: 1px; }
 
 .days { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.dates, .whole, .hours { display: grid; grid-template-columns: 4.5rem repeat(var(--days), minmax(0, 1fr)); min-width: calc(4.5rem + var(--days) * 5.4rem); }
+.dates, .whole, .hours { display: grid; grid-template-columns: calc(var(--clocks) * 4.5rem) repeat(var(--days), minmax(0, 1fr)); min-width: calc(var(--clocks) * 4.5rem + var(--days) * 5.4rem); }
+.clocks { display: grid; grid-template-columns: repeat(var(--clocks), 4.5rem); }
+.clocks span { padding: .4rem .5rem 0 0; text-align: end; color: var(--quiet); font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dates { position: sticky; top: 0; z-index: 2; background: var(--page); border-bottom: 1px solid var(--line); }
 .dates button { min-height: 2.2rem; padding: .3rem .5rem; border: 2px solid transparent; background: none; font-weight: 600; text-align: start; }
 .dates button:hover, .dates .chosen { background: var(--chosen); }
