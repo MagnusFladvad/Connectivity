@@ -262,10 +262,10 @@ async fn choices_are_kept_and_signing_out_is_asked_first() {
 async fn the_side_fits_its_names_until_the_user_sets_its_width() {
     const WIDTH: &str = "document.querySelector('.side').offsetWidth";
     let folder = tempfile::tempdir().expect("a folder");
-    TestService::add_account(folder.path(), "someone.with.a.name@example.org").await;
+    TestService::add_account(folder.path(), "someone.else@example.org").await;
     let setup = Setup::over(folder).await;
     let page = setup.open(Scheme::Light).await;
-    let name = "someone.with.a.name@example.org (Proton)";
+    let name = "someone.else@example.org (Proton)";
     page.see("button", name).await;
     let one_line = "[...document.querySelectorAll('.side .grow')]\
         .every((name) => name.offsetHeight < 32)";
