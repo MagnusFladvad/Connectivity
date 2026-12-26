@@ -18,7 +18,7 @@ version = "0.1.0-alpha"
 dependencies = [
  "account-guard",
  "async-trait",
- "nix",
+ "nix 0.31.4",
  "proton-api",
  "proton-auth",
  "serde",
@@ -999,7 +999,7 @@ dependencies = [
  "axum",
  "clap",
  "dioxus",
- "nix",
+ "nix 0.31.4",
  "oo7",
  "proton-api",
  "proton-auth",
@@ -1035,7 +1035,9 @@ dependencies = [
  "connectivity",
  "dioxus",
  "dirs 7.0.0",
+ "fuser",
  "futures-util",
+ "nix 0.31.4",
  "proton-api",
  "proton-auth",
  "proton-drive",
@@ -2447,6 +2449,21 @@ name = "funty"
 version = "2.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e6d5a32815ae3f33302d95fdcb2ce17862f8c65363dcfd29360480ba1001fc9c"
+
+[[package]]
+name = "fuser"
+version = "0.23.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "312abb68756e6f68014cc95c1399eb559fc3d737b86aa42932b816d08a47c7a8"
+dependencies = [
+ "bitflags 2.13.2",
+ "libc",
+ "log",
+ "nix 0.32.0",
+ "parking_lot",
+ "smallvec",
+ "zerocopy 0.8.66",
+]
 
 [[package]]
 name = "futf"
@@ -4074,6 +4091,19 @@ name = "nix"
 version = "0.31.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2bc81ce8148d3b4f3274da811f11cdd824ae661ee4ef732cdb229825cf5be7f7"
+dependencies = [
+ "bitflags 2.13.2",
+ "cfg-if",
+ "cfg_aliases",
+ "libc",
+ "memoffset",
+]
+
+[[package]]
+name = "nix"
+version = "0.32.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77730ed34f01f4990cb2ea67fec715ecebc6fab9a6396cf83c5529b13f581bdc"
 dependencies = [
  "bitflags 2.13.2",
  "cfg-if",
@@ -8238,7 +8268,7 @@ dependencies = [
  "indexmap",
  "libc",
  "memchr",
- "nix",
+ "nix 0.31.4",
  "typed-path",
  "windows-sys 0.101.0",
  "zeroize",

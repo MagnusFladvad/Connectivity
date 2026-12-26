@@ -1,5 +1,7 @@
 //! Made-up items for the unit tests, and for looking at the layout.
 
+use std::sync::Arc;
+
 use account_guard::State;
 use accounts_client::{AccountId, AccountInfo, Profile, Service, Way};
 
@@ -7,7 +9,8 @@ use tokio::io::{AsyncWrite, AsyncWriteExt};
 
 use crate::{
     Access, Computer, Content, DriveService, Each, Invitation, Invite, Item, ItemId, Kind,
-    LinkSettings, Person, Problem, PublicLink, Role, SavedLink, Sharing, Storage, Version,
+    LinkSettings, OpenFile, Person, Problem, PublicLink, Role, SavedLink, Sharing, Storage,
+    Version,
 };
 
 /// An item with this name, and an ID made of it.
@@ -73,10 +76,23 @@ impl Samples {
             one.changed = 1_760_000_000 - at * 86_400;
             one.touched = one.changed;
             one.created = one.changed;
-            one.size = one.size.map(|_| 1_234_567);
+            one.size = one.size.map(|_| SIZE);
             one.shared = at % 3 == 1;
         }
         items
+    }
+}
+
+/// The content of every made-up file: `0123456789` again and again.
+struct Bytes;
+
+pub(crate) const SIZE: u64 = 1_234_567;
+
+#[async_trait::async_trait]
+impl OpenFile for Bytes {
+    async fn read_at(&self, from: u64, length: usize) -> Result<Vec<u8>, Problem> {
+        let bytes = (from..SIZE).take(length);
+        Ok(bytes.map(|at| b'0' + (at % 10) as u8).collect())
     }
 }
 
@@ -148,6 +164,13 @@ impl DriveService for Samples {
         let text = "A line of text that is long enough to need several lines. ".repeat(20);
         out.write_all(text.as_bytes()).await?;
         Ok(())
+    }
+    async fn open_file(&self, id: &ItemId) -> Result<Arc<dyn OpenFile>, Problem> {
+        match self.item(id).await?.kind {
+            Kind::File => Ok(Arc::new(Bytes)),
+            Kind::Folder => Err(Problem::NotAFile),
+            _ => Err(Problem::OnlyInBrowser),
+        }
     }
     async fn thumbnail(&self, _: &ItemId) -> Result<Option<Vec<u8>>, Problem> {
         Ok(None)

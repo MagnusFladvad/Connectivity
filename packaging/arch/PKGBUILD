@@ -79,6 +79,7 @@ package_connectivity() {
 
 package_connectivity-drive() {
   pkgdesc='Your cloud files, from the accounts in Connectivity'
-  depends+=('connectivity' 'xdg-utils')
+  # fuse3 shows accounts in the file manager.
+  depends+=('connectivity' 'fuse3' 'xdg-utils')
   _package_app connectivity-drive
 }

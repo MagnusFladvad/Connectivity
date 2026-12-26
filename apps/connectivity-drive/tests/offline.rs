@@ -73,11 +73,13 @@ async fn every_page_says_that_the_service_cannot_be_reached() {
 
     // Views of all accounts name each one that failed.
     page.click("button", "Shared, all accounts").await;
-    page.read("one@example.org: Can't reach Proton").await;
-    page.read("two@example.org: Can't reach Proton").await;
+    page.read("one@example.org (Proton): Can't reach Proton")
+        .await;
+    page.read("two@example.org (Proton): Can't reach Proton")
+        .await;
     page.check("shared").await;
-    page.click("button", "two@example.org").await;
-    page.see("list", "two@example.org").await;
+    page.click("button", "two@example.org Proton").await;
+    page.see("list", "two@example.org (Proton)").await;
     page.check("another account").await;
 
     page.click("button", "Settings").await;
@@ -276,8 +278,8 @@ async fn the_same_page_of_another_account_is_read_again() {
     let (_site, page) = setup.open(Scheme::Light).await;
     page.click("button", "Computers").await;
     page.see("heading", "Can't show this").await;
-    page.click("button", "two@example.org").await;
-    page.see("list", "two@example.org").await;
+    page.click("button", "two@example.org Proton").await;
+    page.see("list", "two@example.org (Proton)").await;
     // Both say the same without the service, so the first one gets a mark.
     page.until(
         "a mark",
@@ -286,7 +288,7 @@ async fn the_same_page_of_another_account_is_read_again() {
     .await;
     page.until(
         "the other account's button",
-        "(document.querySelector('[aria-label=\"two@example.org\"] li:nth-child(2) button').click(), true)",
+        "(document.querySelector('[aria-label=\"two@example.org (Proton)\"] li:nth-child(2) button').click(), true)",
     )
     .await;
     page.until(

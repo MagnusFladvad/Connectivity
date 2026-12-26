@@ -53,10 +53,10 @@ pub struct Downloaded {
 }
 
 /// The revision a block belongs to.
-struct RevisionRef {
-    volume: VolumeId,
-    link: LinkId,
-    revision: RevisionId,
+pub(crate) struct RevisionRef {
+    pub volume: VolumeId,
+    pub link: LinkId,
+    pub revision: RevisionId,
 }
 
 type BlockTask = JoinHandle<Result<(Zeroizing<Vec<u8>>, [u8; 32]), DriveError>>;
@@ -308,7 +308,7 @@ fn listed_hash(block: &BlockLocation) -> Result<[u8; 32], DriveError> {
 /// Downloads one block, checks its hash and decrypts it. A block that fails is
 /// fetched again with a fresh link, up to [`BLOCK_TRIES`] times in all; being offline or throttled ends it at once, since the whole download
 /// is retried later.
-async fn fetch_block(
+pub(crate) async fn fetch_block(
     api: Arc<ApiClient>,
     target: Arc<RevisionRef>,
     block: BlockLocation,

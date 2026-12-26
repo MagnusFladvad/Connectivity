@@ -76,7 +76,7 @@ impl Target {
 
     fn name(&self) -> String {
         let folder = self.folders.last().map_or("My files", |(_, name)| name);
-        format!("{}: {folder}", self.account.name)
+        format!("{}: {folder}", self.account.title())
     }
 
     async fn folder(&self, ready: &crate::Ready) -> Result<ItemId, Problem> {
@@ -129,7 +129,7 @@ fn PickFolder(target: Signal<Option<Target>>) -> Element {
                         }
                     },
                     for account in accounts.clone() {
-                        option { key: "{account.id}", value: "{account.id}", selected: account.id == now.account.id, "{account.name}" }
+                        option { key: "{account.id}", value: "{account.id}", selected: account.id == now.account.id, "{account.title()}" }
                     }
                 }
             }
@@ -628,7 +628,7 @@ fn RenameComputer(account: AccountInfo, computer: Computer) -> Element {
 fn RemoveComputer(account: AccountInfo, computer: Computer) -> Element {
     let shared = Shared::use_it();
     let name = computer.name.clone();
-    let in_account = account.name.clone();
+    let in_account = account.title();
     let remove = move |()| {
         let (account, id) = (account.id.clone(), computer.id.clone());
         shared.act("The computer is removed.", async move |ready| {

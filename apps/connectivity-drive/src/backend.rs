@@ -8,6 +8,7 @@ use tempfile::TempDir;
 use tokio::sync::OnceCell;
 
 use crate::files::data_folder;
+use crate::folders::Folders;
 use crate::{Hub, Item, Problem, Transfers};
 
 /// The accounts' files and the transfers, ready to use.
@@ -17,6 +18,8 @@ pub struct Ready {
     pub hub: Arc<Hub>,
     /// The transfers.
     pub transfers: Transfers,
+    /// The accounts in the file manager.
+    pub folders: Folders,
 }
 
 /// The app behind its pages. It connects when it is first needed.
@@ -33,11 +36,12 @@ struct Inner {
 impl Backend {
     /// One that is connected already.
     #[cfg(test)]
-    pub(crate) fn with(hub: Hub) -> Self {
+    pub(crate) fn with(hub: Hub, folders: Folders) -> Self {
         let hub = Arc::new(hub);
         let ready = Ready {
             transfers: Transfers::new(Arc::clone(&hub)),
             hub,
+            folders,
         };
         Self(Arc::new(Inner {
             ready: OnceCell::new_with(Some(ready)),
@@ -53,6 +57,7 @@ impl Backend {
             hub.forget_gone().await?;
             Ok::<_, Problem>(Ready {
                 transfers: Transfers::new(Arc::clone(&hub)),
+                folders: Folders::of(&hub),
                 hub,
             })
         });

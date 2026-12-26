@@ -19,7 +19,7 @@ Each crate says at the top of its `lib.rs` what it is for. In short:
 | Tests against the real Proton | `proton-testkit` |
 | Apps | The folders in `apps/` |
 
-**Apps are written for any service.** Code that only fits one service goes in that service's crates, or behind a `match` on `Service`, which the compiler then shows for every new service. For Connectivity that is: its facts in `Service` (`accounts-client`), its sentences in `services.rs`, and its sign-in in the hub.
+**Apps are written for any service.** Code that only fits one service goes in that service's crates, or behind a `match` on `Service`, which the compiler then shows for every new service. For Connectivity that is: its facts in `Service` (`accounts-client`), its sentences in `services.rs`, and its sign-in in the hub. Drive's code for one service is in a folder of its own, its `services.rs` lists them, and a test fails if any other file names a service.
 
 A service's crates know nothing about the apps, the desktop or how accounts are stored, so they work on any platform. The Proton crates started as [pdsync](https://github.com/MagnusFladvad/pdsync)'s.
 

@@ -35,6 +35,8 @@ glib = "0.18" # the one that dioxus-desktop has
 hex = "0.4.3"
 hmac = "0.12"
 nix = { version = "0.31", default-features = false, features = ["user", "socket"] }
+# Shows online files as a folder. Rust only: it needs the system's `fusermount3`, no C library.
+fuser = "0.23"
 oo7 = { version = "0.6.0", default-features = false, features = ["tokio", "native_crypto"] }
 rand = "0.9"
 reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "rustls-tls", "http2", "stream"] }

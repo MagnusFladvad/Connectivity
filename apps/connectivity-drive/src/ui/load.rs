@@ -40,7 +40,7 @@ impl Loaded {
         let top = Page::Folder(account.id.clone(), None);
         let account = account.clone();
         Self {
-            crumbs: vec![(account.name.clone(), Some(top)), (name.to_owned(), None)],
+            crumbs: vec![(account.title(), Some(top)), (name.to_owned(), None)],
             groups: vec![(
                 None,
                 here(
@@ -57,7 +57,7 @@ impl Loaded {
     fn add(&mut self, title: Option<&'static str>, answer: Together<Item>) {
         self.groups.push((title, here(answer.found)));
         for (account, problem) in answer.failed {
-            let failed = (account.name, problem.to_string());
+            let failed = (account.title(), problem.to_string());
             if !self.failed.contains(&failed) {
                 self.failed.push(failed);
             }
@@ -119,7 +119,7 @@ pub(super) async fn load(ready: Ready, page: Page) -> Result<Loaded, Problem> {
             let mut loaded = Loaded::of_account(&account, "", inside?);
             let of = |id| Page::Folder(account.id.clone(), Some(id));
             loaded.crumbs = vec![(
-                account.name.clone(),
+                account.title(),
                 Some(Page::Folder(account.id.clone(), None)),
             )];
             for folder in above? {

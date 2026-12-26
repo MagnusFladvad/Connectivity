@@ -1,5 +1,8 @@
 //! Proton Drive as a [`DriveService`].
 
+mod index;
+mod problem;
+
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -7,16 +10,19 @@ use std::sync::{Arc, Mutex, PoisonError};
 use async_trait::async_trait;
 use proton_api::{ApiClient, LinkId, ShareId};
 use proton_auth::AccountKeys;
-use proton_drive::{Drive, DriveError, FileContent, Letter, Node, SharedWithMe};
+use proton_drive::{Drive, DriveError, FileContent, FileReader, Letter, Node, SharedWithMe};
 use tokio::io::{AsyncRead, AsyncWrite};
 
+use self::index::Index;
 use crate::Problem;
-use crate::index::{Index, fits};
+use crate::search::fits;
 use crate::service::{
     Access, Computer, Content, DriveService, Each, Invitation, Invite, Item, ItemId, Kind,
-    LinkSettings, Person, PublicLink, Role, SavedLink, Sharing, Storage, Version,
+    LinkSettings, OpenFile, Person, PublicLink, Role, SavedLink, Sharing, Storage, Version,
 };
 
+/// The page with an account's files.
+pub(crate) const WEBSITE: &str = "https://drive.proton.me/";
 /// The scope of the account's own files. Shared items have their share's ID.
 const MINE: &str = "my";
 /// How many recent files are shown.
@@ -238,6 +244,16 @@ fn file_content(content: Content) -> FileContent<Box<dyn AsyncRead + Send + Unpi
     }
 }
 
+/// A file at Proton.
+struct Open(FileReader);
+
+#[async_trait]
+impl OpenFile for Open {
+    async fn read_at(&self, from: u64, length: usize) -> Result<Vec<u8>, Problem> {
+        Ok(self.0.read_at(from, length).await?)
+    }
+}
+
 #[async_trait]
 impl DriveService for Proton {
     fn top(&self) -> ItemId {
@@ -397,6 +413,14 @@ impl DriveService for Proton {
             tracing::warn!(link = %node.link_id, "nothing proves who uploaded a downloaded file");
         }
         Ok(())
+    }
+
+    async fn open_file(&self, id: &ItemId) -> Result<Arc<dyn OpenFile>, Problem> {
+        let (drive, node) = self.node(id).await?;
+        if node.is_proton_doc() {
+            return Err(Problem::OnlyInBrowser);
+        }
+        Ok(Arc::new(Open(drive.open_file(&node).await?)))
     }
 
     async fn thumbnail(&self, id: &ItemId) -> Result<Option<Vec<u8>>, Problem> {

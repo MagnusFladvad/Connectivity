@@ -20,10 +20,10 @@ mod send;
 mod share;
 
 use account_guard::State;
-use accounts_client::{AccountId, AccountInfo, App, Service};
+use accounts_client::{AccountId, AccountInfo, App};
 use app_ui::parts::{
-    Announcement, Button, Card, Frame, Icon, LinkButton, Look, Menu, MenuEntry, Search, SideEntry,
-    Weight,
+    Announcement, Button, Card, Frame, Icon, LinkButton, Look, Menu, MenuEntry, Picture, Search,
+    SideEntry, Weight,
 };
 use app_ui::{Platform, Program, use_platform};
 use dioxus::prelude::*;
@@ -32,6 +32,7 @@ use self::dialogs::{Dialogs, Question};
 use self::listing::Listing;
 use self::manage::{Computers, Overview, TransfersPage, Versions};
 use self::share::SharePage;
+use crate::services::{Feature, has, website};
 use crate::{Backend, Item, ItemId, Problem, Ready, Status, Transfer, written};
 
 /// The app, for a window or a browser.
@@ -86,6 +87,17 @@ impl Page {
             | Self::Share(id, _)
             | Self::Versions(id, _) => Some(id),
             _ => None,
+        }
+    }
+}
+
+impl Page {
+    /// A text that changes with the page. Typing in the search goes on in the
+    /// same one.
+    fn place(&self) -> String {
+        match self {
+            Self::Search(_) => "search".to_owned(),
+            page => format!("{page:?}"),
         }
     }
 }
@@ -221,13 +233,6 @@ impl Shared {
     }
 }
 
-/// The service's own page for files.
-fn website(service: Service) -> &'static str {
-    match service {
-        Service::Proton => "https://drive.proton.me/",
-    }
-}
-
 /// Keeps the accounts current. If the service ends, it's started again.
 async fn follow_accounts(backend: Backend, mut shared: Shared) {
     loop {
@@ -326,6 +331,7 @@ fn Root() -> Element {
         style { {include_str!("drive.css")} }
         Frame {
             title: "Drive",
+            place: page.place(),
             search: rsx! {
                 Search {
                     label: "Search files in all accounts",
@@ -403,11 +409,7 @@ fn Shown(page: Page) -> Element {
             rsx! { Versions { key: "{account}/{item}", account, item } }
         }
         page => {
-            // Typing goes on in the same page.
-            let key = match &page {
-                Page::Search(_) => "search".to_owned(),
-                page => format!("{page:?}"),
-            };
+            let key = page.place();
             rsx! { Listing { key: "{key}", page } }
         }
     };
@@ -534,8 +536,9 @@ fn Side() -> Element {
     let shared = Shared::use_it();
     let page = (shared.page)();
     let accounts = shared.accounts.read().clone();
-    let default = shared.default_account();
-    let mut opened = use_signal(Vec::<AccountId>::new);
+    let default = shared.default_account().map(|account| account.id);
+    // The ones the user opened, or closed if it is the default one.
+    let mut turned = use_signal(Vec::<AccountId>::new);
     let running = shared
         .transfers
         .read()
@@ -554,55 +557,50 @@ fn Side() -> Element {
         let to = Page::Folder(id.clone(), None);
         rsx! {
             SideEntry { label: "My files", current: in_folder, onclick: move |()| shared.go(to.clone()) }
-            {entry("Computers", Page::Computers(id.clone()))}
+            if has(account.service, Feature::Computers) {
+                {entry("Computers", Page::Computers(id.clone()))}
+            }
             {entry("Shared by me", Page::SharedByMe(id.clone()))}
             {entry("Shared with me", Page::SharedWithMe(id.clone()))}
             {entry("Trash", Page::Trash(id.clone()))}
         }
     };
-    let others: Vec<AccountInfo> = accounts
-        .iter()
-        .filter(|account| default.as_ref().is_none_or(|d| d.id != account.id))
-        .cloned()
-        .collect();
+    let is_open = |id: &AccountId| turned.read().contains(id) != (default.as_ref() == Some(id));
     rsx! {
-        if let Some(default) = &default {
+        if !accounts.is_empty() {
             ul {
                 {entry("Recent, all accounts", Page::Recent)}
                 {entry("Shared, all accounts", Page::Shared)}
                 {entry("Deleted, all accounts", Page::Deleted)}
             }
-            h2 { "{default.name}" }
-            ul { {entries(default)} }
-        }
-        if !others.is_empty() {
-            h2 { "Other accounts" }
+            h2 { "Accounts" }
             ul {
-                for account in others {
+                for account in &accounts {
                     li { key: "{account.id}",
                         button {
                             r#type: "button",
-                            "aria-expanded": if opened.read().contains(&account.id) { "true" } else { "false" },
+                            "aria-expanded": if is_open(&account.id) { "true" } else { "false" },
                             onclick: {
                                 let id = account.id.clone();
                                 move |_| {
-                                    let mut opened = opened.write();
-                                    match opened.iter().position(|one| *one == id) {
-                                        Some(at) => drop(opened.remove(at)),
-                                        None => opened.push(id.clone()),
+                                    let mut turned = turned.write();
+                                    match turned.iter().position(|one| *one == id) {
+                                        Some(at) => drop(turned.remove(at)),
+                                        None => turned.push(id.clone()),
                                     }
                                 }
                             },
-                            app_ui::parts::Picture {
-                                icon: if opened.read().contains(&account.id) { Icon::Down } else { Icon::Next },
+                            Picture { icon: Icon::Next }
+                            span { class: "grow",
+                                "{account.name} "
+                                small { "{account.subtitle()}" }
                             }
-                            span { class: "grow", "{account.name}" }
                             if account.state != State::Active {
                                 span { class: "badge", "Stopped" }
                             }
                         }
-                        if opened.read().contains(&account.id) {
-                            ul { class: "indent", "aria-label": "{account.name}", {entries(&account)} }
+                        if is_open(&account.id) {
+                            ul { class: "indent", "aria-label": "{account.title()}", {entries(account)} }
                         }
                     }
                 }

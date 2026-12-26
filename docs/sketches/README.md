@@ -19,6 +19,8 @@ Every app can hold several accounts for each service. The sketches use two for e
 
 ## Options differ between services
 
+The apps are made without knowing which services will be connected. For every feature, ask if any account could have it. If not, it belongs to the service, and the app shows it only for accounts that have it.
+
 - A menu or panel shows only the options that the item's own account has. When items from several accounts are selected, it shows only what all of them have.
 - The sketches named "for each service" put the options of the services next to each other. They are an overview for building the apps, not views in the apps.
 - A service label on a button or setting means that only that service has it. "Paid" means that the service asks for a paid plan.
@@ -309,11 +311,19 @@ Proton Drive, iCloud Drive and OneDrive.
 
 ![Sharing, dark](dark/drive-2-sharing.png)
 
-### Versions, trash, computers and import
+### Versions, trash and computers
 
-![Versions, trash, computers and import, light](light/drive-3-versions-trash.png)
+![Versions, trash and computers, light](light/drive-3-versions-trash.png)
 
-![Versions, trash, computers and import, dark](dark/drive-3-versions-trash.png)
+![Versions, trash and computers, dark](dark/drive-3-versions-trash.png)
+
+### Accounts in the file manager
+
+The folder is read only, and nothing is saved on the computer. It works the same for every service, because it only needs a list of what is in a folder and the content of a file.
+
+![An account in the file manager, light](light/drive-5-file-manager.png)
+
+![An account in the file manager, dark](dark/drive-5-file-manager.png)
 
 ### Drive options for each service
 
