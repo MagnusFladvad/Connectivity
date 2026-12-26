@@ -91,6 +91,8 @@ The same sign-in in the app was tested that day too: one captcha again, both cal
 
 The scope `locked` doesn't last. Later that day, DELETE on a calendar worked 45 seconds into a run and was refused at 83 seconds: `403`, code `9101`, missing scope `locked`.
 
+Proton's web page asks for the password again then (WebClients, `packages/shared/lib/api`). **Not tested yet:** POST `auth/v4/info` as before, then PUT `core/v4/users/unlock` with `ClientEphemeral`, `ClientProof` and `SRPSession` gives `locked` back to the same session. PUT `core/v4/users/lock` gives it up. GET `core/v4/auth/scopes` lists what a session may do.
+
 ### A smaller session from this one
 
 The session from the password can approve one for Drive, as Proton's web page does for the user:

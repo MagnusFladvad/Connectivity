@@ -152,6 +152,18 @@ impl HumanCheck {
 #[derive(Deserialize)]
 struct Empty {}
 
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct Scopes {
+    scopes: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct ServerProof {
+    server_proof: String,
+}
+
 impl ApiClient {
     /// `GET auth/v4/sessions/forks`: starts a sign-in in the browser (no
     /// session needed).
@@ -199,10 +211,48 @@ impl ApiClient {
     }
 
     /// `POST auth/v4/info`: asks what to prove the password with. Never retried.
+    /// If there is a session, the question belongs to it, as in Proton's web page.
     pub async fn password_question(&self, username: &str) -> Result<PasswordQuestion, ApiError> {
         let body = Body::json(&serde_json::json!({ "Username": username }))?;
-        self.call(Method::POST, "auth/v4/info", body, Auth::Password)
-            .await
+        let auth = if self.session().is_some() {
+            Auth::SecondStep
+        } else {
+            Auth::Password
+        };
+        self.call(Method::POST, "auth/v4/info", body, auth).await
+    }
+
+    /// `GET core/v4/auth/scopes`: what the session may do now.
+    pub async fn scopes(&self) -> Result<Vec<String>, ApiError> {
+        let answer: Scopes = self.get("core/v4/auth/scopes").await?;
+        Ok(answer.scopes)
+    }
+
+    /// `PUT core/v4/users/unlock`: proves the password again, for the scope
+    /// `locked`. Returns the server's proof (base64). Never retried.
+    pub async fn password_again(
+        &self,
+        srp_session: &str,
+        client_ephemeral: &str,
+        client_proof: &str,
+    ) -> Result<String, ApiError> {
+        let body = Body::json(&serde_json::json!({
+            "ClientEphemeral": client_ephemeral,
+            "ClientProof": client_proof,
+            "SRPSession": srp_session,
+        }))?;
+        let answer: ServerProof = self
+            .call(Method::PUT, "core/v4/users/unlock", body, Auth::SecondStep)
+            .await?;
+        Ok(answer.server_proof)
+    }
+
+    /// `PUT core/v4/users/lock`: gives the scope `locked` back.
+    pub async fn give_back_locked(&self) -> Result<(), ApiError> {
+        let _: Empty = self
+            .put("core/v4/users/lock", &serde_json::json!({}))
+            .await?;
+        Ok(())
     }
 
     /// `POST auth/v4`: signs in with a password proof. Never retried. The

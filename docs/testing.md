@@ -80,10 +80,10 @@ The receiver may be someone's real account. It only answers these invitations an
 `crates/proton-testkit/tests/password.rs` finds out what a sign-in with the password may read (see [Proton](apis/proton.md#sign-in-with-the-password)). It needs a person at a terminal, so it is run by name:
 
 ```bash
-cargo test -p proton-testkit --test password -- --ignored --nocapture
+cargo test -p proton-testkit --test password a_password_sign_in -- --ignored --nocapture
 ```
 
-It asks for the test account's password at a hidden prompt, and does not keep, print or send it. If Proton wants to know that you are a person, it shows the address of Proton's page for that, and waits. It signs in once per run, at most three times a day, tries nothing again, and signs out at the end.
+It asks for the test account's password at a hidden prompt, and does not keep, print or send it. `the_password_again_unlocks_for_a_while` in the same file proves the password again on Calendar's session, which is thought to allow deleting a calendar. That one has not run yet. If Proton wants to know that you are a person, it shows the address of Proton's page for that, and waits. Run one of the two by name: each proves the password once per run, at most three times a day together, and tries nothing again. The sign-in signs out at the end.
 
 Never use another account, and never cause a block on purpose ([account protection](apis/account-protection.md)).
 
