@@ -1,5 +1,8 @@
 //! Proton Drive as a [`DriveService`].
 
+mod index;
+mod problem;
+
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -10,13 +13,16 @@ use proton_auth::AccountKeys;
 use proton_drive::{Drive, DriveError, FileContent, Letter, Node, SharedWithMe};
 use tokio::io::{AsyncRead, AsyncWrite};
 
+use self::index::Index;
 use crate::Problem;
-use crate::index::{Index, fits};
+use crate::search::fits;
 use crate::service::{
     Access, Computer, Content, DriveService, Each, Invitation, Invite, Item, ItemId, Kind,
     LinkSettings, Person, PublicLink, Role, SavedLink, Sharing, Storage, Version,
 };
 
+/// The page with an account's files.
+pub(crate) const WEBSITE: &str = "https://drive.proton.me/";
 /// The scope of the account's own files. Shared items have their share's ID.
 const MINE: &str = "my";
 /// How many recent files are shown.

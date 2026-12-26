@@ -10,7 +10,8 @@ use futures_util::future::join_all;
 use tokio::sync::Mutex;
 
 use crate::files::write_private;
-use crate::{DriveService, Invitation, Item, Problem, Proton};
+use crate::services::{self, Opening};
+use crate::{DriveService, Invitation, Item, Problem};
 
 /// A view of several accounts together.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -161,10 +162,14 @@ impl Hub {
     }
 
     async fn open(&self, account: &AccountId) -> Result<Arc<dyn DriveService>, Problem> {
-        let (api, keys) = self.accounts.proton(account).await?;
-        let index = self.folder.join(format!("index-{account}.json"));
-        let proton = Proton::open(api, &keys, &self.client_uid()?, Some(index)).await?;
-        Ok(Arc::new(proton))
+        let service = self.find_account(&account.0).await?.service;
+        let with = Opening {
+            accounts: &self.accounts,
+            account,
+            client_uid: &self.client_uid()?,
+            index: self.folder.join(format!("index-{account}.json")),
+        };
+        services::open(service, with).await
     }
 
     /// The page of an item at its service. Nothing is opened for it.
@@ -271,7 +276,7 @@ impl Hub {
             // Best first in each account already, and the sort keeps that.
             View::Search(text) => {
                 let words: Vec<String> = text.split_whitespace().map(str::to_lowercase).collect();
-                found.sort_by_key(|(_, item)| crate::index::fits(&item.name, &words));
+                found.sort_by_key(|(_, item)| crate::search::fits(&item.name, &words));
             }
         }
         Ok(together)

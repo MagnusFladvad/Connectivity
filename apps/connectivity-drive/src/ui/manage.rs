@@ -7,7 +7,8 @@ use dioxus::prelude::*;
 
 use super::detail::{Download, Inside};
 use super::load::use_loaded;
-use super::{Here, ManageAccounts, Page, Question, Shared, website};
+use super::{Here, ManageAccounts, Page, Question, Shared};
+use crate::services::website;
 use crate::{IfTaken, ItemId, Job, Problem, Status, Transfer};
 
 /// What to show until an answer is there, or when there is none.
@@ -77,7 +78,7 @@ pub fn Versions(account: AccountId, item: ItemId) -> Element {
                                                     let files = ready.hub.files(&here.account.id).await?;
                                                     files.restore_version(&here.item.id, &version).await
                                                 });
-                                                // Proton takes a few seconds.
+                                                // The service may take a few seconds.
                                                 shared.say("Restoring.");
                                             }
                                         },

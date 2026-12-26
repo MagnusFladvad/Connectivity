@@ -19,6 +19,8 @@ Each crate says at the top of its `lib.rs` what it is for. In short:
 | Tests against the real Proton | `proton-testkit` |
 | Apps | The folders in `apps/` |
 
+An app doesn't know which services there are. Drive's code for one service is in a folder of its own, `services.rs` lists them, and a test fails if any other file names a service.
+
 A service's crates know nothing about the apps, the desktop or how accounts are stored, so they work on any platform. The Proton crates started as [pdsync](https://github.com/MagnusFladvad/pdsync)'s.
 
 ## The Accounts service

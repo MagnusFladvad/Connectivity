@@ -11,13 +11,15 @@ Google is in Mail only, as Gmail. Its calendar, contacts, tasks, notes, files an
 Every app can hold several accounts for each service. The sketches use two for each.
 
 - **See:** each app opens with everything from all accounts together. The sidebar lists every account, and a menu above the list narrows it to one. Drive opens the default account instead, because folders from different accounts do not mix well. It has combined views for recent, shared and deleted files.
-- **Tell apart:** each item carries its account's name, such as "Proton Work". The user can change the name in Accounts.
+- **Tell apart:** Drive shows each account's address and service. In the other sketches each item carries its account's name, such as "Proton Work". The user can change the name in Accounts.
 - **Create:** a new message, event, contact, task, note, upload or album shows which account it goes to, and the user can change it. Accounts holds the default for each app. A reply uses the address that received the mail.
 - **Move:** something can be copied or moved to another account. The app first says what would be lost, because the services differ.
 - **Settings:** they belong to one account at a time.
 - **Problems:** when one account fails, the others keep working.
 
 ## Options differ between services
+
+The apps are made without knowing which services will be connected. For every feature, ask if any account could have it. If not, it belongs to the service, and the app shows it only for accounts that have it.
 
 - A menu or panel shows only the options that the item's own account has. When items from several accounts are selected, it shows only what all of them have.
 - The sketches named "for each service" put the options of the services next to each other. They are an overview for building the apps, not views in the apps.
@@ -312,11 +314,19 @@ Proton Drive, iCloud Drive and OneDrive.
 
 ![Sharing, dark](dark/drive-2-sharing.png)
 
-### Versions, trash, computers and import
+### Versions, trash and computers
 
-![Versions, trash, computers and import, light](light/drive-3-versions-trash.png)
+![Versions, trash and computers, light](light/drive-3-versions-trash.png)
 
-![Versions, trash, computers and import, dark](dark/drive-3-versions-trash.png)
+![Versions, trash and computers, dark](dark/drive-3-versions-trash.png)
+
+### Accounts in the file manager
+
+Not built yet. The folder is read only, and nothing is saved on the computer. It works the same for every service, because it only needs a list of what is in a folder and the content of a file.
+
+![An account in the file manager, light](light/drive-5-file-manager.png)
+
+![An account in the file manager, dark](dark/drive-5-file-manager.png)
 
 ### Drive options for each service
 

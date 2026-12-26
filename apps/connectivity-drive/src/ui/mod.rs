@@ -20,7 +20,7 @@ mod send;
 mod share;
 
 use account_guard::State;
-use accounts_client::{AccountId, AccountInfo, App, Service};
+use accounts_client::{AccountId, AccountInfo, App};
 use app_ui::parts::{
     Announcement, Button, Card, Frame, Icon, LinkButton, Look, Menu, MenuEntry, Search, SideEntry,
     Weight,
@@ -32,6 +32,7 @@ use self::dialogs::{Dialogs, Question};
 use self::listing::Listing;
 use self::manage::{Computers, Overview, TransfersPage, Versions};
 use self::share::SharePage;
+use crate::services::website;
 use crate::{Backend, Item, ItemId, Problem, Ready, Status, Transfer, written};
 
 /// The app, for a window or a browser.
@@ -218,13 +219,6 @@ impl Shared {
         let here = self.page.read().account().cloned();
         here.and_then(|id| self.account(&id))
             .or_else(|| self.default_account())
-    }
-}
-
-/// The service's own page for files.
-fn website(service: Service) -> &'static str {
-    match service {
-        Service::Proton => "https://drive.proton.me/",
     }
 }
 

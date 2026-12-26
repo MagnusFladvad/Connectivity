@@ -1,5 +1,5 @@
-//! What Drive needs from a service, without a word about which one. Proton
-//! implements it in [`crate::proton`]; others plug in the same way.
+//! What Drive needs from a service, without a word about which one.
+//! `services.rs` lists the ones there are.
 
 use std::fmt;
 use std::str::FromStr;
@@ -156,8 +156,8 @@ pub enum Role {
 pub enum Access {
     /// They can open the item.
     Has,
-    /// They were invited and haven't accepted. Proton doesn't tell the owner if
-    /// they declined.
+    /// They were invited and haven't accepted. Not every service tells the
+    /// owner if they declined.
     Invited,
     /// They were invited but have no account at the service yet.
     NeedsAccount,

@@ -579,23 +579,23 @@ The steps of signing in happen in the browser, so the sketch only names them. **
 |---|---|---|---|---|---|---|
 | ☑ | Search | Yes | Yes |  | Yes | [Files and folders](README.md#files-and-folders) |
 | ☑ | Others can upload with a folder link | Yes, not confirmed |  |  |  | [Sharing](README.md#sharing) |
-| ☑ | Upload and download progress | Yes | Yes |  | Yes | [Versions, trash, computers and import](README.md#versions-trash-computers-and-import) |
-| ☑ | Preview or download an older version | Yes, paid |  |  | Yes, not confirmed | [Versions, trash, computers and import](README.md#versions-trash-computers-and-import) |
+| ☑ | Upload and download progress | Yes | Yes |  | Yes | [Versions, trash and computers](README.md#versions-trash-and-computers) |
+| ☑ | Preview or download an older version | Yes, paid |  |  | Yes, not confirmed | [Versions, trash and computers](README.md#versions-trash-and-computers) |
 | ☑ | Preview | Yes | Yes |  | Yes | [Files and folders](README.md#files-and-folders) |
 | ☑ | Download | Yes | Yes |  | Yes | [Files and folders](README.md#files-and-folders) |
-| ☑ | Rename | Yes | Yes |  | Yes | [Files and folders](README.md#files-and-folders) |
-| ☑ | Move to folder | Yes | Yes |  | Yes | [Files and folders](README.md#files-and-folders) |
-| ☑ | Make a copy | Yes | Yes |  | Yes | [Files and folders](README.md#files-and-folders) |
-| ☑ | Copy link | Yes | Yes |  | Yes | [Files and folders](README.md#files-and-folders) |
+| ☑ | Rename | Yes | Yes |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
+| ☑ | Move to folder | Yes | Yes |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
+| ☑ | Make a copy | Yes | Yes |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
+| ☑ | Copy link | Yes | Yes |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
 | ☑ | Email file |  | Yes |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
 | ☑ | Add to favorites |  | Yes |  |  | [Drive options for each service](README.md#drive-options-for-each-service) |
-| ☑ | Version history | Yes, paid |  |  | Yes | [Files and folders](README.md#files-and-folders) |
-| ☑ | Details | Yes | Yes |  | Yes | [Files and folders](README.md#files-and-folders) |
-| ☑ | Checksum | Yes, not confirmed |  |  |  | [Files and folders](README.md#files-and-folders) |
-| ☑ | Delete | Yes | Yes |  | Yes | [Files and folders](README.md#files-and-folders) |
-| ☑ | Upload files and folders | Yes | Yes |  | Yes | [Files and folders](README.md#files-and-folders) |
-| ☑ | New folder | Yes | Yes |  | Yes | [Files and folders](README.md#files-and-folders) |
-| ☑ | New document or spreadsheet | Yes |  |  |  | [Files and folders](README.md#files-and-folders) |
+| ☑ | Version history | Yes, paid |  |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
+| ☑ | Details | Yes | Yes |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
+| ☑ | Checksum | Yes, not confirmed |  |  |  | [Drive options for each service](README.md#drive-options-for-each-service) |
+| ☑ | Delete | Yes | Yes |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
+| ☑ | Upload files and folders | Yes | Yes |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
+| ☑ | New folder | Yes | Yes |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
+| ☑ | New document or spreadsheet | Yes |  |  |  | [Drive options for each service](README.md#drive-options-for-each-service) |
 | ☑ | New Word, Excel or PowerPoint file |  |  |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
 | ☑ | My files | Yes | Yes |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
 | ☑ | Recents |  | Yes |  | Yes, not confirmed | [Drive options for each service](README.md#drive-options-for-each-service) |
