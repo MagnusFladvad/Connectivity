@@ -1,10 +1,13 @@
 # Maintainer: Magnus <https://github.com/MagnusFladvad>
 #
-# One recipe, one package per app (docs/packaging.md). The apps share most of
-# their code, so they are compiled together and packaged separately.
+# One recipe: one package per app, and `connectivity`, which installs them all
+# (docs/packaging.md). The apps share most of their code, so they are compiled
+# together and packaged separately.
+
+_apps=('connectivity-accounts' 'connectivity-drive')
 
 pkgbase=connectivity
-pkgname=('connectivity-accounts')
+pkgname=('connectivity' "${_apps[@]}")
 pkgver=0.1.0_alpha.r0.g0000000
 pkgrel=1
 arch=('x86_64')
@@ -45,7 +48,7 @@ build() {
   cd "$pkgbase"
   export RUSTUP_TOOLCHAIN=stable
   export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$srcdir/target}"
-  cargo build --frozen --release "${pkgname[@]/#/--package=}"
+  cargo build --frozen --release "${_apps[@]/#/--package=}"
 }
 
 # Installs one app: its program, then the launcher, icons and license that the
@@ -56,8 +59,21 @@ _package_app() {
   "$program" package-files "$pkgdir"
 }
 
+# No files of its own: it brings every app, and new ones with an update.
+package_connectivity() {
+  pkgdesc='All Connectivity apps'
+  arch=('any')
+  depends=("${_apps[@]}")
+}
+
 package_connectivity-accounts() {
   pkgdesc='Sign in to your services once, for all Connectivity apps'
   optdepends=('kwallet: keeps your sign-ins in the keyring (or gnome-keyring)')
   _package_app connectivity-accounts
+}
+
+package_connectivity-drive() {
+  pkgdesc='Your cloud files, from the accounts in Connectivity Accounts'
+  depends+=('connectivity-accounts' 'xdg-utils')
+  _package_app connectivity-drive
 }
