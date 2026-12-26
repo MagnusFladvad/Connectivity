@@ -17,7 +17,7 @@ Not built yet: other services, the browser's existing login, and showing a servi
 
 ## Signing in
 
-Choose **Add account**, pick the service, and type the address and the password. That one sign-in is for every app. Accounts are shown with their service, such as "me@example.org (Proton)", because one address can be at several.
+Choose **Add account**, pick the service, and type the address and the password. That one sign-in is for every app. Accounts are shown with their service, such as "jo@example.org (Proton)", because one address can be at several.
 
 ### Proton
 

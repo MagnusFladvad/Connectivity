@@ -1,4 +1,4 @@
-//! The window, which is also the web page (docs/sketches, connectivity-1 to -3, accounts-7 and -8).
+//! The window, which is also the web page (docs/sketches, connectivity-1 to -3, -6 and -7).
 
 #![allow(
     unused_qualifications,
