@@ -44,6 +44,16 @@ cargo test --workspace -- --ignored --test-threads=1
 | A key dated after Proton's own time, which Proton refuses | `crates/proton-drive/tests/live_clock.rs` |
 | Taken names, changes from elsewhere, deleted items, broken-off uploads, unfinished drafts, wrong use | `crates/proton-drive/tests/live_refusals.rs` |
 
+### A sign-in with the password
+
+`crates/proton-testkit/tests/password.rs` finds out what a sign-in with the password may read (see [Proton](apis/proton.md#sign-in-with-the-password)). It needs a person at a terminal, so it is run by name:
+
+```bash
+cargo test -p proton-testkit --test password -- --ignored --nocapture
+```
+
+It asks for the test account's password at a hidden prompt, and does not keep, print or send it. If Proton wants to know that you are a person, it shows the address of Proton's page for that, and waits. It signs in once per run, at most three times a day, tries nothing again, and signs out at the end.
+
 Never use another account, and never cause a block on purpose ([account protection](apis/account-protection.md)).
 
 ## What is not tested

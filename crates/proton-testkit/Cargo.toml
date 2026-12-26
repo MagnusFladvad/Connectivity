@@ -16,5 +16,12 @@ proton-auth.workspace = true
 proton-drive.workspace = true
 rand.workspace = true
 
+[dev-dependencies]
+account-guard.workspace = true
+async-trait.workspace = true
+rpassword.workspace = true
+tokio.workspace = true
+zeroize.workspace = true
+
 [lints]
 workspace = true

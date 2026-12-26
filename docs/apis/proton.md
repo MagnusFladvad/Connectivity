@@ -53,6 +53,33 @@ Decision (Magnus, 2026-12-24): use our own honest name, and otherwise behave lik
 
 The [Drive SDK guidelines](https://github.com/ProtonDriveApps/sdk#usage-guidelines-for-personal-projects) require this for Drive. They allow personal, non-commercial projects, ask for `x-pm-appversion: external-drive-{name}@{semver}-{channel}`, and forbid posing as an official client. They also say the SDK is not yet ready for third-party production use. We have not found an equivalent published rule for Mail, Calendar or Contacts.
 
+### Sign-in with the password
+
+The sign-in in the browser gives a session that may only read Drive, so Mail and Calendar need this one. No app of ours uses it yet. The steps are from [go-proton-api](https://github.com/ProtonMail/go-proton-api), which Proton Mail Bridge signs in with (Read 2026-12-26):
+
+1. POST `auth/v4/info` with `Username`. The answer has `Version`, `Modulus` (signed by Proton), `ServerEphemeral`, `Salt` and `SRPSession`.
+2. The app works out a proof of the password (SRP). The password itself is never sent.
+3. POST `auth/v4` with `Username`, `ClientEphemeral`, `ClientProof` and `SRPSession`. The answer has the tokens, `Scope` (what the session may do), `ServerProof`, `2FA` and `PasswordMode` (2 if a second password opens the keys). The app must check `ServerProof`.
+4. GET `core/v4/keys/salts` gives the salts that turn the password into the one that opens the keys.
+
+If Proton asks whether a person is there (code `9001`), `Details` has `HumanVerificationMethods` and `HumanVerificationToken`. Bridge shows the user `https://verify.proton.me/?methods=…&token=…`, and then sends steps 1 to 3 again, with the token in `x-pm-human-verification-token` and the methods in `x-pm-human-verification-token-type`.
+
+Bridge names itself in `x-pm-appversion`, and that name is not ours to use. We send `Other`, and our own name in `User-Agent`, to `https://mail-api.proton.me/`.
+
+Tested 2026-12-26, one sign-in on the test account (free, no second step at sign-in, one password):
+
+| Step | Answer |
+| --- | --- |
+| Sign-in | Code `9001` with the method `captcha`. After the user answered it on Proton's page, the same steps with its token gave a session |
+| `Scope` | `full locked self payments keys parent user loggedin nondelinquent mail vpn calendar drive docs pass verified settings wallet lumo meet` |
+| `calendar/v1/user-settings`, `mail/v4/messages/count` | Answered. The browser's session is refused both |
+| `core/v4/keys/salts` | Answered, and the password opens the keys |
+| DELETE `auth/v4` | Answered |
+
+This session may do nearly everything in the account, so it needs more care than the browser's. Not tested: an account with a second step or a second password, a wrong password, and how long the session lasts.
+
+How to run the test: [Testing](../testing.md#a-sign-in-with-the-password).
+
 ### Pacing
 
 - Changes are fetched through an event feed: get the latest event ID once, then ask for what came after it (Observed).
