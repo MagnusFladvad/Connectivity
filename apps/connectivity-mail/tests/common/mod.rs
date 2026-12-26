@@ -140,7 +140,16 @@ impl Live {
         // A mail may still be on its way, so it takes two looks without any.
         let mut empty = 0;
         for _ in 0..20 {
-            let found = self.all(mail).await?;
+            // Proton's search lists a deleted mail a little longer. Asked by
+            // its ID, Proton knows, and says where the others are now.
+            let mut found = Vec::new();
+            for listed in self.all(mail).await? {
+                match mail.mail(&listed.id).await {
+                    Ok(now) => found.push(now),
+                    Err(Problem::Gone) => {}
+                    Err(problem) => return Err(problem),
+                }
+            }
             if found.is_empty() {
                 empty += 1;
                 if empty == 2 {

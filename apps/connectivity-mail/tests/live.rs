@@ -222,6 +222,22 @@ async fn a_mail_is_sorted_and_deleted() {
         let gone = s.mail.mail(&mail.id).await;
         assert_eq!(gone.expect_err("is gone"), Problem::Gone);
         assert!(s.mail.read(&mail.id).await.is_err());
+
+        // How long the lists that a user looks at still have it.
+        let word = Query {
+            subject: Some(s.word.clone()),
+            ..Query::role(Role::All)
+        };
+        for (what, query) in [("the trash", Query::role(Role::Trash)), ("a search", word)] {
+            let since = std::time::Instant::now();
+            soon("a deleted mail leaves the lists", async || {
+                let listed = s.mail.list(&query).await.expect("lists").mails;
+                !listed.iter().any(|one| one.id == mail.id)
+            })
+            .await;
+            let seconds = since.elapsed().as_secs();
+            println!("ANSWER {what} lists a deleted mail for {seconds} s more");
+        }
     })
     .await;
 }
