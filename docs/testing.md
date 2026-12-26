@@ -19,7 +19,8 @@ These send nothing to Proton. They need Chromium or Chrome for the pages, found 
 | Encryption | With new keys. Damaged data must give errors, not crashes |
 | The Accounts service | Over its real socket: restarts, lost connections, a block in one app stopping the others, a service that can't be reached |
 | Pages | In a real browser, from the program itself to the service. Controls are found by role and name, as a screen reader finds them |
-| Accessibility | On every page the tests open: names, headings, contrast, target size, and no sideways scrolling at 320 pixels. The colors are also checked in `app-ui` |
+| Accessibility | On every page the tests open: names, headings, contrast, target size, and nothing wider than its place at five window sizes from 320 to 1920 pixels. The colors are also checked in `app-ui` |
+| Drive's layout | `apps/connectivity-drive/src/ui/layout.rs` opens every kind of page with two accounts and long names, at the same sizes. Its files are made up, so it tests only the layout, nothing about a service. Set `CONNECTIVITY_PICTURES` to a folder to save a picture of each page |
 | The web page's lock | Without the key, with a wrong key, and from another site |
 | Commands and MCP | Every command and every tool of an app, by running the program. The protocol itself in `app-mcp` |
 | Drive's window | It opens, on a screen nobody sees (`xvfb-run` and `xdotool`) |

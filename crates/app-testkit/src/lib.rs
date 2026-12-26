@@ -119,6 +119,16 @@ fn browser_file() -> PathBuf {
         .expect("these tests need Chromium or Chrome; CONNECTIVITY_BROWSER can name its program")
 }
 
+/// The windows that [`Page::check`] tries: a whole large screen, a laptop, half
+/// a screen, and a phone or very large text (WCAG 1.4.10).
+pub const SIZES: [(i64, i64); 5] = [
+    (1920, 960),
+    (1440, 860),
+    (1100, 700),
+    (960, 860),
+    (320, 900),
+];
+
 impl Page {
     /// Opens a link in a new browser with an empty profile.
     ///
@@ -537,12 +547,11 @@ impl Page {
             }
         }
         wrong += &self.ask(include_str!("check.js")).await;
-        self.resize(320, 900).await;
-        let width = self
-            .ask("String(document.documentElement.scrollWidth)")
-            .await;
-        if width != "320" {
-            let _ = writeln!(wrong, "it is {width} pixels wide in a window of 320");
+        for (width, height) in SIZES {
+            self.resize(width, height).await;
+            for line in self.ask(include_str!("fits.js")).await.lines() {
+                let _ = writeln!(wrong, "in a window of {width}: {line}");
+            }
         }
         self.resize(1440, 860).await;
         assert!(wrong.is_empty(), "{place}:\n{wrong}");
