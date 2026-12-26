@@ -64,6 +64,16 @@ cargo test --workspace -- --ignored --test-threads=1
 
 The receiver may be someone's real account. It only answers these invitations and reads what the test shares, by its ID. Nothing else in it is listed, and nothing is written to it.
 
+### A sign-in with the password
+
+`crates/proton-testkit/tests/password.rs` finds out what a sign-in with the password may read (see [Proton](apis/proton.md#sign-in-with-the-password)). It needs a person at a terminal, so it is run by name:
+
+```bash
+cargo test -p proton-testkit --test password -- --ignored --nocapture
+```
+
+It asks for the test account's password at a hidden prompt, and does not keep, print or send it. If Proton wants to know that you are a person, it shows the address of Proton's page for that, and waits. It signs in once per run, at most three times a day, tries nothing again, and signs out at the end.
+
 Never use another account, and never cause a block on purpose ([account protection](apis/account-protection.md)).
 
 CI never runs these tests, because it has no account to sign in with. They run only by hand, so a green pull request says nothing about them.
@@ -77,6 +87,7 @@ CI never runs these tests, because it has no account to sign in with. They run o
 - **A file of more than 20 blocks** (80 MB), where the list of blocks comes in several parts.
 - **Drive as the one who receives:** answering invitations, using, copying and leaving shared items in the app itself. The receiver is a real account, so the app must not look into it. The calls below the app are tested.
 - **Copying between two accounts.** It needs a second account to write to.
+- **Taking back an invitation that was declined.** The test is written but has not run, because each run sends an email.
 - **Letting in someone who made an account after the invitation.** It needs a new person each time.
 - **"Empty the trash".** The test account's trash holds other things. It deletes the items it lists, as "Delete forever" does, and that is tested.
 - **Online documents.** Only Proton's own page makes them.

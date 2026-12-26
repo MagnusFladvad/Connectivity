@@ -25,6 +25,7 @@ zeroize.workspace = true
 
 [dev-dependencies]
 proton-rpgp.workspace = true
+proton-srp.workspace = true
 
 [lints]
 workspace = true

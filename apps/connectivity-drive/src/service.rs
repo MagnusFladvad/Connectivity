@@ -156,7 +156,8 @@ pub enum Role {
 pub enum Access {
     /// They can open the item.
     Has,
-    /// They were invited and haven't answered.
+    /// They were invited and haven't accepted. Proton doesn't tell the owner if
+    /// they declined.
     Invited,
     /// They were invited but have no account at the service yet.
     NeedsAccount,
