@@ -667,6 +667,35 @@ async fn a_link_can_be_followed() {
 
 #[tokio::test]
 #[ignore = "calls Proton, on the test account"]
+async fn long_stretches_show_everything_once() {
+    in_test_calendar(async |calendars, id| {
+        let mut yearly = dinner();
+        yearly.title = "Yearly".to_owned();
+        yearly.repeat = Some("FREQ=YEARLY".parse().expect("a rule"));
+        let mut late = dinner();
+        late.title = "Late".to_owned();
+        late.start = time("2031-02-10 18:00");
+        late.end = time("2031-02-10 20:00");
+        for event in [yearly, late] {
+            calendars.create(id, event).await.expect("makes");
+        }
+        // In parts of 93 days, and so long that every event is read instead.
+        for (first, last, expected) in [
+            ("2030-06-01", "2031-03-31", 2),
+            ("2030-01-01", "2033-12-31", 5),
+        ] {
+            let found = reader().await.events(id, day(first), day(last), ZONE).await;
+            let found = found.unwrap_or_else(|error| panic!("{first} to {last}: {error}"));
+            assert_eq!(found.len(), expected, "{first} to {last}");
+        }
+        let whole = reader().await.everything(id).await.expect("reads all");
+        assert_eq!(whole.len(), 2);
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "calls Proton, on the test account"]
 async fn a_color_of_its_own_needs_a_paid_plan() {
     in_test_calendar(async |calendars, id| {
         let mut event = dinner();

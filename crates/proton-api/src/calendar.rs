@@ -12,6 +12,8 @@ use crate::{AddressId, ApiClient, ApiError, CalendarEventId, CalendarId, encode_
 
 /// Most events in one answer.
 pub const EVENTS_PAGE: usize = 100;
+/// Most days in one [`EventsWindow`]. Proton refuses more with code 2000.
+pub const WINDOW_DAYS: i64 = 93;
 /// Most events in one import call (Proton's web app).
 pub const IMPORT_BATCH: usize = 10;
 
@@ -821,6 +823,16 @@ impl ApiClient {
              &Type={kind}&Page={page}&PageSize={EVENTS_PAGE}&MetaDataOnly=0"
         ))
         .await
+    }
+
+    /// `GET calendar/v1/{id}/events` without a window: a page of all events.
+    pub async fn all_calendar_events(
+        &self,
+        id: &CalendarId,
+        page: usize,
+    ) -> Result<Vec<CalendarEvent>, ApiError> {
+        let path = format!("calendar/v1/{id}/events?Page={page}&PageSize={EVENTS_PAGE}");
+        Ok(self.get::<EventsPage>(&path).await?.events)
     }
 
     /// `GET calendar/v1/{id}/events/{event}`: one event.

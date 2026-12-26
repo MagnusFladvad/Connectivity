@@ -42,7 +42,7 @@ pub use calendar::{
     CalendarUserSettings, ChangedEvent, EVENTS_PAGE, EventAlert, EventAttendee, EventChange,
     EventContent, EventPart, EventSync, EventsKind, EventsPage, EventsWindow, HolidaysCalendar,
     IMPORT_BATCH, JoinCalendar, MemberChange, MemberPassphrase, MovedEvent, NewCalendar,
-    NewCalendarKeys, NewEventPart, PublicSessionKey, SettingsChange, SplitMessage,
+    NewCalendarKeys, NewEventPart, PublicSessionKey, SettingsChange, SplitMessage, WINDOW_DAYS,
 };
 pub use changes::{
     CopyLink, CreateFolder, MOVE_BATCH, MoveItem, MoveMultiple, RenameLink, TRASH_BATCH,

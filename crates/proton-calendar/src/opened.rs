@@ -6,7 +6,7 @@ use calendar_data::{Moment, Occurrence, Tz, occurrences, same};
 use chrono::{Duration, NaiveDate};
 use proton_api::{
     AddressId, ApiClient, ApiError, CalendarEvent, CalendarEventId, CalendarId, CalendarKind,
-    CalendarSettings, EventChange, EventsKind, EventsWindow,
+    CalendarSettings, EVENTS_PAGE, EventChange, EventsKind, EventsWindow, WINDOW_DAYS,
 };
 use proton_auth::AccountKeys;
 use proton_crypto::{PrivateKey, open_calendar_passphrase, unlock_calendar_key};
@@ -17,6 +17,10 @@ use crate::{CalendarError, parts};
 
 /// More changes than this are read again as whole pages, not one by one.
 const MOST_CHANGES: usize = 30;
+
+/// More stretches of days than this, and reading every event takes fewer
+/// requests.
+const MOST_STRETCHES: usize = 5;
 
 /// An event that was read, and what it was read from.
 #[derive(Clone, Debug)]
@@ -161,13 +165,19 @@ impl Opened {
         let Some((from, to)) = self.missing(first, last) else {
             return Ok(());
         };
+        let stretches = stretches(from, to);
+        if stretches.len() > MOST_STRETCHES {
+            return self.load_everything(api, account, signers).await;
+        }
         self.start(api).await?;
-        let window = window(from, to);
-        let asked = EventsKind::ALL.map(|kind| pages(api, &self.id, &window, kind));
-        let answers = futures_util::future::try_join_all(asked).await?;
-        let events = answers.into_iter().flatten().collect();
-        self.keep_all(api, account, signers, events).await?;
-        self.note(from, to);
+        for (from, to) in stretches {
+            let window = window(from, to);
+            let asked = EventsKind::ALL.map(|kind| pages(api, &self.id, &window, kind));
+            let answers = futures_util::future::try_join_all(asked).await?;
+            let events = answers.into_iter().flatten().collect();
+            self.keep_all(api, account, signers, events).await?;
+            self.note(from, to);
+        }
         Ok(())
     }
 
@@ -182,14 +192,14 @@ impl Opened {
             return Ok(());
         }
         self.start(api).await?;
-        // The dates Proton's web app takes. Nothing starts before them.
-        let day = |year, month, day| NaiveDate::from_ymd_opt(year, month, day).unwrap_or_default();
-        let window = window(day(1970, 1, 1), day(2037, 12, 31));
-        let kinds = [EventsKind::TimedInside, EventsKind::DaysInside];
-        let asked = kinds.map(|kind| pages(api, &self.id, &window, kind));
-        let answers = futures_util::future::try_join_all(asked).await?;
-        let events = answers.into_iter().flatten().collect();
-        self.keep_all(api, account, signers, events).await?;
+        for page in 0.. {
+            let events = api.all_calendar_events(&self.id, page).await?;
+            let count = events.len();
+            self.keep_all(api, account, signers, events).await?;
+            if count < EVENTS_PAGE {
+                break;
+            }
+        }
         self.everything = true;
         Ok(())
     }
@@ -355,6 +365,18 @@ impl Opened {
     }
 }
 
+/// These days in parts that Proton takes in one request.
+fn stretches(first: NaiveDate, last: NaiveDate) -> Vec<(NaiveDate, NaiveDate)> {
+    let mut parts = Vec::new();
+    let mut from = first;
+    while from <= last {
+        let to = last.min(from + Duration::days(WINDOW_DAYS - 1));
+        parts.push((from, to));
+        from = to + Duration::days(1);
+    }
+    parts
+}
+
 fn window(first: NaiveDate, last: NaiveDate) -> EventsWindow {
     let midnight = |day: NaiveDate| Moment::Day(day).instant(Tz::UTC).timestamp();
     EventsWindow {
@@ -380,4 +402,28 @@ async fn pages(
         }
     }
     Ok(events)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn days_are_asked_for_in_parts_that_proton_takes() {
+        let day = |text: &str| text.parse::<NaiveDate>().expect("a day");
+        let one = stretches(day("2030-01-01"), day("2030-04-03"));
+        assert_eq!(one, [(day("2030-01-01"), day("2030-04-03"))]);
+        let two = stretches(day("2030-01-01"), day("2030-04-04"));
+        assert_eq!(
+            two,
+            [
+                (day("2030-01-01"), day("2030-04-03")),
+                (day("2030-04-04"), day("2030-04-04")),
+            ]
+        );
+        for (first, last) in two {
+            let asked = window(first, last);
+            assert!(asked.end - asked.start <= WINDOW_DAYS * 24 * 60 * 60);
+        }
+    }
 }

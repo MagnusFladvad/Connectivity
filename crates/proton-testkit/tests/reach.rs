@@ -42,8 +42,13 @@ async fn read(api: &ApiClient, label: &str, path: &str) -> Result<Value, String>
             println!("ANSWER {label}: ok, {}", names(&answer));
             Ok(answer)
         }
-        Err(ApiError::Api { status, code, .. }) => Err(format!(
-            "{label}: refused with status {status}, code {code}"
+        Err(ApiError::Api {
+            status,
+            code,
+            message,
+            ..
+        }) => Err(format!(
+            "{label}: refused with status {status}, code {code}: {message}"
         )),
         Err(ApiError::Http { status }) => Err(format!("{label}: status {status}")),
         // The other errors may say more than belongs in a log.
@@ -51,7 +56,8 @@ async fn read(api: &ApiClient, label: &str, path: &str) -> Result<Value, String>
     }
 }
 
-/// The calendar's reads. Stops at the first refusal.
+/// The calendar's reads. Stops at the second refusal, because the account is
+/// stopped at the third in a row.
 async fn calendar(api: &ApiClient) -> Result<(), String> {
     let listed = read(api, "calendar/v1", "calendar/v1?OrderBy=0&ReturnFlags=1").await?;
     read(
@@ -65,23 +71,38 @@ async fn calendar(api: &ApiClient) -> Result<(), String> {
         println!("NOT TESTED one calendar: the account has none");
         return Ok(());
     };
+    let mut refused = Vec::new();
     for (label, path) in [
         ("bootstrap", format!("calendar/v2/{id}/bootstrap")),
         (
             "events",
             format!(
-                "calendar/v1/{id}/events?Start=1767225600&End=1830297600&Timezone=UTC\
-                 &Type=0&Page=0&PageSize=1&MetaDataOnly=0"
+                "calendar/v1/{id}/events?Start=1767225600&End=1769904000&Timezone=UTC\
+                 &Type=0&Page=0&PageSize=100&MetaDataOnly=0"
             ),
+        ),
+        (
+            "every event",
+            format!("calendar/v1/{id}/events?Page=0&PageSize=100"),
         ),
         (
             "modelevents/latest",
             format!("calendar/v1/{id}/modelevents/latest"),
         ),
     ] {
-        read(api, label, &path).await?;
+        if let Err(why) = read(api, label, &path).await {
+            println!("ANSWER {why}");
+            refused.push(why);
+        }
+        if refused.len() > 1 {
+            break;
+        }
     }
-    Ok(())
+    if refused.is_empty() {
+        Ok(())
+    } else {
+        Err(refused.join("; "))
+    }
 }
 
 /// The mail's reads. Stops at the first refusal.
