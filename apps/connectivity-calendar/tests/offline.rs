@@ -4,7 +4,7 @@
 
 use accounts_client::{App, Failure, Way};
 use app_testkit::{Page, Scheme, Site};
-use connectivity_accounts::TestService;
+use connectivity::TestService;
 use tokio::process::Command;
 
 const OFFLINE: &str = "Can't reach Proton. Check your internet connection.";

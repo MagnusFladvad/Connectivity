@@ -105,6 +105,18 @@ button { cursor: pointer; }
 .buttons { display: flex; flex-wrap: wrap; gap: .6rem; }
 .box { background: var(--side); border: 1px solid var(--edge); border-radius: 6px; padding: .5rem .8rem; }
 
+/* Apps, and rows of accounts. */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: 1rem; }
+.tile { border: 1px solid var(--edge); border-radius: 8px; padding: 1rem; display: grid; gap: .8rem; justify-items: start; align-content: start; }
+.tile .name { display: flex; align-items: center; gap: .8rem; }
+.tile .sign { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: .7rem; background: var(--accent); color: var(--on-accent); flex: none; }
+.tile .sign .icon { width: 1.6rem; height: 1.6rem; }
+.tile.absent { border-color: var(--line); }
+.tile.absent .sign { background: var(--side); color: var(--quiet); border: 1px solid var(--edge); }
+.rows { border: 1px solid var(--line); border-radius: 8px; }
+.rows > li { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) minmax(0, 1fr) auto; align-items: center; gap: .4rem 1rem; padding: .7rem 1rem; overflow-wrap: anywhere; }
+.rows > li + li { border-top: 1px solid var(--line); }
+
 /* Controls. */
 .button {
   display: inline-flex; align-items: center; justify-content: center; gap: .55rem;
@@ -169,6 +181,7 @@ progress { width: 100%; height: .6rem; accent-color: var(--accent); }
   .top .search { flex: 1 1 14rem; }
   .split { grid-template-columns: minmax(0, 1fr); height: auto; }
   .split > .list { border-right: 0; }
+  .rows > li { grid-template-columns: minmax(0, 1fr) auto; }
 }
 @media (forced-colors: active) {
   .switch[aria-checked="true"] .track { background: Highlight; }

@@ -456,20 +456,20 @@ fn NoAccounts() -> Element {
         div { class: "page",
             h2 { "Your calendars in every account" }
             Card { title: "No accounts yet", weight: Weight::Strong,
-                p { "Add an account in the Accounts app, and its calendars appear here. If it is there already, let Calendar use it." }
+                p { "Add an account in Connectivity, and its calendars appear here. If it is there already, let Calendar use it." }
                 ManageAccounts { primary: true }
             }
         }
     }
 }
 
-/// Opens the Accounts app, which is on the computer Calendar runs on.
+/// Opens Connectivity, which is on the computer Calendar runs on.
 #[component]
 fn ManageAccounts(#[props(default)] primary: bool) -> Element {
     let mut shared = Shared::use_it();
     if use_platform() == Platform::Web {
         return rsx! {
-            p { class: "quiet", "Manage accounts in the Accounts app." }
+            p { class: "quiet", "Manage accounts in Connectivity." }
         };
     }
     rsx! {
@@ -478,27 +478,13 @@ fn ManageAccounts(#[props(default)] primary: bool) -> Element {
                 label: "Manage accounts",
                 look: if primary { Look::Primary } else { Look::Bare },
                 onclick: move |()| {
-                    if let Err(error) = open_accounts() {
-                        shared.problem.set(Some(format!("Can't open Accounts: {error}")));
+                    if let Err(error) = App::Accounts.open() {
+                        shared.problem.set(Some(format!("Can't open Connectivity: {error}")));
                     }
                 },
             }
         }
     }
-}
-
-fn open_accounts() -> std::io::Result<()> {
-    const PROGRAM: &str = "connectivity-accounts";
-    let beside = std::env::current_exe()
-        .ok()
-        .map(|here| here.with_file_name(PROGRAM))
-        .filter(|path| path.exists());
-    let mut child = std::process::Command::new(beside.unwrap_or_else(|| PROGRAM.into()))
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .spawn()?;
-    std::thread::spawn(move || child.wait());
-    Ok(())
 }
 
 /// The buttons of the top bar.

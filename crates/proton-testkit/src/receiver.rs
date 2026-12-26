@@ -26,7 +26,7 @@ pub fn receiver_address() -> Option<String> {
 pub struct Receiver(Drive);
 
 impl Receiver {
-    /// Finds the account in Accounts. Reads its keys and nothing else.
+    /// Finds the account in Connectivity. Reads its keys and nothing else.
     ///
     /// # Panics
     ///
@@ -38,7 +38,7 @@ impl Receiver {
         );
         let accounts = Accounts::connect(App::Drive)
             .await
-            .expect("the Accounts app is installed");
+            .expect("the Connectivity app is installed");
         let info = accounts
             .list()
             .await

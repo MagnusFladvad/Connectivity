@@ -1,17 +1,19 @@
 # Packaging
 
-Connectivity is installed with pacman, from its own signed repository on GitHub Pages. There is one package per app ([list](apps.md)), and pacman updates them with the rest of the system. The two install commands are in the [README](../README.md#install).
+Connectivity is installed with pacman, from its own signed repository on GitHub Pages. There is one package per app ([list](apps.md)). `connectivity`, the app that opens the others, brings them all. pacman updates them with the rest of the system. The two install commands are in the [README](../README.md#install).
 
 ## The packages
 
 [`packaging/arch/PKGBUILD`](../packaging/arch/PKGBUILD) is the only recipe. It compiles all apps together, because they share most of their code, and then makes one package for each.
 
+- **`connectivity`** depends on every app that is ready, so users install one name, and an update brings them new apps. The apps depend on it too, because they sign in there. pacman installs and removes such a circle together.
+- **`connectivity-accounts`** was the name of the app that is now `connectivity`, which replaces it. Its sign-ins are kept where they were.
 - **Version:** the workspace's version, the number of commits and the commit, such as `0.1.0_alpha.r42.gabc1234`. The version itself is set only in `Cargo.toml`.
-- **Contents:** the program in `/usr/bin`, and its launcher, icons and license. The program writes those files itself (`<app> package-files <folder>`), so they always match it.
-- **Nothing is started or enabled.** Accounts' background service starts when an app needs it.
-- **After an update**, an app that was open keeps running the old version until it is closed and opened again.
+- **Contents of an app's package:** the program in `/usr/bin`, and its launcher, icons and license. The program writes those files itself (`<app> package-files <folder>`), so they always match it.
+- **Nothing is started or enabled.** The background service starts when an app needs it.
+- **After an update**, an app that was open keeps running the old version until it is closed and opened again. The background service is replaced as soon as an app starts.
 
-To add an app, add its name to `pkgname` and give it a `package_<name>` function (with `depends+=('connectivity-accounts')` if it uses accounts), and add it to `apps` in [`packaging/test-install.sh`](../packaging/test-install.sh) and to the README's install command.
+To add an app, add its name to `_apps`, which also puts it in `connectivity`, and give it a `package_<name>` function (with `depends+=('connectivity')`). The install test finds it by itself. Add an app only once it works with its service, because everyone who has `connectivity` gets it.
 
 To build the packages on your own computer:
 
@@ -58,6 +60,6 @@ GitHub also needs *Settings ▸ Pages ▸ Source* set to *GitHub Actions*.
 | --- | --- |
 | pacman installs packages from a published site, refuses them before the key is trusted, and refuses a changed package. Old versions are dropped after five | `tools/connectivity-publish/tests/publish.rs` |
 | The recipe builds every package, and `namcap` finds no errors in them | CI, *Build the packages* |
-| The README's two commands run without questions on a clean Arch Linux and a clean CachyOS. Each app then opens its window, answers over MCP, and is removed without leaving files | `packaging/test-install.sh`, run by CI |
+| The README's two commands run without questions on a clean Arch Linux and a clean CachyOS. `connectivity` brings every app. Each, itself included, opens its window and answers over MCP, and removing `connectivity` removes them all without leaving files | `packaging/test-install.sh`, run by CI before publishing, and again from the published repository after |
 
 Not covered, because containers have no desktop: the launcher and icons in Plasma, KWallet, and signing in through the browser.

@@ -1,4 +1,4 @@
-//! Calendar with the installed Accounts app, on the Proton test account
+//! Calendar with the installed Connectivity app, on the Proton test account
 //! (`docs/testing.md`). Everything happens in a calendar that belongs to the
 //! tests, which each test finds empty.
 

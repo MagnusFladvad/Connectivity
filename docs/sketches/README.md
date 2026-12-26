@@ -11,8 +11,8 @@ Google is in Mail only, as Gmail. Its calendar, contacts, tasks, notes, files an
 Every app can hold several accounts for each service. The sketches use two for each.
 
 - **See:** each app opens with everything from all accounts together. The sidebar lists every account, and a menu above the list narrows it to one. Drive opens the default account instead, because folders from different accounts do not mix well. It has combined views for recent, shared and deleted files.
-- **Tell apart:** each item carries its account's name, such as "Proton Work". The user can change the name in Accounts.
-- **Create:** a new message, event, contact, task, note, upload or album shows which account it goes to, and the user can change it. Accounts holds the default for each app. A reply uses the address that received the mail.
+- **Tell apart:** each item carries its account's name, such as "Proton Work". The user can change the name in Connectivity.
+- **Create:** a new message, event, contact, task, note, upload or album shows which account it goes to, and the user can change it. Connectivity holds the default for each app. A reply uses the address that received the mail.
 - **Move:** something can be copied or moved to another account. The app first says what would be lost, because the services differ.
 - **Settings:** they belong to one account at a time.
 - **Problems:** when one account fails, the others keep working.
@@ -29,7 +29,7 @@ Every app can hold several accounts for each service. The sketches use two for e
 - Some sketches show menus, notices and dialogs open at the same time, so that every feature can be seen. In the app they appear one at a time.
 - "Open in browser" is at the top of every app. It opens the same item or view on the service's web page, in the right account, or the service's start page if the item has no web address of its own. When a view holds items from several accounts, it lets the user choose which one to open.
 - When something breaks, the app says what happened, keeps unsent work, and offers the same link next to "Try again". [When something breaks](#when-something-breaks) shows this for Mail, and the other apps do the same.
-- "Manage accounts" opens the Accounts app. No other app has its own sign-in.
+- "Manage accounts" opens Connectivity. No other app has its own sign-in.
 
 ## Accessibility
 
@@ -42,47 +42,45 @@ The sketches are drawn for [WCAG 2.2](https://www.w3.org/TR/WCAG22/) level AA, i
 
 Keyboard use, focus, screen readers and text resizing can only be checked in the built apps.
 
-## Accounts
+## Connectivity
 
-### Accounts and app access
+Connectivity is the app that opens the others, and the one place to sign in.
 
-![Accounts and app access, light](light/accounts-1-overview.png)
+### Your apps and accounts
 
-![Accounts and app access, dark](dark/accounts-1-overview.png)
+- **Open** starts an app in its own window. New apps come with updates, so there is nothing to install by hand.
+- The page shows nothing of what is in the apps: no mail, events or files.
 
-### Add a Proton account
+![Your apps and accounts, light](light/connectivity-1-home.png)
 
-Accounts opens Proton's own sign-in page in the browser. The user signs in and allows Connectivity there.
+![Your apps and accounts, dark](dark/connectivity-1-home.png)
 
-- Connectivity gets its own session and the key to the user's data. It never sees the password, and it does not read the login that is stored in the browser.
-- Signing out in Connectivity does not sign the user out in the browser.
-- The session gives full access to the account, so the app asks the user to confirm. The other apps share it.
-- Several Proton accounts are added one at a time.
-- A sign-in window inside Accounts, and sign-in on phones and on the web, come later if they are needed.
+### Sign in to Proton
 
-![Add a Proton account, light](light/accounts-2-sign-in.png)
+One sign-in with the password covers Mail, Calendar and Drive. Proton lets apps into Mail and Calendar only that way. Drive gets a session of its own from it, which may do less.
 
-![Add a Proton account, dark](dark/accounts-2-sign-in.png)
-
-### Sign in with the password, for Mail and Calendar
-
-Proton lets apps into Mail and Calendar only after a sign-in with the password, typed in Accounts. Drive keeps the sign-in on the Proton page.
-
-- One account can have both sign-ins. Its page says which one is missing, and for which apps.
-- The password is not saved. Accounts sends Proton a proof of it, not the password.
+- The password is not saved. Connectivity sends Proton a proof of it, not the password.
 - Proton may ask for a check that a person is there, a code or a second password. They are drawn together here, but come one at a time.
 - Nothing is tried again unless the user does it.
+- An account with a security key signs in on Proton's own page in the browser. That sign-in is for Drive only.
+- Several Proton accounts are added one at a time.
 
-![Sign in with the password, light](light/accounts-2c-password.png)
+![Sign in to Proton, light](light/connectivity-2-sign-in.png)
 
-![Sign in with the password, dark](dark/accounts-2c-password.png)
+![Sign in to Proton, dark](dark/connectivity-2-sign-in.png)
+
+### One account
+
+![One account, light](light/connectivity-3-account.png)
+
+![One account, dark](dark/connectivity-3-account.png)
 
 ### Add an iCloud, Google or Microsoft account
 
-For these services, Accounts uses the login that is already in the user's browser. This works on desktop only.
+For these services, Connectivity uses the login that is already in the user's browser. This works on desktop only.
 
 - When the browsers hold several accounts for a service, the user picks one or more of them.
-- When an account is missing, the user signs in to the service in the browser, and Accounts looks again.
+- When an account is missing, the user signs in to the service in the browser, and Connectivity looks again.
 - The login gives full access to the account, so the app asks the user to confirm. The other apps share it.
 - It is the same login as in the browser, so signing out in one place may also sign the user out in the other.
 

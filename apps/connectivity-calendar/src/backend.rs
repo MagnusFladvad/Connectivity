@@ -11,7 +11,7 @@ use crate::{Hub, Problem};
 pub struct Backend(Arc<OnceCell<Arc<Hub>>>);
 
 impl Backend {
-    /// Connects to Accounts, the first time.
+    /// Connects to Connectivity, the first time.
     pub async fn hub(&self) -> Result<Arc<Hub>, Problem> {
         let hub = self
             .0

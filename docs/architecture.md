@@ -1,11 +1,11 @@
 # How it is built
 
 ```
- connectivity-drive   other apps   connectivity-accounts (window, web, terminal, MCP)
+ connectivity-drive   other apps   connectivity (window, web, terminal, MCP)
          │                │                    │
          └─────── accounts-client ─────────────┘
                           │  a socket only the user can open
-              connectivity-accounts service
+              connectivity service
               (sign-ins, tokens, one guard per account)
 ```
 
@@ -22,7 +22,7 @@ Each crate says at the top of its `lib.rs` what it is for. In short:
 
 A service's crates know nothing about the apps, the desktop or how accounts are stored, so they work on any platform. The Proton crates started as [pdsync](https://github.com/MagnusFladvad/pdsync)'s.
 
-## The Accounts service
+## The service
 
 One background process per user holds every sign-in. The first app that needs it starts it, and it ends ten minutes after the last one stops using it.
 
@@ -30,7 +30,9 @@ One background process per user holds every sign-in. The first app that needs it
 
 **The service alone renews tokens.** Proton's refresh tokens work once, so two apps renewing the same session would end it. Apps get short-lived access tokens and the password that opens the account's keys. The refresh token never leaves the service.
 
-**An account can have two sessions,** because Proton lets the one from its sign-in page into Drive only ([the two ways](accounts.md#two-ways-to-sign-in)). `Way` in `accounts-client` says which apps use which. An app gets only its own kind, so Drive never holds the session that can change the account's settings.
+**An account can have two sessions.** The one from the sign-in with the password may do nearly everything. Drive needs less, so it never gets that one: the service uses it to approve a session that may only use Drive, as Proton's web page does ([tested](apis/proton.md#a-smaller-session-from-this-one)). `Way` in `accounts-client` says which app uses which. The sign-in [on the Proton page](connectivity.md#on-the-proton-page) gives only the smaller one.
+
+**After an update** the old service may still run. The next app that starts sees that the file of the service's program is gone, ends it, and starts the new one.
 
 **What the socket protects against:** other users of the computer. It does not tell the user's own programs apart. An app says which one it is, and is believed, because any program of the user could read the user's files anyway. Turning an app off for an account is a choice, not a wall.
 

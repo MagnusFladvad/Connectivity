@@ -1,8 +1,8 @@
 # Calendar
 
-`connectivity-calendar` shows the calendars of every account in one place. So far it has Proton Calendar. You sign in with [Accounts](accounts.md). The pages follow the [sketches](sketches/README.md#calendar).
+`connectivity-calendar` shows the calendars of every account in one place. So far it has Proton Calendar. You sign in with [Connectivity](connectivity.md). The pages follow the [sketches](sketches/README.md#calendar).
 
-**It has no package yet**, because it hasn't been tested with Proton. [What is tested](testing.md). Calendar needs the sign-in [with your password](accounts.md#two-ways-to-sign-in): the one on Proton's page is only for Drive.
+**It has no package yet**, because it hasn't been tested with Proton. [What is tested](testing.md). Calendar needs the sign-in [with your password](connectivity.md#signing-in): the one on Proton's page is only for Drive.
 
 ## What it does
 
@@ -24,7 +24,7 @@ If an event was changed elsewhere since you opened it, Calendar says so and chan
 | --- | --- |
 | Window | Open Connectivity Calendar from the application launcher |
 | Terminal | `connectivity-calendar --help` lists the commands |
-| Browser | `connectivity-calendar web` prints a link. [How the link works](accounts.md#in-a-browser-or-on-your-own-server) |
+| Browser | `connectivity-calendar web` prints a link. [How the link works](connectivity.md#in-a-browser-or-on-your-own-server) |
 | AI assistant (MCP) | Let the assistant run `connectivity-calendar mcp` |
 
 In the terminal and for an assistant:

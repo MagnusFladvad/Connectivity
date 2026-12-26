@@ -1,10 +1,10 @@
 # Apps
 
-Each app is one package that services plug into.
+Each app is one package that services plug into. `connectivity` brings every app that is ready.
 
 | App | Package |
 | --- | --- |
-| Accounts | `connectivity-accounts` |
+| Connectivity | `connectivity` |
 | Mail | `connectivity-mail` |
 | Aliases | `connectivity-aliases` |
 | Calendar | `connectivity-calendar` |
@@ -39,4 +39,4 @@ Each app is one package that services plug into.
 | Translate | `connectivity-translate` |
 | VPN | `connectivity-vpn` |
 
-Accounts is where users sign in. The other apps get their credentials from it, so there is one place to see every signed-in account.
+Connectivity opens the other apps and is where users sign in. They get their credentials from it, so there is one place to see every signed-in account.

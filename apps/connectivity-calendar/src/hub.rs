@@ -76,7 +76,7 @@ struct Slot {
 }
 
 impl Hub {
-    /// Uses the accounts in Accounts, and starts its service if need be.
+    /// Uses the accounts in Connectivity, and starts its service if need be.
     pub async fn connect() -> Result<Self, Problem> {
         let accounts = Accounts::connect(App::Calendar).await?;
         Ok(Self::new(accounts, crate::files::data_folder()))
@@ -92,7 +92,7 @@ impl Hub {
         }
     }
 
-    /// The way to Accounts.
+    /// The way to Connectivity.
     #[must_use]
     pub fn accounts_client(&self) -> &Accounts {
         &self.accounts
@@ -129,7 +129,7 @@ impl Hub {
             });
         if listed.is_empty() {
             return Err(Problem::Account(
-                "There is no account yet. Add one in Accounts, or let Calendar use one there."
+                "There is no account yet. Add one in Connectivity, or let Calendar use one there."
                     .to_owned(),
             ));
         }
@@ -187,7 +187,7 @@ impl Hub {
         self.open.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Forgets accounts that are gone from Accounts.
+    /// Forgets accounts that are gone from Connectivity.
     pub fn forget_gone(&self, listed: &[AccountInfo]) {
         self.slots()
             .retain(|id, _| listed.iter().any(|account| account.id == *id));

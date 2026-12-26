@@ -35,7 +35,7 @@ tracing-subscriber.workspace = true
 
 [dev-dependencies]
 app-testkit.workspace = true
-connectivity-accounts.workspace = true
+connectivity.workspace = true
 proton-testkit.workspace = true
 rand.workspace = true
 tempfile.workspace = true
