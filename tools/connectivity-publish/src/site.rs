@@ -114,7 +114,8 @@ async fn copy_live(live: &Live, folder: &Path) -> Result<()> {
 }
 
 /// Adds the packages `new` to `folder`: signs them, drops versions past
-/// [`KEEP`], and makes a new signed database of the newest of each.
+/// [`KEEP`], and makes a new signed database of `new`. A package that is no
+/// longer built is then gone from pacman, though its last versions stay.
 fn add(gpg: &Gpg, signer: &str, folder: &Path, new: &[PathBuf]) -> Result<()> {
     let history_file = folder.join("history");
     let mut history: Vec<String> = if history_file.exists() {
@@ -122,6 +123,7 @@ fn add(gpg: &Gpg, signer: &str, folder: &Path, new: &[PathBuf]) -> Result<()> {
     } else {
         Vec::new()
     };
+    let mut current = Vec::new();
     for package in new {
         let name = file_name(package)?;
         let copy = folder.join(name);
@@ -130,6 +132,7 @@ fn add(gpg: &Gpg, signer: &str, folder: &Path, new: &[PathBuf]) -> Result<()> {
         gpg.run(&[&sign[..], &[&copy]].concat(), &[])?;
         history.retain(|kept| kept != name);
         history.push(name.to_owned());
+        current.push(copy);
     }
     let history = kept(&history);
     write(&history_file, lines(&history).as_bytes())?;
@@ -143,12 +146,11 @@ fn add(gpg: &Gpg, signer: &str, folder: &Path, new: &[PathBuf]) -> Result<()> {
         }
     }
 
-    // Oldest first: repo-add keeps the last one it is given of each package.
     run(
         Command::new("repo-add")
             .args(["--sign", "--key", signer])
             .arg(folder.join(format!("{REPOSITORY}.db.tar.gz")))
-            .args(newest(&history).iter().map(|name| folder.join(name)))
+            .args(&current)
             .env("GNUPGHOME", gpg.home()),
         &[],
     )?;
@@ -198,18 +200,6 @@ fn kept(history: &[String]) -> Vec<String> {
         .collect();
     kept.reverse();
     kept
-}
-
-/// The newest version of each package.
-fn newest(history: &[String]) -> Vec<&String> {
-    let last: HashMap<&str, &String> = history
-        .iter()
-        .map(|file| (package_name(file), file))
-        .collect();
-    history
-        .iter()
-        .filter(|file| last[package_name(file)] == *file)
-        .collect()
 }
 
 /// The names of the files in `folder`, sorted.
@@ -266,10 +256,6 @@ mod tests {
         assert_eq!(kept.len(), KEEP + 1);
         assert_eq!(kept[0], package("accounts", 3));
         assert_eq!(kept[KEEP], package("drive", 1));
-        assert_eq!(
-            newest(&kept),
-            [&package("accounts", 7), &package("drive", 1)]
-        );
     }
 
     #[test]
