@@ -22,9 +22,9 @@ These send nothing to Proton. They need Chromium or Chrome for the pages, found 
 | Accessibility | On every page the tests open: names, headings, contrast, target size, and no sideways scrolling at 320 pixels. The colors are also checked in `app-ui` |
 | The web page's lock | Without the key, with a wrong key, and from another site |
 | Commands and MCP | Every command and every tool of an app, by running the program. The protocol itself in `app-mcp` |
-| Drive's window | It opens, on a screen nobody sees (`xvfb-run` and `xdotool`) |
+| Drive's and Mail's windows | They open, on a screen nobody sees (`xvfb-run` and `xdotool`) |
 | Safe HTML, answers, forwards, addresses, dates and filters in Mail | With made-up mails, in `connectivity-mail` and `proton-mail` |
-| That nothing in Drive is forgotten | `coverage.rs` fails if a command, tool, operation or control appears in no test. What is left out is listed there with the reason |
+| That nothing in Drive or Mail is forgotten | `coverage.rs` fails if a command, tool, operation or control appears in no test. What is left out is listed there with the reason |
 
 ## Against the real Proton
 
@@ -49,6 +49,9 @@ cargo test --workspace -- --ignored --test-threads=1
 | A key dated after Proton's own time, which Proton refuses | `crates/proton-drive/tests/live_clock.rs` |
 | Taken names, changes from elsewhere, deleted items, broken-off uploads, unfinished drafts, wrong use | `crates/proton-drive/tests/live_refusals.rs` |
 | Drive's commands, MCP tools and pages, and the window's own version of the pages in a browser | `apps/connectivity-drive/tests/live*.rs` |
+| Drafts, sending, answers, sorting, folders, labels, filters, contacts, settings and search, in Mail's library, commands, MCP tools, pages and window. **Not run yet** | `apps/connectivity-mail/tests/live*.rs` |
+
+Mail's tests write only to the test account itself. A full run sends about 20 mails, and a free account may send 50 an hour. Each test puts its own word in the subjects and names it makes, deletes only those by their ID, and puts changed settings back, also when it fails. Like Drive's, they refuse to run if Mail may use any other account.
 
 ### Someone who receives
 
@@ -71,7 +74,13 @@ CI never runs these tests, because it has no account to sign in with. They run o
 
 ## What is not tested
 
-- **Mail with the real Proton, all of it.** Today's sign-in may not read mail (status 403, code 9100), so there are no live tests of Mail yet. The calls and the encryption follow Proton's source code. The automatic tests of its pages cover only what they show without a service.
+- **Mail with the real Proton, all of it, so far.** The sign-in in Accounts may not read mail (status 403, code 9100). The tests are written and wait for a sign-in that may. Until they have run, the calls and the encryption only follow Proton's source code.
+- **Mail's reports to Proton** (phishing, "not spam" on a suspicious mail). They would be false reports.
+- **Newsletters in Mail.** Proton decides what a newsletter is, so it takes a real one.
+- **Mail to and from other services.** The tests write only to the test account itself.
+- **Mail's invitations and paid features.**
+- **Mail with several real accounts.** There is one test account.
+- **"Show more" in Mail.** It needs more mails than is fair to ask Proton to send.
 - **A real block, a rate limit or a human check.** Proton is never provoked, so the signs in [account protection](apis/account-protection.md#proton) come from its source code.
 - **A full drive.** It would take filling the account.
 - **A session that Proton ended.** It would sign the account out.

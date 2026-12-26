@@ -87,7 +87,11 @@ async fn every_page_says_that_the_service_cannot_be_reached() {
 
     page.click("button", "Archive").await;
     page.see("heading", "Can't show this").await;
-    page.see("button", "Try again").await;
+    page.click("button", "Try again").await;
+    page.click("button", "Refresh").await;
+    page.see("link", "Open in browser").await;
+    page.click("button", "Go back").await;
+    page.see("heading", "All inboxes").await;
     page.click("button", "two@example.org").await;
     page.see("list", "two@example.org").await;
     page.check("another account").await;
@@ -100,6 +104,7 @@ async fn newsletters_and_settings_say_it_too() {
     page.click("button", "Newsletters").await;
     page.read(&format!("one@example.org: {UNREACHED}")).await;
     page.read(&format!("two@example.org: {UNREACHED}")).await;
+    page.set("combobox", "Sort by", "A to Z").await;
     page.check("newsletters").await;
 
     page.click("button", "Settings").await;
