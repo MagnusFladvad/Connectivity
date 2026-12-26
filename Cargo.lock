@@ -1006,7 +1006,6 @@ dependencies = [
  "app-ui",
  "async-trait",
  "axum",
- "chrono",
  "clap",
  "dioxus",
  "nix",
