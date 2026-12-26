@@ -10,7 +10,7 @@
 mod common;
 
 use app_testkit::{Page, Scheme};
-use common::{LINK, Live, day, event, live, new_word, soon, these, time};
+use common::{Live, day, event, live, new_word, soon, these, time};
 use connectivity_calendar::{Alert, Answer, Moment, Person};
 
 /// The page on a day of March 2027.
@@ -243,7 +243,7 @@ async fn the_views_show_what_is_there() {
         soon("it is hidden", async || !shown().await).await;
         page.click("checkbox", s.name()).await;
         page.see("button", &there).await;
-        assert!(shown().await);
+        soon("it is shown again", shown).await;
 
         page.write("searchbox", "Search events", &format!("{word} 9"))
             .await;
@@ -346,32 +346,47 @@ async fn an_event_with_people_is_only_read() {
 #[ignore = "calls Proton, on the test account"]
 async fn calendars_are_managed_in_the_page() {
     live(async |s| {
-        let word = new_word();
-        let name = format!("Connectivity test {word}");
-        s.sweeping(&word, async || {
-            let site = s.site().await;
-            let page = Page::open(site.link(), Scheme::Light).await;
-            page.see("checkbox", s.name()).await;
-            page.click("button", "Settings").await;
-            page.see("button", &format!("Edit {}", s.name())).await;
-            page.see("combobox", &format!("Event length in {}", s.name()))
-                .await;
-            page.check("the settings of calendars").await;
-            page.click("button", "New calendar").await;
-            page.click("button", "Make calendar").await;
-            page.read("Enter a name.").await;
-            page.write("textbox", "Name", &name).await;
-            page.write("textbox", "Description", "By a test").await;
-            page.set("combobox", "Color", "Fern").await;
-            page.click("button", "Make calendar").await;
-            page.click("button", &format!("Edit {name}")).await;
-            page.see("dialog", "Edit calendar").await;
-            page.check("editing a calendar").await;
-            let second = format!("{name} b");
-            page.write("textbox", "Name", &second).await;
-            page.click("button", "Save calendar").await;
-            page.see("checkbox", &second).await;
+        let site = s.site().await;
+        let page = Page::open(site.link(), Scheme::Light).await;
+        page.see("checkbox", s.name()).await;
+        page.click("button", "Settings").await;
+        page.see("combobox", &format!("Event length in {}", s.name()))
+            .await;
+        page.check("the settings of calendars").await;
 
+        // `live_delete.rs` makes and deletes calendars.
+        page.click("button", "New calendar").await;
+        page.click("button", "Make calendar").await;
+        page.read("Enter a name.").await;
+        page.click("button", "Cancel").await;
+        page.click("button", "Subscribe from a link").await;
+        page.write("textbox", "Link", "calendar").await;
+        page.write("textbox", "Name", "x").await;
+        page.click("button", "Subscribe").await;
+        page.read("Enter a link that starts with https://.").await;
+        page.click("button", "Cancel").await;
+        page.click("button", "Public holidays").await;
+        page.see("combobox", "Country").await;
+        page.check("choosing a country").await;
+        page.click("button", "Cancel").await;
+
+        page.click("button", &format!("Edit {}", s.name())).await;
+        page.see("dialog", "Edit calendar").await;
+        page.check("editing a calendar").await;
+        let second = format!("Connectivity test {}", new_word());
+        page.write("textbox", "Name", &second).await;
+        page.write("textbox", "Description", "Changed by a test")
+            .await;
+        page.set("combobox", "Color", "Fern").await;
+        page.click("button", "Save calendar").await;
+        page.see("checkbox", &second).await;
+        let now = s.calendar_now(&s.calendar.id).await.expect("is there");
+        assert_eq!(
+            (now.name, now.about.as_str()),
+            (second.clone(), "Changed by a test")
+        );
+
+        s.with_other_usual(async || {
             page.set(
                 "combobox",
                 &format!("Event length in {second}"),
@@ -382,60 +397,33 @@ async fn calendars_are_managed_in_the_page() {
                 .await;
             let whole = format!("Alert of whole days in {second}");
             page.set("combobox", &whole, "1 day before at 09:00").await;
-            let all = s.service.calendars().await.expect("lists");
-            let made = all.iter().find(|one| one.name == second).expect("is there");
             soon("the usual is changed", async || {
-                let usual = s.service.usual(&made.id).await.expect("reads");
+                let usual = s.service.usual(&s.calendar.id).await.expect("reads");
                 usual.minutes == 45
                     && usual.alerts == [Alert::notification(60)]
                     && usual.day_alerts == [Alert::notification(24 * 60 - 540)]
             })
             .await;
-
-            // The account's own choice comes back.
-            let before = all.iter().find(|one| one.is_default).expect("is there");
-            page.click("switch", &format!("For new events in {second}"))
-                .await;
-            page.read("New events go there now.").await;
-            let now = s.calendar_now(&made.id).await.expect("is there");
-            let back = s.service.set_default(&before.id).await;
-            back.expect("the default is as it was");
-            assert!(now.is_default);
-
-            page.click("button", "Refresh").await;
-            page.click("button", &format!("Delete {second}")).await;
-            page.see("dialog", "Delete calendar").await;
-            page.check("deleting a calendar").await;
-            page.click("checkbox", "Delete it with all its events")
-                .await;
-            page.click("button", "Delete for good").await;
-            page.gone("checkbox", &second).await;
-            assert!(s.calendar_now(&made.id).await.is_none());
-
-            page.click("button", "Subscribe from a link").await;
-            page.write("textbox", "Link", "calendar").await;
-            page.write("textbox", "Name", &name).await;
-            page.click("button", "Subscribe").await;
-            page.read("Enter a link that starts with https://.").await;
-            page.write("textbox", "Link", LINK).await;
-            page.click("button", "Subscribe").await;
-            page.click("button", &format!("Remove {name}")).await;
-            page.see("dialog", "Remove calendar").await;
-            page.click("button", "Remove").await;
-            page.gone("checkbox", &name).await;
-
-            let (added, _) = s
-                .holidays(async |country, language| {
-                    page.click("button", "Public holidays").await;
-                    page.set("combobox", "Country", &format!("{country}, {language}"))
-                        .await;
-                    page.check("choosing a country").await;
-                    page.click("button", "Add holidays").await;
-                })
-                .await;
-            assert!(!added.writable);
         })
         .await;
+
+        // The account's own choice comes back.
+        let before = s.calendars().await.into_iter().find(|one| one.is_default);
+        let before = before.expect("is there");
+        page.click("switch", &format!("For new events in {second}"))
+            .await;
+        page.read("New events go there now.").await;
+        let now = s.calendar_now(&s.calendar.id).await.expect("is there");
+        let back = s.service.set_default(&before.id).await;
+        back.expect("the default is as it was");
+        assert!(now.is_default);
+
+        page.click("button", "Refresh").await;
+        page.click("button", &format!("Delete {second}")).await;
+        page.see("dialog", "Delete calendar").await;
+        page.check("deleting a calendar").await;
+        page.click("button", "Cancel").await;
+        assert!(s.calendar_now(&s.calendar.id).await.is_some());
     })
     .await;
 }

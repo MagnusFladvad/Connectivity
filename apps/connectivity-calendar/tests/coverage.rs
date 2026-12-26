@@ -9,6 +9,7 @@ const TESTS: &str = concat!(
     include_str!("common/mod.rs"),
     include_str!("live.rs"),
     include_str!("live_assistant.rs"),
+    include_str!("live_delete.rs"),
     include_str!("live_pages.rs"),
     include_str!("live_terminal.rs"),
     include_str!("live_window.rs"),

@@ -8,7 +8,7 @@
 
 mod common;
 
-use common::{LINK, listed, live, new_word, these};
+use common::{listed, live, new_word, these};
 use serde_json::{Value, json};
 
 /// An event's id in what a command answered.
@@ -200,43 +200,49 @@ async fn the_terminal_copies_moves_and_files() {
 #[ignore = "calls Proton, on the test account"]
 async fn the_terminal_manages_calendars() {
     live(async |s| {
-        let word = new_word();
-        let first = format!("Connectivity test {word}");
-        s.sweeping(&word, async || {
-            let made = s
-                .json(&["new-calendar", &first, "--about", "By a test", "--color", "Fern"])
-                .await;
-            let made = made["id"].as_str().expect("an id");
-            let here = async || {
-                let answer = s.json(&["calendars"]).await;
-                let all = answer["calendars"].as_array().expect("calendars").clone();
-                all.into_iter().find(|one| one["id"] == made)
-            };
-            let before = here().await.expect("is there");
-            assert_eq!(before["about"], "By a test");
-            let second = format!("{first} b");
-            s.says(&["change-calendar", &first, "--name", &second, "--color", "Reef", "--shown", "false"])
-                .await;
-            let after = here().await.expect("is there");
-            assert_eq!((&after["name"], &after["shown"]), (&json!(second), &json!(false)));
-            assert_ne!(after["color"], before["color"]);
-            assert!(s.says(&["calendars"]).await.contains("(hidden)"));
+        let here = async || {
+            let answer = s.json(&["calendars"]).await;
+            let all = answer["calendars"].as_array().expect("calendars").clone();
+            let one = all.into_iter().find(|one| one["id"] == json!(s.id()));
+            one.expect("is there")
+        };
+        let before = here().await;
+        let second = format!("Connectivity test {}", new_word());
+        let about = "Changed by a test";
+        s.says(&[
+            "change-calendar",
+            s.name(),
+            "--name",
+            &second,
+            "--about",
+            about,
+            "--color",
+            "Reef",
+            "--shown",
+            "false",
+        ])
+        .await;
+        let after = here().await;
+        assert_eq!((&after["name"], &after["about"]), (&json!(second), &json!(about)));
+        assert_eq!(after["shown"], json!(false));
+        assert_ne!(after["color"], before["color"]);
+        assert!(s.says(&["calendars"]).await.contains("(hidden)"));
 
-            let said = s
-                .says(&["usual", &second, "--minutes", "45", "--alert", "1h", "--whole-day-alert", "none"])
-                .await;
+        s.with_other_usual(async || {
+            let usual = ["usual", &second, "--minutes", "45"];
+            let alerts = ["--alert", "1h", "--whole-day-alert", "none"];
+            let said = s.says(&[usual, alerts].concat()).await;
             assert_eq!(
                 said,
                 "New events are 45 minutes long\nAlerts: 1 hour before\nAlerts of whole days: None\n"
             );
             assert_eq!(s.json(&["usual", &second]).await["minutes"], 45);
-
-            let asked = s.refuses(&["rm-calendar", &second]).await;
-            assert!(asked.ends_with("Nothing was deleted.\n"), "{asked}");
-            s.says(&["rm-calendar", &second, "--yes"]).await;
-            assert!(here().await.is_none());
         })
         .await;
+
+        let asked = s.refuses(&["rm-calendar", &second]).await;
+        assert!(asked.ends_with("Nothing was deleted.\n"), "{asked}");
+        assert_eq!(here().await["name"], json!(second));
     })
     .await;
 }
@@ -269,7 +275,7 @@ async fn the_terminal_looks_around() {
 
         // The account's own choice comes back.
         let default = async || {
-            let all = s.service.calendars().await.expect("lists");
+            let all = s.calendars().await;
             all.into_iter().find(|one| one.is_default)
         };
         let before = default().await.expect("there is one");
@@ -311,36 +317,6 @@ async fn the_terminal_says_what_is_wrong() {
             assert!(error.contains(said), "{words:?}: {error}");
         }
         assert_eq!(s.march().await, []);
-    })
-    .await;
-}
-
-#[tokio::test]
-#[ignore = "calls Proton, on the test account"]
-async fn the_terminal_adds_holidays_and_links() {
-    live(async |s| {
-        let (added, days) = s
-            .holidays(async |country, _| {
-                s.says(&["add-holidays", country, "--color", "Fern"]).await;
-            })
-            .await;
-        assert!(!added.writable);
-        assert!(!days.is_empty(), "there are days in it");
-
-        let word = new_word();
-        let name = format!("Connectivity test {word}");
-        s.sweeping(&word, async || {
-            let id = s.says(&["follow", LINK, &name]).await;
-            let all = s.json(&["calendars"]).await;
-            let all = all["calendars"].as_array().expect("calendars");
-            let one = all.iter().find(|one| one["id"] == id.trim());
-            let one = one.expect("is there");
-            assert_eq!(
-                (&one["kind"], &one["writable"]),
-                (&json!("followed"), &json!(false))
-            );
-        })
-        .await;
     })
     .await;
 }

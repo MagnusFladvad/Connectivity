@@ -10,8 +10,9 @@ mod common;
 
 use std::sync::Arc;
 
-use common::{LINK, ask, does, listed, live, new_word, these};
+use common::{ask, does, event, listed, live, new_word, these, time};
 use connectivity_calendar::mcp::CalendarTools;
+use connectivity_calendar::written_calendar;
 use serde_json::json;
 
 #[tokio::test]
@@ -90,19 +91,15 @@ async fn an_assistant_works_with_events() {
 async fn an_assistant_works_with_calendars() {
     live(async |s| {
         let tools = CalendarTools::new(Arc::clone(&s.hub));
-        let word = new_word();
-        let name = format!("Connectivity test {word}");
-        s.sweeping(&word, async || {
-            let new = json!({ "name": name, "about": "By a test", "color": "Fern" });
-            let made = does(&tools, "create_calendar", new).await;
-            let id = made["id"].clone();
-            let change = json!({ "calendar": id, "about": "Changed", "shown": true });
-            does(&tools, "change_calendar", change).await;
-            let answer = does(&tools, "list_calendars", json!({})).await;
-            let all = answer["calendars"].as_array().expect("calendars");
-            let one = all.iter().find(|one| one["id"] == id).expect("is there");
-            assert_eq!(one["about"], "Changed");
+        let id = json!(s.id());
+        let change = json!({ "calendar": id, "about": "Changed", "shown": true });
+        does(&tools, "change_calendar", change).await;
+        let answer = does(&tools, "list_calendars", json!({})).await;
+        let all = answer["calendars"].as_array().expect("calendars");
+        let one = all.iter().find(|one| one["id"] == id).expect("is there");
+        assert_eq!(one["about"], "Changed");
 
+        s.with_other_usual(async || {
             let usual = json!({ "calendar": id, "minutes": 90, "alerts": ["15m", "email:1h"],
                 "whole_day_alerts": ["1d@09:00"] });
             does(&tools, "set_usual", usual).await;
@@ -115,33 +112,37 @@ async fn an_assistant_works_with_calendars() {
             let new = json!({ "calendar": id, "title": "Walk", "start": "2027-03-03 10:00" });
             let made = does(&tools, "create_event", new).await;
             assert_eq!(made["end"], "2027-03-03T11:30:00+01:00");
-            let to = json!({ "event": made["id"], "calendar": s.name() });
-            does(&tools, "copy_event", to.clone()).await;
-            does(&tools, "move_event", to).await;
-            let twice = [("Walk", "03-03 10:00"), ("Walk", "03-03 10:00")];
-            assert_eq!(s.march().await, these(&twice));
-
-            let folder = s.local.path();
-            let to = json!({ "calendar": s.name(), "to": folder });
-            let saved = does(&tools, "export_calendar", to).await;
-            let file = json!({ "calendar": id, "file": saved["saved_as"] });
-            let imported = does(&tools, "import_events", file).await;
-            assert_eq!(imported["added"], 2);
-            does(&tools, "delete_calendar", json!({ "calendar": id })).await;
-            let gone = ask(&tools, "get_usual", json!({ "calendar": id })).await;
-            gone.expect_err("is gone");
+            s.with_another(async |other| {
+                let other_id = written_calendar(&s.account.id, &other.id);
+                let there = async || s.between(&other.id, "2027-03-01", "2027-03-31").await;
+                let to = json!({ "event": made["id"], "calendar": other_id });
+                does(&tools, "copy_event", to.clone()).await;
+                assert_eq!(s.march().await, these(&[("Walk", "03-03 10:00")]));
+                does(&tools, "move_event", to).await;
+                let twice = [("Walk", "03-03 10:00"), ("Walk", "03-03 10:00")];
+                assert_eq!(there().await, these(&twice));
+                assert_eq!(s.march().await, []);
+            })
+            .await;
         })
         .await;
 
-        let before = s.service.calendars().await.expect("lists");
-        let before = before.into_iter().find(|one| one.is_default);
-        let before = before.expect("there is one");
-        does(
-            &tools,
-            "set_default_calendar",
-            json!({ "calendar": s.id() }),
-        )
+        s.add(event(
+            "Dinner",
+            time("2027-03-05 19:00"),
+            time("2027-03-05 21:00"),
+        ))
         .await;
+        let folder = s.local.path();
+        let to = json!({ "calendar": id, "to": folder });
+        let saved = does(&tools, "export_calendar", to).await;
+        let file = json!({ "calendar": id, "file": saved["saved_as"] });
+        let imported = does(&tools, "import_events", file).await;
+        assert_eq!(imported["added"], 1);
+
+        let before = s.calendars().await.into_iter().find(|one| one.is_default);
+        let before = before.expect("there is one");
+        does(&tools, "set_default_calendar", json!({ "calendar": id })).await;
         let now = s.calendar_now(&s.calendar.id).await.expect("is there");
         let back = s.service.set_default(&before.id).await;
         back.expect("the default is as it was");
@@ -149,18 +150,6 @@ async fn an_assistant_works_with_calendars() {
 
         let listed = does(&tools, "list_holidays", json!({})).await;
         assert!(listed.as_array().expect("a list").len() > 20);
-        let (added, _) = s
-            .holidays(async |country, language| {
-                let add = json!({ "country": country, "language": language });
-                does(&tools, "add_holidays", add).await;
-            })
-            .await;
-        assert!(!added.writable);
-        s.sweeping(&word, async || {
-            let follow = json!({ "link": LINK, "name": name });
-            does(&tools, "follow_calendar", follow).await;
-        })
-        .await;
     })
     .await;
 }

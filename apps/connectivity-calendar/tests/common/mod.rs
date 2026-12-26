@@ -46,7 +46,56 @@ pub struct Live {
 pub async fn live(test: impl AsyncFnOnce(&Live)) {
     let account = TestAccount::alone(App::Calendar).await;
     let id = CalendarId(test_calendar(&account).await.as_str().to_owned());
-    let TestAccount { accounts, info } = account;
+    let (hub, service, local) = opened(&account).await;
+    let calendar = find(&*service, &id).await;
+    let live = Live {
+        hub,
+        account: account.info,
+        service,
+        calendar: calendar.expect("the test calendar is there"),
+        local,
+    };
+    test(&live).await;
+}
+
+/// Runs a test that makes and deletes calendars: right after the password, or
+/// Proton refuses it. Deletes the calendars of other tests before it, to have
+/// room, and what this one left.
+pub async fn with_room(test: impl AsyncFnOnce(&Live)) {
+    let account = TestAccount::alone(App::Calendar).await;
+    let (hub, service, local) = opened(&account).await;
+    let listed = service.calendars().await.expect("lists the calendars");
+    for one in listed.iter().filter(|one| is_test(one)) {
+        let deleted = service.delete_calendar(&one.id).await;
+        deleted.expect("a test calendar is deleted (only right after the password)");
+    }
+    let own = listed.into_iter().find(|one| !is_test(one) && one.writable);
+    let live = Live {
+        hub,
+        account: account.info,
+        service,
+        calendar: own.expect("the account has a calendar of its own"),
+        local,
+    };
+    let before = live.calendars().await;
+    let outcome = AssertUnwindSafe(test(&live)).catch_unwind().await;
+    for one in live.calendars().await {
+        if !before.iter().any(|old| old.id == one.id) {
+            let deleted = live.service.delete_calendar(&one.id).await;
+            deleted.expect("what the test made is deleted");
+        }
+    }
+    if let Err(panic) = outcome {
+        resume_unwind(panic);
+    }
+}
+
+fn is_test(calendar: &Calendar) -> bool {
+    calendar.name.starts_with("Connectivity test")
+}
+
+/// The test account in an app of its own, with a folder for it.
+async fn opened(account: &TestAccount) -> (Arc<Hub>, Arc<dyn CalendarService>, tempfile::TempDir) {
     let local = tempfile::tempdir().expect("a folder");
     let settings = Settings {
         zone: Some(ZONE.name().to_owned()),
@@ -61,17 +110,9 @@ pub async fn live(test: impl AsyncFnOnce(&Live)) {
     ] {
         settings.write(&folder).expect("the settings are stored");
     }
-    let hub = Arc::new(Hub::new(accounts, hub));
-    let service = hub.service(&info.id).await.expect("the account opens");
-    let calendar = find(&*service, &id).await;
-    let live = Live {
-        hub,
-        account: info,
-        service,
-        calendar: calendar.expect("the test calendar is there"),
-        local,
-    };
-    test(&live).await;
+    let hub = Arc::new(Hub::new(account.accounts.clone(), hub));
+    let service = hub.service(&account.info.id).await;
+    (hub, service.expect("the account opens"), local)
 }
 
 async fn find(service: &dyn CalendarService, id: &CalendarId) -> Option<Calendar> {
@@ -93,23 +134,34 @@ impl Live {
         .await;
     }
 
-    /// Runs a part of a test that may make calendars with these words in their
-    /// names, and deletes them if they are still there.
-    pub async fn sweeping(&self, words: &str, part: impl AsyncFnOnce()) {
+    /// Runs a part of a test that changes the usual choices of the test's
+    /// calendar, which the other tests expect as Proton makes them.
+    pub async fn with_other_usual(&self, part: impl AsyncFnOnce()) {
+        let usual = self.service.usual(&self.calendar.id).await;
+        let usual = usual.expect("reads the usual");
         let outcome = AssertUnwindSafe(part()).catch_unwind().await;
-        for one in self.service.calendars().await.expect("lists") {
-            if one.name.contains(words) {
-                let deleted = self.service.delete_calendar(&one.id).await;
-                deleted.expect("what the test made is deleted");
-            }
-        }
+        let back = self.service.set_usual(&self.calendar.id, &usual).await;
+        back.expect("the usual is as it was");
         if let Err(panic) = outcome {
             resume_unwind(panic);
         }
     }
 
+    /// Asks for what other programs changed: the app does it now and then, or
+    /// with "Refresh".
+    pub async fn look_again(&self) {
+        self.service.refresh().await.expect("asks for changes");
+    }
+
+    /// The account's calendars as they are now.
+    pub async fn calendars(&self) -> Vec<Calendar> {
+        self.look_again().await;
+        self.service.calendars().await.expect("lists the calendars")
+    }
+
     /// A calendar as it is now.
     pub async fn calendar_now(&self, id: &CalendarId) -> Option<Calendar> {
+        self.look_again().await;
         find(&*self.service, id).await
     }
 
@@ -131,6 +183,7 @@ impl Live {
 
     /// What takes place in a calendar on these days, by title and start.
     pub async fn between(&self, id: &CalendarId, first: &str, last: &str) -> Vec<(String, String)> {
+        self.look_again().await;
         let (first, last) = (day(first), day(last));
         let found = self.service.events(id, first, last, ZONE).await;
         let mut found: Vec<(String, String)> = found
@@ -153,6 +206,7 @@ impl Live {
 
     /// One event of the test's calendar in March 2027, by its title.
     pub async fn shown(&self, title: &str) -> Shown {
+        self.look_again().await;
         let (first, last) = (day("2027-03-01"), day("2027-03-31"));
         let found = self.service.events(&self.calendar.id, first, last, ZONE);
         let mut found = found.await.expect("reads the events");
@@ -163,34 +217,6 @@ impl Live {
             calendar: self.calendar.clone(),
             entry: entry.unwrap_or_else(|| panic!("there is no {title}")),
         }
-    }
-
-    /// Adds public holidays with `add`, given a country and its language, and
-    /// takes them away again. Gives the calendar that was added and its days.
-    pub async fn holidays(
-        &self,
-        add: impl AsyncFnOnce(&str, &str),
-    ) -> (Calendar, Vec<(String, String)>) {
-        let before = self.service.calendars().await.expect("lists");
-        let listed = self.service.holidays().await.expect("lists");
-        let is_new = |name: &str| !before.iter().any(|one| one.name.contains(name));
-        let one = listed.iter().find(|one| {
-            let same = listed.iter().filter(|other| other.country == one.country);
-            same.count() == 1 && is_new(&one.country)
-        });
-        let one = one.expect("a country with one language");
-        add(&one.country, &one.language).await;
-        let new = async || {
-            let now = self.service.calendars().await.expect("lists");
-            now.into_iter()
-                .find(|one| !before.iter().any(|old| old.id == one.id))
-        };
-        soon("the holidays are there", async || new().await.is_some()).await;
-        let added = new().await.expect("is there");
-        let days = self.between(&added.id, "2027-01-01", "2027-12-31").await;
-        let deleted = self.service.delete_calendar(&added.id).await;
-        deleted.expect("the holidays go again");
-        (added, days)
     }
 
     /// Runs the program as in a terminal.
