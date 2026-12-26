@@ -739,8 +739,10 @@ pub fn Frame(
         div { class: "app", inert: if asking { "true" },
             header { class: "top",
                 h1 { "{title}" }
-                {search}
-                div { class: "actions", {actions} }
+                div { class: "rest",
+                    {search}
+                    div { class: "actions", {actions} }
+                }
             }
             nav { class: "side", id: "side", "aria-label": "{title}", {side} }
             div {
