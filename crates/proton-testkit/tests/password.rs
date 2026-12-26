@@ -6,49 +6,24 @@
 //! the first unexpected answer ends it. If Proton asks whether a person is
 //! there, the person answers on Proton's own page.
 
+mod common;
+
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use account_guard::{Answer, CallKind, Gate, Pass, Reason, Refusal, Sign};
+use account_guard::{Answer, CallKind, Gate, Reason, Sign};
 use accounts_client::App;
-use async_trait::async_trait;
 use proton_api::{ApiClient, ApiClientConfig, ApiError, PROTON_MAIL};
 use proton_auth::{AuthError, KeyPassphrases, SignedIn, sign_in_with_password, unlock_account};
 use proton_testkit::TestAccount;
 use zeroize::Zeroizing;
 
+use common::StopsAtOnce;
+
 /// Sign-ins allowed in a day.
 const A_DAY: usize = 3;
-
-/// Lets nothing more through after a sign of a block, a limit or trouble. A
-/// missing permission is no such sign.
-#[derive(Default)]
-struct StopsAtOnce(Arc<AtomicBool>);
-
-struct Watched(Arc<AtomicBool>);
-
-#[async_trait]
-impl Gate for StopsAtOnce {
-    async fn enter(&self, _kind: CallKind, _call: &str) -> Result<Box<dyn Pass>, Refusal> {
-        if self.0.load(Ordering::SeqCst) {
-            return Err(Refusal::Paused(Reason::UnknownRefusals));
-        }
-        Ok(Box::new(Watched(Arc::clone(&self.0))))
-    }
-}
-
-#[async_trait]
-impl Pass for Watched {
-    async fn finish(self: Box<Self>, answer: Answer) {
-        let missing_permission = answer.sign == Sign::Unknown && answer.code == Some(9100);
-        if !missing_permission && !matches!(answer.sign, Sign::Fine | Sign::Ordinary) {
-            self.0.store(true, Ordering::SeqCst);
-        }
-    }
-}
 
 /// A new client.
 fn client() -> ApiClient {

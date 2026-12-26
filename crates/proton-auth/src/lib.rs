@@ -11,7 +11,7 @@ mod error;
 mod keys;
 mod password;
 
-pub use browser::{BrowserLogin, POLL_INTERVAL, SIGN_IN_TIMEOUT, WEB_CLIENT_ID};
+pub use browser::{BrowserLogin, POLL_INTERVAL, SIGN_IN_TIMEOUT, WEB_CLIENT_ID, session_for_drive};
 pub use error::AuthError;
 pub use keys::{AccountKeys, AddressKeys, KeyPassphrases, unlock, unlock_account};
 pub use password::{SignedIn, sign_in_with_password};
