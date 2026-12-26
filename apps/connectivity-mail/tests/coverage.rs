@@ -98,6 +98,10 @@ const UNTESTED: &[(&str, &str)] = &[
     ("Answer in the browser", "it needs an invitation"),
     ("Back to the inbox now", PAID),
     ("Keep it instead", PAID),
+    (
+        "Send receipt",
+        "nobody asks for one in their own mail, and the tests write to no one else",
+    ),
     ("Adding…", MOMENT),
     ("Loading…", MOMENT),
     ("Copy", THERE),

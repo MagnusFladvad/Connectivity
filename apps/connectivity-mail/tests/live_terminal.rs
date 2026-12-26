@@ -120,6 +120,10 @@ async fn the_terminal_writes_and_sends() {
         assert_eq!(s.find(Role::Drafts, &onward).await, None);
         let refused = s.refuses(&["--yes", "discard", &id]).await;
         assert!(refused.contains("This mail is no draft."), "{refused}");
+        assert!(
+            s.is_marked(&mail.id, "ReplyAll", |mail| mail.answered)
+                .await
+        );
         assert_eq!(read(s, &id).await["answered"], true);
         let together = s.json(&["conversation", &id]).await;
         assert!(with(&together, "mails", "subject", &answer).is_some());

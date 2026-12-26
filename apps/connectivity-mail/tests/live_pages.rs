@@ -182,8 +182,6 @@ async fn a_mail_is_written_and_sent_in_the_page() {
         page.click("button", "Cancel").await;
         more(&page, "Save sender to contacts").await;
         page.read("Saved to contacts.").await;
-        page.click("button", "Send receipt").await;
-        page.read("The receipt is sent.").await;
     })
     .await;
 }

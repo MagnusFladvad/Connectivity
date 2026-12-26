@@ -2,7 +2,7 @@
 
 use bytes::Bytes;
 use proton_api::{
-    Attachment, AttachmentId, Flags, Message, MessageId, Person, Unsubscribe, WholeMessage,
+    Attachment, AttachmentId, Flags, Header, Message, MessageId, Person, Unsubscribe, WholeMessage,
 };
 use proton_crypto::{PublicKey, Verification, decrypt_mail, file_key, open_file};
 
@@ -73,10 +73,21 @@ pub struct OpenedMail {
     pub reply_to: Vec<Person>,
     /// How to unsubscribe, for a mailing list.
     pub unsubscribe: Option<Unsubscribe>,
+    /// Whether its sender still waits for a read receipt.
+    pub wants_receipt: bool,
     /// The headers as they came.
     pub header: String,
     /// Whether the text runs from right to left.
     pub right_to_left: bool,
+}
+
+/// Whether the sender still waits for a read receipt. The flag for it is only
+/// on the sender's own copy; to others, the header says it.
+fn wants_receipt(flags: Flags, header: &Header) -> bool {
+    let asked = header.get("Disposition-Notification-To");
+    asked.is_some_and(|to| !to.trim().is_empty())
+        && !flags.has(Flags::SENT)
+        && !flags.has(Flags::RECEIPT_SENT)
 }
 
 /// The mail without its encryption.
@@ -193,6 +204,7 @@ impl Mailbox {
             },
             text,
             reply_to: mail.reply_tos,
+            wants_receipt: wants_receipt(mail.about.flags, &mail.parsed_headers),
             unsubscribe: mail.unsubscribe_methods,
             header: mail.header,
             right_to_left: mail.right_to_left,
@@ -296,5 +308,26 @@ impl Mailbox {
             moved.result?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_receipt_is_for_someone_else_who_still_waits() {
+        let header = |text: &str| -> Header { serde_json::from_str(text).expect("a header") };
+        let asks = header(r#"{"Disposition-Notification-To": "ada@example.org"}"#);
+        assert!(wants_receipt(Flags::RECEIVED, &asks));
+        assert!(!wants_receipt(
+            Flags::RECEIVED.with(Flags::RECEIPT_SENT, true),
+            &asks
+        ));
+        assert!(!wants_receipt(
+            Flags::RECEIVED.with(Flags::SENT, true),
+            &asks
+        ));
+        assert!(!wants_receipt(Flags::RECEIVED, &header("{}")));
     }
 }

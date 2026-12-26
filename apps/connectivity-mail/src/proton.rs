@@ -1,7 +1,7 @@
 //! Proton Mail for Mail.
 
-use std::collections::HashMap;
-use std::sync::Arc;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
 use bytes::Bytes;
@@ -52,6 +52,9 @@ pub struct Proton {
     drafts: Mutex<HashMap<MailId, WholeMessage>>,
     /// Where the account's changes were read last.
     seen: Mutex<Option<EventId>>,
+    /// What was deleted for good. Proton's search still lists it for some
+    /// seconds.
+    deleted: std::sync::Mutex<HashSet<MailId>>,
 }
 
 fn message_id(id: &MailId) -> MessageId {
@@ -217,7 +220,12 @@ impl Proton {
             mailbox: Mailbox::new(api, keys),
             drafts: Mutex::default(),
             seen: Mutex::default(),
+            deleted: std::sync::Mutex::default(),
         }
+    }
+
+    fn deleted(&self) -> MutexGuard<'_, HashSet<MailId>> {
+        self.deleted.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn api(&self) -> &ApiClient {
@@ -565,9 +573,13 @@ impl MailService for Proton {
             id: None,
         };
         let (messages, total) = self.api().messages(&asked).await?;
+        let listed = messages.len();
+        let mut mails: Vec<Mail> = messages.into_iter().map(mail).collect();
+        let deleted = self.deleted();
+        mails.retain(|mail| !deleted.contains(&mail.id));
         Ok(Listed {
-            mails: messages.into_iter().map(mail).collect(),
-            total,
+            total: total.saturating_sub(listed - mails.len()),
+            mails,
             page_size: proton_api::MESSAGES_PAGE,
         })
     }
@@ -608,9 +620,7 @@ impl MailService for Proton {
         };
         let ways = open.unsubscribe.as_ref();
         Ok(OpenMail {
-            wants_receipt: flags.has(Flags::RECEIVED)
-                && flags.has(Flags::RECEIPT_WANTED)
-                && !flags.has(Flags::RECEIPT_SENT),
+            wants_receipt: open.wants_receipt,
             unsubscribing: ways
                 .filter(|_| !flags.has(Flags::UNSUBSCRIBED))
                 .and_then(unsubscribing),
@@ -669,6 +679,8 @@ impl MailService for Proton {
                     let from = label_id(&Where::Role(role));
                     all.extend(each(api.delete_messages(&ids, &from).await?));
                 }
+                let done = all.iter().filter(|(_, result)| result.is_ok());
+                self.deleted().extend(done.map(|(id, _)| id.clone()));
                 let left = left.into_iter();
                 all.extend(left.map(|mail| (mail.id.clone(), Err(Problem::NotInTrash))));
                 return Ok(all);
@@ -838,6 +850,7 @@ impl MailService for Proton {
         let mut drafts = self.drafts.lock().await;
         self.mailbox.discard_draft(&message_id(id)).await?;
         drafts.remove(id);
+        self.deleted().insert(id.clone());
         Ok(())
     }
 

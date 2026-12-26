@@ -87,7 +87,7 @@ CI never runs these tests, because it has no account to sign in with. They run o
 - **Mail with the real Proton, all of it, so far.** The tests are written, and need an account that is signed in with the password. Until they have run, the calls and the encryption only follow Proton's source code.
 - **Mail's reports to Proton** (phishing, "not spam" on a suspicious mail). They would be false reports.
 - **Newsletters in Mail.** Proton decides what a newsletter is, so it takes a real one.
-- **Mail to and from other services.** The tests write only to the test account itself.
+- **Mail to and from others.** The tests write only to the test account itself, so nobody else's read receipts, passwords or keys are tested.
 - **Mail's invitations and paid features.**
 - **Mail with several real accounts.** There is one test account.
 - **"Show more" in Mail.** It needs more mails than is fair to ask Proton to send.

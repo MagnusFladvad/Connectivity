@@ -285,6 +285,26 @@ impl Live {
         self.mail.mail(id).await.expect("is there")
     }
 
+    /// Waits for a mark that Proton itself puts on a mail. Without it, this
+    /// prints which marks Proton has, and says no.
+    pub async fn is_marked(&self, id: &MailId, what: &str, mark: impl Fn(&Mail) -> bool) -> bool {
+        for tries in 0..10 {
+            if mark(&self.now(id).await) {
+                println!("ANSWER {what}: marked after {} s", tries * 3);
+                return true;
+            }
+            tokio::time::sleep(Duration::from_secs(3)).await;
+        }
+        let opened = self.hub.accounts_client().proton(&self.account.id).await;
+        let (api, _) = opened.expect("the test account can be used");
+        let whole = api.read_raw(&format!("mail/v4/messages/{}", id.0)).await;
+        let whole = &whole.expect("is there")["Message"];
+        for name in ["Flags", "IsReplied", "IsRepliedAll", "IsForwarded"] {
+            println!("ANSWER {what}: not marked, {name} is {}", whole[name]);
+        }
+        false
+    }
+
     /// Does something with one mail.
     pub async fn change(&self, mail: &Mail, change: &Change) {
         let results = self.mail.change(std::slice::from_ref(mail), change).await;

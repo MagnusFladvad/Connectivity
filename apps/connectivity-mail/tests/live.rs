@@ -118,19 +118,14 @@ async fn a_mail_goes_out_and_is_answered() {
                 .web_page(&mail)
                 .starts_with("https://mail.proton.me/")
         );
-        println!(
-            "ANSWER a mail to oneself asks for a receipt: {}",
-            open.wants_receipt
-        );
-        if open.wants_receipt {
-            let sent = s.mail.send_receipt(&mail.id).await;
-            if note("a receipt to oneself", &sent) {
-                let open = s.mail.read(&mail.id).await.expect("opens");
-                assert!(!open.wants_receipt);
-            }
-        }
+        // Proton's page offers no receipt for one's own mail either.
+        assert!(!open.wants_receipt);
+        let asks = open.header.contains("Disposition-Notification-To:");
+        println!("ANSWER the header asks for a receipt: {asks}");
+        let _ = note("a receipt to oneself", &s.mail.send_receipt(&mail.id).await);
 
         let id = &mail.id;
+        let mut unmarked = Vec::new();
         for (how, says) in [
             (Answer::Reply, "Ja"),
             (Answer::ReplyAll, "Alle"),
@@ -152,14 +147,17 @@ async fn a_mail_goes_out_and_is_answered() {
             let arrived = s.arrived(&answer.subject).await;
             let text = words(s, &arrived).await;
             assert!(text.contains(says) && text.contains("på fjellet"), "{text}");
-            if how == Answer::Forward {
-                assert!(s.now(id).await.forwarded);
-            } else {
-                assert!(s.now(id).await.answered);
+            let mark = |mail: &Mail| match how {
+                Answer::Forward => mail.forwarded,
+                _ => mail.answered,
+            };
+            if !s.is_marked(id, &format!("{how:?}"), mark).await {
+                unmarked.push(how);
             }
         }
         let together = s.mail.conversation(&mail.conversation).await;
         assert!(together.expect("lists").len() >= 3);
+        assert!(unmarked.is_empty(), "no mark after {unmarked:?}");
     })
     .await;
 }
@@ -223,7 +221,7 @@ async fn a_mail_is_sorted_and_deleted() {
         assert_eq!(gone.expect_err("is gone"), Problem::Gone);
         assert!(s.mail.read(&mail.id).await.is_err());
 
-        // How long the lists that a user looks at still have it.
+        // Proton's lists may have it a little longer, but the app doesn't show it.
         let word = Query {
             subject: Some(s.word.clone()),
             ..Query::role(Role::All)
@@ -231,8 +229,10 @@ async fn a_mail_is_sorted_and_deleted() {
         for (what, query) in [("the trash", Query::role(Role::Trash)), ("a search", word)] {
             let since = std::time::Instant::now();
             soon("a deleted mail leaves the lists", async || {
-                let listed = s.mail.list(&query).await.expect("lists").mails;
-                !listed.iter().any(|one| one.id == mail.id)
+                let here = s.mail.list(&query).await.expect("lists").mails;
+                assert!(!here.iter().any(|one| one.id == mail.id), "{what}");
+                let there = s.fresh().await.list(&query).await.expect("lists").mails;
+                !there.iter().any(|one| one.id == mail.id)
             })
             .await;
             let seconds = since.elapsed().as_secs();
