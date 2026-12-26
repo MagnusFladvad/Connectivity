@@ -1068,7 +1068,11 @@ mod tests {
         hub.keep(&id, Way::Password, &renewed).await.expect("keeps");
         let stored = hub.config.secrets.load(&id).await.expect("reads");
         let stored = stored.expect("is there");
-        assert!(stored.session(Way::Password) == Some(&renewed));
-        assert!(stored.session(Way::ProtonPage) == Some(&session("one")));
+        let kept = |way| {
+            let session = stored.session(way).expect("a session");
+            (session.uid.as_str(), session.refresh_token.as_str())
+        };
+        assert_eq!(kept(Way::Password), ("two", "newer"));
+        assert_eq!(kept(Way::ProtonPage), ("one", "refresh"));
     }
 }
