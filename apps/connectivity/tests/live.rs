@@ -1,4 +1,4 @@
-//! Accounts against the real Proton, on the test account (`docs/testing.md`).
+//! Connectivity against the real Proton, on the test account (`docs/testing.md`).
 //! Proton is never made to refuse a call: that could get the account blocked.
 
 use std::time::Duration;

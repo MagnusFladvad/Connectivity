@@ -55,7 +55,7 @@ The [Drive SDK guidelines](https://github.com/ProtonDriveApps/sdk#usage-guidelin
 
 ### Sign-in with the password
 
-The sign-in in the browser gives a session that may only read Drive, so Mail and Calendar need this one. [Accounts](../accounts.md#two-ways-to-sign-in) signs in this way for them. The steps are from [go-proton-api](https://github.com/ProtonMail/go-proton-api), which Proton Mail Bridge signs in with (Read 2026-12-26):
+The sign-in in the browser gives a session that may only read Drive, so Mail and Calendar need this one. [Connectivity](../connectivity.md#signing-in) signs in this way for them. The steps are from [go-proton-api](https://github.com/ProtonMail/go-proton-api), which Proton Mail Bridge signs in with (Read 2026-12-26):
 
 1. POST `auth/v4/info` with `Username`. The answer has `Version`, `Modulus` (signed by Proton), `ServerEphemeral`, `Salt` and `SRPSession`.
 2. The app works out a proof of the password (SRP). The password itself is never sent.
@@ -76,7 +76,25 @@ Tested 2026-12-26, one sign-in on the test account (free, no second step at sign
 | `core/v4/keys/salts` | Answered, and the password opens the keys |
 | DELETE `auth/v4` | Answered |
 
-The same sign-in in Accounts was tested that day too: one captcha again, both calls answered, and a renewed session (POST `auth/v4/refresh`) answers them as well.
+The same sign-in in the app was tested that day too: one captcha again, both calls answered, and a renewed session (POST `auth/v4/refresh`) answers them as well.
+
+The scope `locked` doesn't last. Later that day, DELETE on a calendar worked 45 seconds into a run and was refused at 83 seconds: `403`, code `9101`, missing scope `locked`.
+
+### A smaller session from this one
+
+The session from the password can approve one for Drive, as Proton's web page does for the user:
+
+1. The new client does step 1 of the sign-in in the browser, and gets a `Selector` and a `UserCode`.
+2. The session from the password sends POST `auth/v4/sessions/forks` with `UserCode`, `ChildClientID: "external-drive"` and `Independent: 1`.
+3. The new client gets its session from GET `auth/v4/sessions/forks/{selector}`.
+
+Tested 2026-12-26 (`crates/proton-testkit/tests/one_sign_in.rs`):
+
+| What | Answer |
+| --- | --- |
+| Drive with the new session | Opens, and the session is renewed |
+| `mail/v4/messages/count` and `calendar/v1/user-settings` with it | `403`, code `9100` |
+| The first session, before and after the new one ends | Goes on |
 
 This session may do nearly everything in the account, so it needs more care than the browser's. Not tested: an account with a second step (POST `auth/v4/2fa` with `TwoFactorCode`) or a second password, a wrong password, and how long the session lasts.
 

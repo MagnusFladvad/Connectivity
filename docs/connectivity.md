@@ -1,42 +1,40 @@
-# Accounts
+# Connectivity
 
-`connectivity` is the one place to sign in. So far it has Proton, for Drive, Mail and Calendar. The pages follow the [sketches](sketches/README.md).
+`connectivity` opens the other apps, and is the one place to sign in. So far it has Proton, for Mail, Calendar and Drive. The pages follow the [sketches](sketches/README.md#connectivity).
 
 ## What it does
 
-- **Sign in**, in [one or two ways](#two-ways-to-sign-in).
+- **Open** your apps. Those that are ready come with the package, and new ones with its updates. The start page shows no mail, events or files.
+- **Sign in once**, [for every app](#signing-in).
 - **Several accounts**, each with a name and an order of your choice.
-- **Choose** which apps may use an account, which account an app uses for new things, and which accounts are in combined views.
+- **Choose** which apps may use an account, which account an app uses for new things, and which accounts are shown together.
 - **Protect** an account: when Proton blocks a call or something looks wrong, every app stops using that account and you are told why. Only you can resume it. [The rules](apis/account-protection.md).
-- **Sign out**, which also ends the session at Proton. If Proton can't be reached, the account is still forgotten here, and you are told to end the session on Proton's page.
+- **Sign out**, which also ends the sessions at Proton. If Proton can't be reached, the account is still forgotten here, and you are told to end the session on Proton's page.
 
-Password, recovery, plan and other settings of the Proton account itself stay on Proton's page, which Accounts opens for you.
+Password, recovery, plan and other settings of the Proton account itself stay on Proton's page, which Connectivity opens for you.
 
-Not built yet: other services, the browser's existing login, and showing Proton's own settings inside Accounts.
+Not built yet: other services, the browser's existing login, and showing Proton's own settings here.
 
-## Two ways to sign in
+## Signing in
 
-Proton lets an app into Mail and Calendar only after a sign-in with the password ([tested](apis/proton.md#sign-in-with-the-password)). An account can have one of these sign-ins, or both:
+Choose **Add account** and type the address and the password. That one sign-in is for every app.
 
-| | On the Proton page | With your password |
-| --- | --- | --- |
-| For | Drive | Mail and Calendar |
-| Where you type the password | On Proton's page in your browser | In Accounts |
-| Who sees it | Only Proton's page | Accounts, which sends Proton a proof of it, not the password. It is not saved, and is forgotten when the sign-in ends |
-| What the session may do | Drive, and what every app needs | Nearly everything in the account, its settings too |
-| In the terminal | `connectivity sign-in` | `connectivity sign-in --password` |
+- **Your password** is not saved, and is forgotten when the sign-in ends. Proton gets a proof of it, not the password.
+- **Proton may ask for more:** to show on its page that you are a person, for the code from your authenticator app, or for a second password. Connectivity opens that page or asks you.
+- **Each password and code is sent once.** Only you can try again.
+- **The session** may do nearly everything in the account, its settings too, because Proton lets apps into Mail and Calendar only that way ([tested](apis/proton.md#sign-in-with-the-password)). Drive doesn't get that session. The first time it opens, Connectivity makes one for it that may only use Drive.
 
-With the password, Proton may first ask you to show on its page that you are a person. Accounts opens that page and waits. It also asks for the code from your authenticator app, or for a second password, if the account has one. A security key works only on the Proton page, so an account with no other second step can't be used in Mail and Calendar yet.
+### On the Proton page
 
-Accounts sends each password and code to Proton once. Only you can try again.
+A security key works only on Proton's own page. **Use the Proton page** opens it in your browser, and only that page sees your password. Proton lets this sign-in into Drive only.
 
-When Proton ends one of the two sessions, only its apps stop, and the account's page says which sign-in is missing. A block still stops the whole account.
+An account that is signed in there can be signed in with the password later. Its page then says which apps need it. When Proton ends one of an account's two sessions, only its apps stop. A block still stops the whole account.
 
 ## Four ways to use it
 
 | Way | How |
 | --- | --- |
-| Window | Open Connectivity Accounts from the application launcher |
+| Window | Open Connectivity from the application launcher |
 | Terminal | `connectivity --help` lists the commands |
 | Browser | `connectivity web` prints a link |
 | AI assistant (MCP) | Let the assistant run `connectivity mcp` |

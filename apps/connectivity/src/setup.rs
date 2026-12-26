@@ -13,7 +13,7 @@ const SECRETS_VARIABLE: &str = "CONNECTIVITY_SECRETS";
 /// How long a service nobody uses goes on.
 pub const IDLE: Duration = Duration::from_mins(10);
 
-/// The user's data folder for Accounts.
+/// The user's data folder. Its name is from when the app was called Accounts.
 #[must_use]
 pub fn folder() -> PathBuf {
     let data = std::env::var_os("XDG_DATA_HOME")

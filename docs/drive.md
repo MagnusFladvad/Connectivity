@@ -1,6 +1,6 @@
 # Drive
 
-`connectivity-drive` shows the files of every account in one place. So far it has Proton Drive. You sign in with [Accounts](accounts.md). The pages follow the [sketches](sketches/README.md).
+`connectivity-drive` shows the files of every account in one place. So far it has Proton Drive. You sign in with [Connectivity](connectivity.md). The pages follow the [sketches](sketches/README.md).
 
 **It is new.** It has been tested on the real Proton with one test account, and with a second one that only received. [What is tested](testing.md).
 
@@ -24,7 +24,7 @@ Drive does not sync a folder on this computer. New documents and spreadsheets, h
 | --- | --- |
 | Window | Open Connectivity Drive from the application launcher |
 | Terminal | `connectivity-drive --help` lists the commands |
-| Browser | `connectivity-drive web` prints a link. [How the link works](accounts.md#in-a-browser-or-on-your-own-server) |
+| Browser | `connectivity-drive web` prints a link. [How the link works](connectivity.md#in-a-browser-or-on-your-own-server) |
 | AI assistant (MCP) | Let the assistant run `connectivity-drive mcp` |
 
 In the terminal and for an assistant, an item is written in one of three ways:
