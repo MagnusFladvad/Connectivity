@@ -2,7 +2,7 @@
 
 `connectivity-drive` shows the files of every account in one place. So far it has Proton Drive. You sign in with [Accounts](accounts.md). The pages follow the [sketches](sketches/README.md).
 
-**It is new.** It has been tested with a Proton test account, but inviting people has not been tested in the app yet. [What is tested](testing.md).
+**It is new.** It has been tested with one Proton test account. Opening what others share has not been tested yet. [What is tested](testing.md).
 
 ## What it does
 
