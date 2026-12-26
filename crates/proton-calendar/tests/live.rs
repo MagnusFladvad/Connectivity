@@ -118,12 +118,17 @@ async fn events_come_back_as_they_were_made() {
         long.start = Moment::Day(day("2030-01-20"));
         long.end = Moment::Day(day("2030-02-03"));
 
+        let mut different = Vec::new();
         for made in [full, silent, abroad, universal, whole, long] {
             let made_id = calendars.create(id, made.clone()).await;
             let made_id = made_id.unwrap_or_else(|error| panic!("{}: {error}", made.title));
             let read = reader().await.event(id, &made_id).await.expect("reads it");
             assert_eq!((&read.unreadable, &read.doubt), (&None, &None));
             let mut expected = made;
+            // They come back with the nearest first.
+            if let Some(alerts) = &mut expected.alerts {
+                alerts.sort_by_key(|alert| alert.before);
+            }
             expected.uid.clone_from(&read.event.uid);
             expected.stamp = read.event.stamp;
             assert!(read.event.uid.ends_with("@proton.me"));
@@ -131,8 +136,12 @@ async fn events_come_back_as_they_were_made() {
             for one in [&mut event, &mut expected] {
                 one.other.sort_by(|a, b| a.name.cmp(&b.name));
             }
-            assert_eq!(event, expected);
+            if event != expected {
+                different.push((event, expected));
+            }
         }
+        // All at once, so that one run finds them all.
+        assert!(different.is_empty(), "read, made: {different:#?}");
         let found = stored(id).await;
         assert_eq!(found.len(), 6);
     })

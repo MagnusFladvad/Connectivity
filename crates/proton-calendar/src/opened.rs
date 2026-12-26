@@ -361,7 +361,7 @@ impl Opened {
         } else {
             &self.settings.default_part_day_notifications
         };
-        usual.iter().filter_map(parts::read_alert).collect()
+        parts::read_alerts(usual)
     }
 }
 

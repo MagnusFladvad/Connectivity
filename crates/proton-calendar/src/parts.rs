@@ -128,7 +128,7 @@ pub(crate) fn read(
     }
     event.color.clone_from(&raw.color);
     let alerts = raw.notifications.as_ref();
-    event.alerts = alerts.map(|alerts| alerts.iter().filter_map(read_alert).collect());
+    event.alerts = alerts.map(|alerts| read_alerts(alerts));
     Read {
         event,
         unreadable,
@@ -196,8 +196,16 @@ fn outline(raw: &CalendarEvent) -> Event {
     Event::new(raw.uid.clone(), start, end)
 }
 
+/// Reads alerts, the nearest to the start first. Proton gives them in an
+/// order of its own.
+pub(crate) fn read_alerts(raw: &[EventAlert]) -> Vec<Alert> {
+    let mut alerts: Vec<Alert> = raw.iter().filter_map(read_alert).collect();
+    alerts.sort_by_key(|alert| (alert.before, alert.by == By::Email));
+    alerts
+}
+
 /// An alert as Proton says it.
-pub(crate) fn read_alert(alert: &EventAlert) -> Option<Alert> {
+fn read_alert(alert: &EventAlert) -> Option<Alert> {
     let read: Alert = alert.trigger.parse().ok()?;
     Some(Alert {
         by: if alert.kind == 0 {
@@ -370,6 +378,17 @@ mod tests {
             .with_user_id("someone", "someone@example.com")
             .generate()
             .expect("generates")
+    }
+
+    #[test]
+    fn alerts_come_with_the_nearest_first() {
+        // The order in which Proton gave them back.
+        let given = [(0, 1440), (1, 90), (1, 15)].map(|(by, before)| {
+            let by = if by == 0 { By::Email } else { By::Notification };
+            write_alert(Alert { by, before }, false)
+        });
+        let read: Vec<i64> = read_alerts(&given).iter().map(|one| one.before).collect();
+        assert_eq!(read, [15, 90, 1440]);
     }
 
     /// The event as Proton hands it back.

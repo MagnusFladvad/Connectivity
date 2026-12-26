@@ -179,7 +179,7 @@ A card has `Type`, `Data` and `Signature`. Sending a mail to a new address also 
 | `calendar/v1/timezones` | Time zones |
 | `calendar/v1/booking` | Booking pages |
 | `calendar/v1/directory?Type` | Public calendars such as holidays |
-| `calendar/v1/{id}/events`, `calendar/v1/{id}/alarms` | Events and reminders. A window (`Start`, `End`, `Type`) may span 93 days; 94 is refused with code 2000, "Time window is too big" ([protonlite](https://github.com/0xClandestine/protonlite) measured it). We were refused 730 days on 2026-12-26 |
+| `calendar/v1/{id}/events`, `calendar/v1/{id}/alarms` | Events and reminders. A window (`Start`, `End`, `Type`) may span 93 days; 94 is refused with code 2000, "Time window is too big" ([protonlite](https://github.com/0xClandestine/protonlite) measured it). We were refused 730 days on 2026-12-26. An event's alerts come back in another order than they were sent |
 | `calendar/v1/{id}/modelevents/latest`, `calendar/v1/{id}/modelevents/{id}` | Change feed per calendar |
 | PUT `calendar/v1/{id}/events/sync` | Create, edit and delete events |
 
