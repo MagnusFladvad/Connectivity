@@ -9,8 +9,9 @@ use crate::{ApiClient, ApiError, LinkId, VolumeId};
 
 /// Most links per trash/restore/delete call.
 pub const TRASH_BATCH: usize = 100;
-/// Most links per move call (Proton's C# SDK).
-pub const MOVE_BATCH: usize = 150;
+/// Most links per move call. Proton's C# SDK sends 150, but Proton refuses more
+/// than 100 (code 2000).
+pub const MOVE_BATCH: usize = 100;
 
 /// Body of `POST drive/v2/volumes/{vol}/folders`.
 #[derive(Clone, Debug, Serialize)]

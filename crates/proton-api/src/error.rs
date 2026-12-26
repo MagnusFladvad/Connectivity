@@ -16,6 +16,9 @@ pub(crate) mod code {
     pub const ALREADY_EXISTS: i64 = 2500;
     /// The item doesn't exist.
     pub const NOT_EXISTS: i64 = 2501;
+    /// The item isn't in a state for this any more: a new version of a file
+    /// that has a newer one, or deleting what is gone.
+    pub const INCOMPATIBLE_STATE: i64 = 2511;
     /// Out of storage quota.
     pub const INSUFFICIENT_QUOTA: i64 = 200_001;
     /// Out of storage space.
@@ -122,11 +125,14 @@ impl ApiError {
         Some((draft, client))
     }
 
-    /// Whether the item changed since the client last saw it (rename/move with
-    /// a stale `OriginalHash`).
+    /// Whether the item changed since the client last saw it: a rename or move
+    /// with a stale `OriginalHash`, or a new version over a stale one.
     #[must_use]
     pub fn is_out_of_sync(&self) -> bool {
-        self.code() == Some(code::INVALID_REQUIREMENTS)
+        matches!(
+            self.code(),
+            Some(code::INVALID_REQUIREMENTS | code::INCOMPATIBLE_STATE)
+        )
     }
 
     /// Whether the account is out of storage.

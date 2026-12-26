@@ -9,6 +9,7 @@
 
 mod account;
 mod caught;
+mod clock;
 mod content;
 mod error;
 mod fork;
@@ -18,6 +19,7 @@ mod verification;
 mod xattr;
 
 pub use account::{import_public_key, key_passphrase, unlock_address_key, unlock_user_key};
+pub use clock::proton_said;
 pub use content::{
     ContentKey, EncryptedBlock, NewContentKey, block_hash, decrypt_block, decrypt_content_key,
     encrypt_block, generate_content_key, manifest, sign_manifest, verification_token,
