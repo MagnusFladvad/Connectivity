@@ -76,6 +76,8 @@ Tested 2026-12-26, one sign-in on the test account (free, no second step at sign
 | `core/v4/keys/salts` | Answered, and the password opens the keys |
 | DELETE `auth/v4` | Answered |
 
+The same sign-in in Accounts was tested that day too: one captcha again, both calls answered, and a renewed session (POST `auth/v4/refresh`) answers them as well.
+
 This session may do nearly everything in the account, so it needs more care than the browser's. Not tested: an account with a second step (POST `auth/v4/2fa` with `TwoFactorCode`) or a second password, a wrong password, and how long the session lasts.
 
 How to run the test: [Testing](../testing.md#a-sign-in-with-the-password).
