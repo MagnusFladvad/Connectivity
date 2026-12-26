@@ -1,6 +1,6 @@
 # Account protection
 
-When a service starts to block or question our calls, all calls for that account stop until the user starts them again. An ordinary "slow down" answer only pauses them. The crate `account-guard` does this for every service, and the [Accounts service](../architecture.md#the-accounts-service) keeps the state. Built for Proton so far.
+When a service starts to block or question our calls, all calls for that account stop until the user starts them again. An ordinary "slow down" answer only pauses them. The crate `account-guard` does this for every service, and the [background service](../architecture.md#the-service) keeps the state. Built for Proton so far.
 
 No warning sign was triggered on purpose. All signs are **Read** in the sense of the [README](README.md) unless marked Observed.
 
@@ -14,7 +14,7 @@ No warning sign was triggered on purpose. All signs are **Read** in the sense of
 
 Rules:
 
-1. **The stop covers the whole account.** The Accounts app keeps the state, and every app and MCP server checks it before each call. One app must not continue where another was stopped.
+1. **The stop covers the whole account.** Connectivity keeps the state, and every app and MCP server checks it before each call. One app must not continue where another was stopped.
 2. **It survives a restart.** Restarting an app or the computer does not clear it.
 3. **Only the user can start the account again.** The first call after that is a single small read. If it is refused, the account stops again.
 4. **Never sign in again automatically after a refused sign-in.** Repeated attempts are what lock accounts.

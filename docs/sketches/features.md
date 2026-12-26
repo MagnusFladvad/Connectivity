@@ -37,64 +37,64 @@ The steps of signing in happen in the browser, so the sketch only names them. **
 | ☑ | Resume a paused account by hand only, after a check in the browser | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Account protection](README.md#account-protection) |
 | ☑ | Alerts and history for paused accounts | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Account protection](README.md#account-protection) |
 
-## Accounts
+## Connectivity
 
 | | Feature | Proton | iCloud | Google | Microsoft | Drawn in |
 |---|---|---|---|---|---|---|
-| ☑ | See all accounts | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Accounts and app access](README.md#accounts-and-app-access) |
+| ☑ | Open the other apps from one place | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Your apps and accounts](README.md#your-apps-and-accounts) |
+| ☑ | See all accounts | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Your apps and accounts](README.md#your-apps-and-accounts) |
 | ☑ | Name and order of accounts | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Default account for each app](README.md#default-account-for-each-app) |
 | ☑ | Choose what is in the combined views | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Default account for each app](README.md#default-account-for-each-app) |
-| ☑ | Sign out of one or all accounts | Yes | Yes | Yes, not confirmed | Yes, not confirmed | [Accounts and app access](README.md#accounts-and-app-access) |
-| ☑ | Choose which apps use an account | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Accounts and app access](README.md#accounts-and-app-access) |
-| ☑ | Username, display name and password | Yes |  |  |  | [Accounts and app access](README.md#accounts-and-app-access) |
-| ☑ | Sign in on the Proton page in the browser, with a session only for Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Add a Proton account](README.md#add-a-proton-account) |
-| ☑ | Use logins already in a browser, not for Proton (desktop only) | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Add an iCloud, Google or Microsoft account](README.md#add-an-icloud-google-or-microsoft-account) |
-| ☑ | Add several accounts at once, not for Proton | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Add an iCloud, Google or Microsoft account](README.md#add-an-icloud-google-or-microsoft-account) |
-| ☑ | Sign-in window inside Accounts, and sign-in on phones and the web (later) | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Add a Proton account](README.md#add-a-proton-account) |
-| ☑ | Sign in with name and password | Yes | Yes | Yes | Yes | [Add a Proton account](README.md#add-a-proton-account) |
-| ☑ | Confirm with a code | Yes | Yes | Yes, not confirmed | Yes, not confirmed | [Add a Proton account](README.md#add-a-proton-account) |
-| ☑ | Confirm with a security key | Yes | Yes | Yes, not confirmed | Yes, not confirmed | [Add a Proton account](README.md#add-a-proton-account) |
-| ☑ | Use a recovery code | Yes |  | Yes, not confirmed | Yes, not confirmed | [Add a Proton account](README.md#add-a-proton-account) |
-| ☑ | Second password (two-password mode) | Yes |  |  |  | [Add a Proton account](README.md#add-a-proton-account) |
-| ☑ | Sign in with a QR code | Yes |  |  |  | [Add a Proton account](README.md#add-a-proton-account) |
-| ☑ | Reset a forgotten password | Yes | Yes | Yes, not confirmed | Yes, not confirmed | [Add a Proton account](README.md#add-a-proton-account) |
-| ☑ | iCloud web access and hourly approval with Advanced Data Protection |  | Yes |  |  | [Add an iCloud, Google or Microsoft account](README.md#add-an-icloud-google-or-microsoft-account) |
-| ☑ | Two-factor authentication, app or key | Yes |  |  |  | [Proton security and recovery](README.md#proton-security-and-recovery) |
-| ☑ | Two-password mode | Yes |  |  |  | [Proton security and recovery](README.md#proton-security-and-recovery) |
-| ☑ | Password check-ins | Yes |  |  |  | [Proton security and recovery](README.md#proton-security-and-recovery) |
-| ☑ | Proton Sentinel | Yes, paid |  |  |  | [Proton security and recovery](README.md#proton-security-and-recovery) |
-| ☑ | Dark Web Monitoring | Yes, paid |  |  |  | [Proton security and recovery](README.md#proton-security-and-recovery) |
-| ☑ | See and end sessions | Yes |  |  |  | [Proton security and recovery](README.md#proton-security-and-recovery) |
-| ☑ | Security logs and account monitor | Yes |  |  |  | [Proton security and recovery](README.md#proton-security-and-recovery) |
-| ☑ | Recovery email and phone | Yes |  |  |  | [Proton security and recovery](README.md#proton-security-and-recovery) |
-| ☑ | Recovery phrase and file | Yes |  |  |  | [Proton security and recovery](README.md#proton-security-and-recovery) |
-| ☑ | Device data backup | Yes |  |  |  | [Proton security and recovery](README.md#proton-security-and-recovery) |
-| ☑ | Data recovery contacts | Yes |  |  |  | [Proton security and recovery](README.md#proton-security-and-recovery) |
-| ☑ | Signed-in reset | Yes |  |  |  | [Proton security and recovery](README.md#proton-security-and-recovery) |
-| ☑ | Emergency access | Yes, paid |  |  |  | [Proton security and recovery](README.md#proton-security-and-recovery) |
-| ☑ | Recover old encrypted data | Yes |  |  |  | [Proton security and recovery](README.md#proton-security-and-recovery) |
-| ☑ | Plan, upgrade and payment | Yes, page not opened |  |  |  | [Proton plan, preferences and import](README.md#proton-plan-preferences-and-import) |
-| ☑ | Storage used | Yes | Yes | Yes | Yes | [Accounts and app access](README.md#accounts-and-app-access) |
-| ☑ | Refer a friend or business | Yes |  |  |  | [Proton plan, preferences and import](README.md#proton-plan-preferences-and-import) |
-| ☑ | Get the official apps | Yes |  |  |  | [Proton plan, preferences and import](README.md#proton-plan-preferences-and-import) |
-| ☑ | Language, time format and week start | Yes |  |  |  | [Proton plan, preferences and import](README.md#proton-plan-preferences-and-import) |
-| ☑ | Theme for day and night, or same as system | Yes |  |  |  | [Proton plan, preferences and import](README.md#proton-plan-preferences-and-import) |
-| ☑ | Font family and size | Yes |  |  |  | [Proton plan, preferences and import](README.md#proton-plan-preferences-and-import) |
-| ☑ | Scrollbars and animations | Yes |  |  |  | [Proton plan, preferences and import](README.md#proton-plan-preferences-and-import) |
-| ☑ | Connect Zoom | Yes |  |  |  | [Proton plan, preferences and import](README.md#proton-plan-preferences-and-import) |
-| ☑ | Usage data and crash reports | Yes |  |  |  | [Proton plan, preferences and import](README.md#proton-plan-preferences-and-import) |
-| ☑ | Delete account | Yes |  |  |  | [Proton plan, preferences and import](README.md#proton-plan-preferences-and-import) |
-| ☑ | Import from Google, Yahoo, Outlook and others | Yes |  |  |  | [Proton plan, preferences and import](README.md#proton-plan-preferences-and-import) |
-| ☑ | Connected email accounts | Yes |  |  |  | [Proton plan, preferences and import](README.md#proton-plan-preferences-and-import) |
-| ☑ | Choose emails from Proton and in-app notifications | Yes |  |  |  | [Proton plan, preferences and import](README.md#proton-plan-preferences-and-import) |
-| ☑ | Account photo |  | Yes |  |  | [iCloud settings](README.md#icloud-settings) |
-| ☑ | Apple Account settings |  | Yes, page not opened |  |  | [iCloud settings](README.md#icloud-settings) |
-| ☑ | Stop apps from showing your name |  | Yes |  |  | [iCloud settings](README.md#icloud-settings) |
-| ☑ | Plan and iCloud+ features |  | Yes, page not opened |  |  | [iCloud settings](README.md#icloud-settings) |
-| ☑ | Storage per type |  | Yes |  |  | [iCloud settings](README.md#icloud-settings) |
-| ☑ | Recover files, contacts, calendars, reminders and bookmarks |  | Yes |  |  | [iCloud settings](README.md#icloud-settings) |
-| ☑ | Browser notifications |  | Yes |  |  | [iCloud settings](README.md#icloud-settings) |
-| ☑ | Google and Microsoft account settings, on their own pages |  |  | Yes, page not opened | Yes, page not opened | [Google and Microsoft settings](README.md#google-and-microsoft-settings) |
+| ☑ | Sign out of one or all accounts | Yes | Yes | Yes, not confirmed | Yes, not confirmed | [Your apps and accounts](README.md#your-apps-and-accounts) |
+| ☑ | Choose which apps use an account | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [One account](README.md#one-account) |
+| ☑ | Username, display name and password | Yes |  |  |  | [One account](README.md#one-account) |
+| ☑ | Sign in on the Proton page in the browser, with a session only for Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Sign in](README.md#sign-in) |
+| ☑ | Use logins already in a browser, not for Proton (desktop only) | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Use a login from your browser](README.md#use-a-login-from-your-browser) |
+| ☑ | Add several accounts at once, not for Proton | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Use a login from your browser](README.md#use-a-login-from-your-browser) |
+| ☑ | Sign in with name and password | Yes | Yes | Yes | Yes | [Sign in](README.md#sign-in) |
+| ☑ | Confirm with a code | Yes | Yes | Yes, not confirmed | Yes, not confirmed | [Sign in](README.md#sign-in) |
+| ☑ | Confirm with a security key | Yes | Yes | Yes, not confirmed | Yes, not confirmed | [Sign in](README.md#sign-in) |
+| ☑ | Use a recovery code | Yes |  | Yes, not confirmed | Yes, not confirmed | [Sign in](README.md#sign-in) |
+| ☑ | Second password (two-password mode) | Yes |  |  |  | [Sign in](README.md#sign-in) |
+| ☑ | Sign in with a QR code | Yes |  |  |  | [Sign in](README.md#sign-in) |
+| ☑ | Reset a forgotten password | Yes | Yes | Yes, not confirmed | Yes, not confirmed | [Sign in](README.md#sign-in) |
+| ☑ | iCloud web access and hourly approval with Advanced Data Protection |  | Yes |  |  | [Use a login from your browser](README.md#use-a-login-from-your-browser) |
+| ☑ | Two-factor authentication, app or key | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Two-password mode | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Password check-ins | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Proton Sentinel | Yes, paid |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Dark Web Monitoring | Yes, paid |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | See and end sessions | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Security logs and account monitor | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Recovery email and phone | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Recovery phrase and file | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Device data backup | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Data recovery contacts | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Signed-in reset | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Emergency access | Yes, paid |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Recover old encrypted data | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Plan, upgrade and payment | Yes, page not opened |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Storage used | Yes | Yes | Yes | Yes | [One account](README.md#one-account) |
+| ☑ | Refer a friend or business | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Get the official apps | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Language, time format and week start | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Theme for day and night, or same as system | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Font family and size | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Scrollbars and animations | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Connect Zoom | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Usage data and crash reports | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Delete account | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Import from Google, Yahoo, Outlook and others | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Connected email accounts | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Choose emails from Proton and in-app notifications | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Account photo |  | Yes |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Apple Account settings |  | Yes, page not opened |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Stop apps from showing your name |  | Yes |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Plan and iCloud+ features |  | Yes, page not opened |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Storage per type |  | Yes |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Recover files, contacts, calendars, reminders and bookmarks |  | Yes |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Browser notifications |  | Yes |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Google and Microsoft account settings, on their own pages |  |  | Yes, page not opened | Yes, page not opened | [Settings of an account](README.md#settings-of-an-account) |
 
 ## Mail
 

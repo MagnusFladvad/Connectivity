@@ -19,6 +19,8 @@ pub(crate) mod code {
     /// The item isn't in a state for this any more: a new version of a file
     /// that has a newer one, or deleting what is gone.
     pub const INCOMPATIBLE_STATE: i64 = 2511;
+    /// The address, password or code is wrong.
+    pub const WRONG_PASSWORD: i64 = 8002;
     /// Proton wants to know that a person is there.
     pub const HUMAN_CHECK: i64 = 9001;
     /// Out of storage quota.
@@ -55,7 +57,7 @@ pub enum ApiError {
         status: u16,
     },
     /// There is no session, or it can't be renewed: the user must sign in again.
-    #[error("Proton ended the session. Sign in again in Accounts")]
+    #[error("Proton ended the session. Sign in again in Connectivity")]
     LoginRequired,
     /// The account's gate let nothing through: it is paused, or waits.
     #[error(transparent)]
@@ -144,6 +146,12 @@ impl ApiError {
             self.code(),
             Some(code::INSUFFICIENT_QUOTA | code::INSUFFICIENT_SPACE)
         )
+    }
+
+    /// Whether the address, password or code was wrong.
+    #[must_use]
+    pub fn is_wrong_password(&self) -> bool {
+        self.code() == Some(code::WRONG_PASSWORD)
     }
 
     /// Proton's question whether a person is there, if that is why it refused.

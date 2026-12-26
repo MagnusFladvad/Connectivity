@@ -1,6 +1,6 @@
 //! Tests against the real Proton, on the test account only.
 //!
-//! They use the Accounts app installed on this computer, so they share its
+//! They use the Connectivity app installed on this computer, so they share its
 //! sign-in, its limits and its pauses. `CONNECTIVITY_TEST_ACCOUNT` holds the
 //! address of the test account. Without it, or if no account has exactly that
 //! address, nothing is sent.
@@ -44,7 +44,7 @@ impl TestAccount {
             .unwrap_or_else(|_| panic!("set {VARIABLE} to the address of the Proton test account"));
         let accounts = Accounts::connect(app)
             .await
-            .expect("the Accounts app is installed");
+            .expect("the Connectivity app is installed");
         let info = accounts
             .list()
             .await

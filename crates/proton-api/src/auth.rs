@@ -29,8 +29,10 @@ pub struct ForkedSession {
     /// Refresh token.
     #[serde(default)]
     pub refresh_token: Option<String>,
-    /// The key password, encrypted to the client's fork key (base64).
-    pub payload: String,
+    /// The key password, encrypted to the client's fork key (base64). Only if
+    /// the one who approved sent it.
+    #[serde(default)]
+    pub payload: Option<String>,
 }
 
 impl std::fmt::Debug for ForkedSession {
@@ -90,13 +92,28 @@ impl std::fmt::Debug for PasswordSession {
     }
 }
 
-/// Whether a sign-in needs a second step.
-#[derive(Clone, Copy, Debug, Default, Deserialize)]
+/// Whether a sign-in needs a second step, as go-proton-api's `TwoFAStatus`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct SecondStep {
     /// 0 for none, else which kinds the account has.
     #[serde(default)]
     pub enabled: u8,
+}
+
+impl SecondStep {
+    /// Whether there is one.
+    #[must_use]
+    pub fn is_needed(self) -> bool {
+        self.enabled != 0
+    }
+
+    /// Whether a code from an authenticator app will do. The other kind is a
+    /// security key.
+    #[must_use]
+    pub fn takes_code(self) -> bool {
+        self.enabled & 1 != 0
+    }
 }
 
 /// Proton's question whether a person is there (code 9001). The user answers
@@ -135,6 +152,18 @@ impl HumanCheck {
 #[derive(Deserialize)]
 struct Empty {}
 
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct Scopes {
+    scopes: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct ServerProof {
+    server_proof: String,
+}
+
 impl ApiClient {
     /// `GET auth/v4/sessions/forks`: starts a sign-in in the browser (no
     /// session needed).
@@ -163,11 +192,67 @@ impl ApiClient {
         }
     }
 
+    /// `POST auth/v4/sessions/forks`: approves a sign-in that another client
+    /// began, as Proton's page does. It gets a session of its own, which may
+    /// only do what Proton allows `client_id`, and which goes on when this one
+    /// ends.
+    pub async fn session_fork_approve(
+        &self,
+        user_code: &str,
+        client_id: &str,
+    ) -> Result<(), ApiError> {
+        let body = serde_json::json!({
+            "ChildClientID": client_id,
+            "Independent": 1,
+            "UserCode": user_code,
+        });
+        let _: Empty = self.post("auth/v4/sessions/forks", &body).await?;
+        Ok(())
+    }
+
     /// `POST auth/v4/info`: asks what to prove the password with. Never retried.
+    /// If there is a session, the question belongs to it, as in Proton's web page.
     pub async fn password_question(&self, username: &str) -> Result<PasswordQuestion, ApiError> {
         let body = Body::json(&serde_json::json!({ "Username": username }))?;
-        self.call(Method::POST, "auth/v4/info", body, Auth::Password)
-            .await
+        let auth = if self.session().is_some() {
+            Auth::SecondStep
+        } else {
+            Auth::Password
+        };
+        self.call(Method::POST, "auth/v4/info", body, auth).await
+    }
+
+    /// `GET core/v4/auth/scopes`: what the session may do now.
+    pub async fn scopes(&self) -> Result<Vec<String>, ApiError> {
+        let answer: Scopes = self.get("core/v4/auth/scopes").await?;
+        Ok(answer.scopes)
+    }
+
+    /// `PUT core/v4/users/unlock`: proves the password again, for the scope
+    /// `locked`. Returns the server's proof (base64). Never retried.
+    pub async fn password_again(
+        &self,
+        srp_session: &str,
+        client_ephemeral: &str,
+        client_proof: &str,
+    ) -> Result<String, ApiError> {
+        let body = Body::json(&serde_json::json!({
+            "ClientEphemeral": client_ephemeral,
+            "ClientProof": client_proof,
+            "SRPSession": srp_session,
+        }))?;
+        let answer: ServerProof = self
+            .call(Method::PUT, "core/v4/users/unlock", body, Auth::SecondStep)
+            .await?;
+        Ok(answer.server_proof)
+    }
+
+    /// `PUT core/v4/users/lock`: gives the scope `locked` back.
+    pub async fn give_back_locked(&self) -> Result<(), ApiError> {
+        let _: Empty = self
+            .put("core/v4/users/lock", &serde_json::json!({}))
+            .await?;
+        Ok(())
     }
 
     /// `POST auth/v4`: signs in with a password proof. Never retried. The
@@ -192,6 +277,20 @@ impl ApiClient {
         }
         self.call(Method::POST, "auth/v4", body, Auth::Password)
             .await
+    }
+
+    /// `POST auth/v4/2fa`: the second step, with a code from an authenticator
+    /// app. Returns whether Proton took it (code 8002 if not). Never retried.
+    pub async fn second_step(&self, code: &str) -> Result<bool, ApiError> {
+        let body = Body::json(&serde_json::json!({ "TwoFactorCode": code }))?;
+        let answer: Result<Empty, _> = self
+            .call(Method::POST, "auth/v4/2fa", body, Auth::SecondStep)
+            .await;
+        match answer {
+            Ok(_) => Ok(true),
+            Err(error) if error.is_wrong_password() => Ok(false),
+            Err(error) => Err(error),
+        }
     }
 
     /// `DELETE auth/v4`: ends the session on Proton's side, then forgets it.
@@ -240,5 +339,15 @@ mod tests {
         );
         assert!(!format!("{check:?}").contains("a&b"));
         assert!(ApiError::Http { status: 422 }.human_check().is_none());
+    }
+
+    #[test]
+    fn a_code_fits_unless_there_is_only_a_security_key() {
+        let steps = [0, 1, 2, 3].map(|enabled| SecondStep { enabled });
+        assert_eq!(steps.map(SecondStep::is_needed), [false, true, true, true]);
+        assert_eq!(
+            steps.map(SecondStep::takes_code),
+            [false, true, false, true]
+        );
     }
 }

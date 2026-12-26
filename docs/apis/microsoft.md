@@ -31,7 +31,7 @@ Word and PowerPoint have no equivalent of the Excel cell API that we found. Edit
 
 ## Access (Read)
 
-- Sign-in is OAuth 2.0 at `login.microsoftonline.com`. The user signs in on Microsoft's page, so our Accounts app never handles the password.
+- Sign-in is OAuth 2.0 at `login.microsoftonline.com`. The user signs in on Microsoft's page, so Connectivity never handles the password.
 - Graph needs a client ID, which comes from registering an app with Microsoft. We do not register one, see [Without a client ID](#without-a-client-id).
 - Changes can be fetched with delta queries, for example `/me/drive/root/delta`, instead of listing everything again.
 - Limits on calls are in [Rate limits](rate-limits.md#microsoft).

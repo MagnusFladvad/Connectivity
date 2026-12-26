@@ -7,7 +7,7 @@
 //!
 //! The guard does no input or output and never reads the clock: callers pass the
 //! time in, so every rule can be tested without waiting. A [`Keeper`] adds the
-//! clock and lets calls wait. The Accounts app holds one
+//! clock and lets calls wait. The Connectivity app holds one
 //! guard per account and every app asks it before each call. Service clients
 //! only know the [`Gate`] trait, and turn their service's answers into a
 //! [`Sign`].

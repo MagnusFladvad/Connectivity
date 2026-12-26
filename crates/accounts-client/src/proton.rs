@@ -1,4 +1,4 @@
-//! A Proton client that works through the Accounts service.
+//! A Proton client that works through Connectivity's service.
 
 use std::pin::Pin;
 use std::sync::Arc;
@@ -10,7 +10,16 @@ use proton_auth::AccountKeys;
 
 use crate::client::{Line, finish};
 use crate::protocol::Tokens;
-use crate::{AccountId, Accounts, Failure};
+use crate::{AccountId, Accounts, Failure, Way};
+
+/// The settings of a client that uses a session made in one way.
+#[must_use]
+pub fn proton_client(way: Way, base_url: &str) -> ApiClientConfig {
+    match way {
+        Way::ServicePage => ApiClientConfig::new(base_url),
+        Way::Password => ApiClientConfig::for_password(base_url),
+    }
+}
 
 /// Asks the service before every call.
 struct RemoteGate {
@@ -46,7 +55,7 @@ impl Pass for RemotePass {
     async fn finish(self: Box<Self>, answer: Answer) {
         if let Err(failure) = finish(self.0, &answer).await {
             // The service saw the line close, and counts it as no answer.
-            tracing::warn!(%failure, "can't tell Accounts how a call went");
+            tracing::warn!(%failure, "can't tell the service how a call went");
         }
     }
 }
@@ -91,7 +100,7 @@ impl Accounts {
 
     /// A client for a Proton account, and the account's unlocked keys. The
     /// client asks the service before every call and gets renewed sessions
-    /// from it. Calls: 2 (the keys).
+    /// from it. The session is of the [kind](crate::Way) that this app needs. Calls: 2 (the keys).
     pub async fn proton(
         &self,
         account: &AccountId,
@@ -102,7 +111,7 @@ impl Accounts {
             account: account.clone(),
         });
         let api = ApiClient::new(
-            ApiClientConfig::new(credentials.base_url.clone()),
+            proton_client(credentials.way, &credentials.base_url),
             Arc::clone(&gate) as Arc<dyn Gate>,
         )
         .map_err(|error| Failure::Service(error.to_string()))?;

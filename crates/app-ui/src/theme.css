@@ -56,15 +56,18 @@ button { cursor: pointer; }
 }
 
 /* The frame: top bar, side, and the app's own part. */
-.app { --aside: clamp(14.5rem, 17vw, 20rem); display: grid; grid-template: auto minmax(0, 1fr) / var(--aside) minmax(0, 1fr); height: 100%; }
+.app { display: grid; grid-template: auto minmax(0, 1fr) / var(--aside, fit-content(min(26rem, 40vw))) minmax(0, 1fr); height: 100%; }
 .top {
-  grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .75rem;
+  grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center;
   padding: .75rem 1.1rem; border-bottom: 1px solid var(--line);
 }
-.top h1 { width: calc(var(--aside) - 1.9rem); }
-.top .search { flex: 0 1 27.5rem; }
+.top .rest { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; min-width: 0; }
+.top .search { flex: 1 1 14rem; max-width: 27.5rem; }
 .top .actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-left: auto; }
-.side { background: var(--side); border-right: 1px solid var(--line); overflow: auto; padding: .5rem; }
+.side { grid-area: 2 / 1; background: var(--side); border-right: 1px solid var(--line); overflow: auto; padding: .5rem; min-width: 12rem; }
+/* Its right edge, which the user drags. Mostly beside it, not over its scroll bar. */
+.edge { grid-area: 2 / 1; justify-self: end; width: 1.5rem; margin-right: -1.25rem; z-index: 1; cursor: col-resize; touch-action: none; outline: none; }
+.edge:hover, .edge:focus-visible, .edge:active { background: linear-gradient(90deg, transparent .15rem, var(--accent) .15rem .35rem, transparent .35rem); }
 .side h2 { font-size: .9rem; overflow-wrap: anywhere; color: var(--quiet); padding: .6rem .7rem .2rem; }
 .side button.button { justify-content: flex-start; font-weight: inherit; }
 .side button {
@@ -75,7 +78,7 @@ button { cursor: pointer; }
 .side button .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .side button:hover { background: var(--chosen); }
 .side button[aria-current] { background: var(--chosen); border-color: var(--accent); font-weight: 600; }
-.body { min-width: 0; min-height: 0; overflow: auto; }
+.body { grid-area: 2 / 2; min-width: 0; min-height: 0; overflow: auto; }
 
 /* Two columns: a list and what is chosen in it. */
 .split { display: grid; grid-template-columns: clamp(22.2rem, 38%, 46rem) minmax(0, 1fr); height: 100%; }
@@ -95,7 +98,8 @@ button { cursor: pointer; }
 
 .page, .stack, .card, .field, .dialog { grid-template-columns: minmax(0, 1fr); }
 .page { padding: 1.25rem 1.35rem; display: grid; gap: 1rem; align-content: start; }
-.heading { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+/* What wraps goes to the right: a menu there opens to the left, and has room. */
+.heading { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .6rem; }
 .heading h2 { flex: 1 1 auto; overflow-wrap: anywhere; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; align-items: start; }
 .stack { display: grid; gap: 1rem; align-content: start; }
@@ -107,6 +111,18 @@ button { cursor: pointer; }
 .line > .value { color: var(--quiet); font-size: .9rem; text-align: end; overflow-wrap: anywhere; }
 .buttons { display: flex; flex-wrap: wrap; gap: .6rem; }
 .box { background: var(--side); border: 1px solid var(--edge); border-radius: 6px; padding: .5rem .8rem; }
+
+/* Apps, and rows of accounts. */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: 1rem; }
+.tile { border: 1px solid var(--edge); border-radius: 8px; padding: 1rem; display: grid; gap: .8rem; justify-items: start; align-content: start; }
+.tile .name { display: flex; align-items: center; gap: .8rem; }
+.tile .sign { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: .7rem; background: var(--accent); color: var(--on-accent); flex: none; }
+.tile .sign .icon { width: 1.6rem; height: 1.6rem; }
+.tile.absent { border-color: var(--line); }
+.tile.absent .sign { background: var(--side); color: var(--quiet); border: 1px solid var(--edge); }
+.rows { border: 1px solid var(--line); border-radius: 8px; }
+.rows > li { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) minmax(0, 1fr) auto; align-items: center; gap: .4rem 1rem; padding: .7rem 1rem; overflow-wrap: anywhere; }
+.rows > li + li { border-top: 1px solid var(--line); }
 
 /* Controls. */
 .button {
@@ -181,11 +197,20 @@ progress { width: 100%; height: .6rem; accent-color: var(--accent); }
 /* Narrow windows and large text: one column. */
 @media (max-width: 60rem) {
   .app { grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); height: auto; min-height: 100%; }
+  .edge { display: none; }
+  .body { grid-area: 3 / 1; }
   .side { border-right: 0; border-bottom: 1px solid var(--line); }
-  .top h1 { width: auto; }
-  .top .search { flex: 1 1 14rem; }
+  .top { display: flex; flex-wrap: wrap; gap: .75rem; }
+  .top .rest { display: contents; }
+  /* A menu is under its button still, but at the right of the bar, where it has room. */
+  .top { position: relative; }
+  .top .menu { position: static; }
+  .top .menu > ul { top: auto; right: .5rem; margin-top: .25rem; }
+  .top .search { max-width: none; }
   .split { grid-template-columns: minmax(0, 1fr); height: auto; }
   .split > .list { border-right: 0; }
+  .rows > li { grid-template-columns: minmax(0, 1fr) auto; }
+  .rows > li > :nth-child(-n + 2) { grid-column: 1 / -1; }
 }
 @media (forced-colors: active) {
   .switch[aria-checked="true"] .track { background: Highlight; }

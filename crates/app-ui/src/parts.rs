@@ -4,12 +4,15 @@ use std::rc::Rc;
 
 use dioxus::prelude::*;
 
+use crate::Platform;
+
 /// A picture beside words. It is hidden from screen readers: the words say it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[expect(missing_docs, reason = "the names say what they show")]
 pub enum Icon {
     Add,
     Back,
+    Calendar,
     Check,
     Clock,
     Close,
@@ -25,6 +28,7 @@ pub enum Icon {
     Image,
     List,
     Lock,
+    Mail,
     More,
     Move,
     Next,
@@ -48,6 +52,7 @@ impl Icon {
     pub const ALL: &'static [Self] = &[
         Self::Add,
         Self::Back,
+        Self::Calendar,
         Self::Check,
         Self::Clock,
         Self::Close,
@@ -63,6 +68,7 @@ impl Icon {
         Self::Image,
         Self::List,
         Self::Lock,
+        Self::Mail,
         Self::More,
         Self::Move,
         Self::Next,
@@ -86,6 +92,7 @@ impl Icon {
         match self {
             Self::Add => "M12 5v14M5 12h14",
             Self::Back => "M15 5l-7 7 7 7",
+            Self::Calendar => "M4 6h16v14H4zM4 10.5h16M8.5 3.5v4M15.5 3.5v4",
             Self::Check => "M5 12.5l4.5 4.5L19 7.5",
             Self::Clock => "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3.5 2",
             Self::Close => "M6 6l12 12M18 6L6 18",
@@ -101,6 +108,7 @@ impl Icon {
             Self::Image => "M4 5h16v14H4zM4 16l5-5 4 4 2.5-2.5L20 17M15.5 9v.1",
             Self::List => "M9 6h11M9 12h11M9 18h11M4.5 6v.1M4.5 12v.1M4.5 18v.1",
             Self::Lock => "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
+            Self::Mail => "M3 6h18v13H3zM3.5 7l8.5 6.5L20.5 7",
             Self::More => "M6 9.5l6 6 6-6",
             Self::Move => "M4 12h15M13.5 6.5L19 12l-5.5 5.5",
             Self::Next => "M9 5l7 7-7 7",
@@ -190,6 +198,10 @@ pub fn Button(
     /// Shows only the icon; the label becomes a tooltip.
     #[props(default)]
     icon_only: bool,
+    /// What it is for, where several buttons have the same label. Only screen
+    /// readers get it, after the label.
+    #[props(default)]
+    about: Option<String>,
     /// It can't be used now. It stays reachable by keyboard, so that `hint`
     /// can say why.
     #[props(default)]
@@ -201,12 +213,16 @@ pub fn Button(
     let mut itself = use_signal(|| None::<Rc<MountedData>>);
     let last_used = try_consume_context::<LastUsed>();
     let title = hint.clone().or_else(|| icon_only.then(|| label.clone()));
+    let name = match about {
+        Some(about) => Some(format!("{label} {about}")),
+        None => icon_only.then(|| label.clone()),
+    };
     rsx! {
         button {
             class: look.class(),
             r#type: "button",
             title,
-            "aria-label": icon_only.then(|| label.clone()),
+            "aria-label": name,
             "aria-disabled": if disabled { "true" },
             onmounted: move |event| itself.set(Some(event.data())),
             onclick: move |event| {
@@ -229,6 +245,18 @@ pub fn Button(
     }
 }
 
+/// Opens a link that was clicked. A window asks the desktop for that itself:
+/// Dioxus looks for the browser in its own way, which didn't find it on a real
+/// desktop. A browser follows the link.
+fn follow(event: &MouseEvent, href: &str) {
+    let is_page = ["https://", "http://", "mailto:"]
+        .iter()
+        .any(|start| href.starts_with(start));
+    if is_page && try_consume_context::<Platform>().is_some_and(|platform| platform.open(href)) {
+        event.prevent_default();
+    }
+}
+
 /// A link that looks like a button, to a page outside the app. It opens in the
 /// user's browser.
 #[component]
@@ -247,10 +275,13 @@ pub fn LinkButton(
     rsx! {
         a {
             class: look.class(),
-            href,
+            href: "{href}",
             target: "_blank",
             rel: "noreferrer noopener",
-            onclick: move |_| onclick.call(()),
+            onclick: move |event| {
+                follow(&event, &href);
+                onclick.call(());
+            },
             Picture { icon: Icon::External }
             "{label}"
         }
@@ -269,15 +300,25 @@ pub fn Switch(
     /// A line under the name.
     #[props(default)]
     hint: Option<String>,
+    /// A picture before the name.
+    #[props(default)]
+    icon: Option<Icon>,
+    /// Another control, before the switch.
+    #[props(default)]
+    children: Element,
 ) -> Element {
     rsx! {
         div { class: "line",
+            if let Some(icon) = icon {
+                Picture { icon }
+            }
             div { class: "what",
                 "{label}"
                 if let Some(hint) = &hint {
                     p { class: "quiet", "{hint}" }
                 }
             }
+            {children}
             button {
                 class: "switch",
                 r#type: "button",
@@ -428,10 +469,13 @@ pub fn MenuEntry(
         li {
             if let Some(href) = href {
                 a {
-                    href,
+                    href: "{href}",
                     target: "_blank",
                     rel: "noreferrer noopener",
-                    onclick: move |_| open.set(None),
+                    onclick: move |event| {
+                        follow(&event, &href);
+                        open.set(None);
+                    },
                     span { class: "grow", "{label}" }
                     Picture { icon: Icon::External }
                 }
@@ -489,7 +533,7 @@ pub fn TextField(
                 class: "input",
                 id: "{id}",
                 r#type: kind,
-                autocomplete: "off",
+                autocomplete: if kind == "password" { "current-password" } else { "off" },
                 value: "{value}",
                 "aria-invalid": if error.is_some() { "true" },
                 "aria-describedby": if error.is_some() { error_id.clone() } else if hint.is_some() { hint_id.clone() },
@@ -675,8 +719,8 @@ pub fn SideEntry(
     }
 }
 
-/// The frame of every app: its name, a search field, its main actions, the side
-/// and the page. While `dialog` is given, only it can be used.
+/// The frame of every app: its name, a search field, its main actions, the side,
+/// whose width the user can change, and the page. While `dialog` is given, only it can be used.
 #[component]
 pub fn Frame(
     /// The app's name.
@@ -691,6 +735,9 @@ pub fn Frame(
     /// A [`Dialog`].
     #[props(default)]
     dialog: Option<Element>,
+    /// Which page it is, in any words. When they change, it is shown from its top.
+    #[props(default)]
+    place: String,
     /// The page.
     children: Element,
 ) -> Element {
@@ -701,11 +748,28 @@ pub fn Frame(
         div { class: "app", inert: if asking { "true" },
             header { class: "top",
                 h1 { "{title}" }
-                {search}
-                div { class: "actions", {actions} }
+                div { class: "rest",
+                    {search}
+                    div { class: "actions", {actions} }
+                }
             }
-            nav { class: "side", "aria-label": "{title}", {side} }
-            main { class: "body", {children} }
+            nav { class: "side", id: "side", "aria-label": "{title}", {side} }
+            div {
+                class: "edge",
+                role: "separator",
+                tabindex: "0",
+                title: "Drag to change the width. Double-click to fit it.",
+                "aria-label": "Width of the side menu",
+                "aria-orientation": "vertical",
+                "aria-controls": "side",
+                onmounted: |_| {
+                    dioxus::document::eval(include_str!("edge.js"));
+                },
+            }
+            // Another page is another element, so that it starts at its top.
+            for place in [place] {
+                main { key: "{place}", class: "body", {children.clone()} }
+            }
         }
         {dialog}
     }

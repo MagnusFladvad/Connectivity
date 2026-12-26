@@ -54,7 +54,7 @@ struct Slot {
 }
 
 impl Hub {
-    /// Uses the accounts in Accounts, and starts its service if need be.
+    /// Uses the accounts in Connectivity, and starts its service if need be.
     pub async fn connect() -> Result<Self, Problem> {
         let accounts = Accounts::connect(App::Drive).await?;
         Ok(Self::new(accounts, crate::files::data_folder()))
@@ -94,7 +94,7 @@ impl Hub {
         let default = listed.iter().position(|a| a.is_default(App::Drive));
         if listed.is_empty() {
             return Err(Problem::Account(
-                "There is no account yet. Add one in Accounts.".to_owned(),
+                "There is no account yet. Add one in Connectivity.".to_owned(),
             ));
         }
         Ok(listed.swap_remove(default.unwrap_or(0)))
