@@ -5,7 +5,7 @@
 # their code, so they are compiled together and packaged separately.
 
 # The apps that `connectivity` opens.
-_apps=('connectivity-drive')
+_apps=('connectivity-calendar' 'connectivity-drive')
 
 pkgbase=connectivity
 pkgname=('connectivity' "${_apps[@]}")
@@ -71,6 +71,12 @@ package_connectivity() {
   conflicts=('connectivity-accounts')
   replaces=('connectivity-accounts')
   _package_app connectivity
+}
+
+package_connectivity-calendar() {
+  pkgdesc='Your calendars, from the accounts in Connectivity'
+  depends+=('connectivity' 'xdg-utils')
+  _package_app connectivity-calendar
 }
 
 package_connectivity-drive() {
