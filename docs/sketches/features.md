@@ -48,16 +48,16 @@ The steps of signing in happen in the browser, so the sketch only names them. **
 | ☑ | Sign out of one or all accounts | Yes | Yes | Yes, not confirmed | Yes, not confirmed | [Your apps and accounts](README.md#your-apps-and-accounts) |
 | ☑ | Choose which apps use an account | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [One account](README.md#one-account) |
 | ☑ | Username, display name and password | Yes |  |  |  | [One account](README.md#one-account) |
-| ☑ | Sign in on the Proton page in the browser, with a session only for Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Sign in to Proton](README.md#sign-in-to-proton) |
+| ☑ | Sign in on the Proton page in the browser, with a session only for Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Sign in](README.md#sign-in) |
 | ☑ | Use logins already in a browser, not for Proton (desktop only) | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Add an iCloud, Google or Microsoft account](README.md#add-an-icloud-google-or-microsoft-account) |
 | ☑ | Add several accounts at once, not for Proton | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Add an iCloud, Google or Microsoft account](README.md#add-an-icloud-google-or-microsoft-account) |
-| ☑ | Sign in with name and password | Yes | Yes | Yes | Yes | [Sign in to Proton](README.md#sign-in-to-proton) |
-| ☑ | Confirm with a code | Yes | Yes | Yes, not confirmed | Yes, not confirmed | [Sign in to Proton](README.md#sign-in-to-proton) |
-| ☑ | Confirm with a security key | Yes | Yes | Yes, not confirmed | Yes, not confirmed | [Sign in to Proton](README.md#sign-in-to-proton) |
-| ☑ | Use a recovery code | Yes |  | Yes, not confirmed | Yes, not confirmed | [Sign in to Proton](README.md#sign-in-to-proton) |
-| ☑ | Second password (two-password mode) | Yes |  |  |  | [Sign in to Proton](README.md#sign-in-to-proton) |
-| ☑ | Sign in with a QR code | Yes |  |  |  | [Sign in to Proton](README.md#sign-in-to-proton) |
-| ☑ | Reset a forgotten password | Yes | Yes | Yes, not confirmed | Yes, not confirmed | [Sign in to Proton](README.md#sign-in-to-proton) |
+| ☑ | Sign in with name and password | Yes | Yes | Yes | Yes | [Sign in](README.md#sign-in) |
+| ☑ | Confirm with a code | Yes | Yes | Yes, not confirmed | Yes, not confirmed | [Sign in](README.md#sign-in) |
+| ☑ | Confirm with a security key | Yes | Yes | Yes, not confirmed | Yes, not confirmed | [Sign in](README.md#sign-in) |
+| ☑ | Use a recovery code | Yes |  | Yes, not confirmed | Yes, not confirmed | [Sign in](README.md#sign-in) |
+| ☑ | Second password (two-password mode) | Yes |  |  |  | [Sign in](README.md#sign-in) |
+| ☑ | Sign in with a QR code | Yes |  |  |  | [Sign in](README.md#sign-in) |
+| ☑ | Reset a forgotten password | Yes | Yes | Yes, not confirmed | Yes, not confirmed | [Sign in](README.md#sign-in) |
 | ☑ | iCloud web access and hourly approval with Advanced Data Protection |  | Yes |  |  | [Add an iCloud, Google or Microsoft account](README.md#add-an-icloud-google-or-microsoft-account) |
 | ☑ | Two-factor authentication, app or key | Yes |  |  |  | [Proton security and recovery](README.md#proton-security-and-recovery) |
 | ☑ | Two-password mode | Yes |  |  |  | [Proton security and recovery](README.md#proton-security-and-recovery) |

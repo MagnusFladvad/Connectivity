@@ -200,8 +200,13 @@ async fn manage(hub: &Arc<Hub>, mut client: Client, request: Request) -> io::Res
     let client = &mut client;
     match request {
         Request::BeginSignIn(service) => reply(client, hub.begin_sign_in(service).await).await,
-        Request::SignInWithPassword { address, password } => {
-            reply(client, hub.sign_in_with_password(&address, password)).await
+        Request::SignInWithPassword {
+            service,
+            address,
+            password,
+        } => {
+            let begun = hub.sign_in_with_password(service, &address, password);
+            reply(client, begun).await
         }
         Request::AnswerSignIn { id, answer } => {
             reply(client, hub.answer_sign_in(&id, answer)).await

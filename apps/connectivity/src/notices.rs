@@ -5,6 +5,8 @@ use std::collections::HashMap;
 use account_guard::{Event, EventKind};
 use accounts_client::{App, names};
 
+use crate::registry::Record;
+
 /// What the user is told. `None` for events that need no attention.
 #[must_use]
 pub fn notice(name: &str, service: &str, event: &Event) -> Option<(String, String)> {
@@ -22,14 +24,31 @@ pub fn notice(name: &str, service: &str, event: &Event) -> Option<(String, Strin
     }
 }
 
-/// What the user is told when the session with the password ended, and Drive's
-/// own goes on.
+/// What the user is told when one of an account's sessions ended, and others go
+/// on. `account` has only those left.
 #[must_use]
-pub fn session_ended(name: &str) -> (String, String) {
-    let apps = names(App::USERS.iter().copied().filter(|&app| app != App::Drive));
+pub fn session_ended(account: &Record) -> (String, String) {
+    let service = account.service;
+    let (go_on, lost): (Vec<App>, Vec<App>) = App::USERS
+        .iter()
+        .filter(|&&app| service.way_for(app).is_some())
+        .partition(|&&app| {
+            account
+                .ways
+                .iter()
+                .any(|&way| service.apps(way).any(|a| a == app))
+        });
     (
-        format!("Sign in to {name} again for {apps}"),
-        "Proton ended the session. Open Connectivity to sign in. Drive goes on.".to_owned(),
+        format!(
+            "Sign in to {} again for {}",
+            account.name,
+            names(lost.into_iter())
+        ),
+        format!(
+            "{} ended the session. Open Connectivity to sign in. For {}, nothing changes.",
+            service.name(),
+            names(go_on.into_iter())
+        ),
     )
 }
 

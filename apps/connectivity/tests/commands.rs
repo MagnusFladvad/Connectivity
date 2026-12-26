@@ -176,9 +176,7 @@ async fn commands_say_what_is_wrong() {
     ] {
         setup.run(words).await.expect_err("not a command");
     }
-    let refused = setup
-        .run(&["sign-in", "--proton-page", "--no-browser"])
-        .await;
+    let refused = setup.run(&["sign-in", "--browser", "--no-open"]).await;
     assert!(!refused.expect_err("offline").is_empty());
     // The password is asked for only once there is an address.
     let refused = setup.run(&["sign-in"]).await;
@@ -188,7 +186,7 @@ async fn commands_say_what_is_wrong() {
 #[tokio::test]
 async fn an_account_that_lacks_a_sign_in_says_for_which_apps() {
     let folder = tempfile::tempdir().expect("a folder");
-    let ways = [Way::ProtonPage];
+    let ways = [Way::ServicePage];
     TestService::add_account_with(folder.path(), "one@example.org", &ways).await;
     let service = TestService::start(folder.path());
     let setup = Setup { service, folder };

@@ -1,6 +1,6 @@
 # Connectivity
 
-`connectivity` opens the other apps, and is the one place to sign in. So far it has Proton, for Mail, Calendar and Drive. The pages follow the [sketches](sketches/README.md#connectivity).
+`connectivity` opens the other apps, and is the one place to sign in. It works the same for every service. So far there is one, Proton, for Mail, Calendar and Drive. The pages follow the [sketches](sketches/README.md#connectivity).
 
 ## What it does
 
@@ -8,23 +8,25 @@
 - **Sign in once**, [for every app](#signing-in).
 - **Several accounts**, each with a name and an order of your choice.
 - **Choose** which apps may use an account, which account an app uses for new things, and which accounts are shown together.
-- **Protect** an account: when Proton blocks a call or something looks wrong, every app stops using that account and you are told why. Only you can resume it. [The rules](apis/account-protection.md).
-- **Sign out**, which also ends the sessions at Proton. If Proton can't be reached, the account is still forgotten here, and you are told to end the session on Proton's page.
+- **Protect** an account: when the service blocks a call or something looks wrong, every app stops using that account and you are told why. Only you can resume it. [The rules](apis/account-protection.md).
+- **Sign out**, which also ends the sessions at the service. If that can't be reached, the account is still forgotten here, and you are told to end the session on the service's page.
 
-Password, recovery, plan and other settings of the Proton account itself stay on Proton's page, which Connectivity opens for you.
+Password, recovery, plan and other settings of the account itself stay on the service's page, which Connectivity opens for you.
 
-Not built yet: other services, the browser's existing login, and showing Proton's own settings here.
+Not built yet: other services, the browser's existing login, and showing a service's own settings here.
 
 ## Signing in
 
-Choose **Add account** and type the address and the password. That one sign-in is for every app.
+Choose **Add account**, pick the service, and type the address and the password. That one sign-in is for every app. Accounts are shown with their service, such as "me@example.org (Proton)", because one address can be at several.
+
+### Proton
 
 - **Your password** is not saved, and is forgotten when the sign-in ends. Proton gets a proof of it, not the password.
 - **Proton may ask for more:** to show on its page that you are a person, for the code from your authenticator app, or for a second password. Connectivity opens that page or asks you.
 - **Each password and code is sent once.** Only you can try again.
 - **The session** may do nearly everything in the account, its settings too, because Proton lets apps into Mail and Calendar only that way ([tested](apis/proton.md#sign-in-with-the-password)). Drive doesn't get that session. The first time it opens, Connectivity makes one for it that may only use Drive.
 
-### On the Proton page
+#### On the Proton page
 
 A security key works only on Proton's own page. **Use the Proton page** opens it in your browser, and only that page sees your password. Proton lets this sign-in into Drive only.
 

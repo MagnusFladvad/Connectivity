@@ -5,7 +5,6 @@
 use std::fmt;
 
 use account_guard::{CallKind, Event, Refusal, State};
-use proton_api::ApiClientConfig;
 use proton_auth::KeyPassphrases;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -49,6 +48,37 @@ impl Service {
         match self {
             Self::Proton => "https://account.proton.me/",
         }
+    }
+
+    /// The ways of signing in to it, the best one first.
+    #[must_use]
+    pub fn ways(self) -> &'static [Way] {
+        match self {
+            Self::Proton => &[Way::Password, Way::ServicePage],
+        }
+    }
+
+    /// The way of signing in whose session an app uses. `None` if the service
+    /// has nothing for the app.
+    #[must_use]
+    pub fn way_for(self, app: App) -> Option<Way> {
+        match (self, app) {
+            (_, App::Accounts) => None,
+            // Proton lets a session from its page into Drive only
+            // (docs/apis/proton.md).
+            (Self::Proton, App::Drive) => Some(Way::ServicePage),
+            (Self::Proton, App::Mail | App::Calendar) => Some(Way::Password),
+        }
+    }
+
+    /// The apps the user is signed in for after signing in one way. The
+    /// password covers all that the service has something for: where an app
+    /// uses the other session, that is made from this one.
+    pub fn apps(self, way: Way) -> impl Iterator<Item = App> {
+        App::USERS.iter().copied().filter(move |&app| {
+            self.way_for(app)
+                .is_some_and(|needed| way == Way::Password || way == needed)
+        })
     }
 }
 
@@ -102,66 +132,30 @@ impl App {
             Self::Calendar => "connectivity-calendar",
         }
     }
-
-    /// The way of signing in whose session the app uses. Connectivity takes
-    /// any.
-    #[must_use]
-    pub fn way(self) -> Option<Way> {
-        match self {
-            Self::Accounts => None,
-            Self::Drive => Some(Way::ProtonPage),
-            Self::Mail | Self::Calendar => Some(Way::Password),
-        }
-    }
 }
 
-/// A way of signing in to Proton. Each gives a session of its own, because
-/// Proton lets them do different things (docs/apis/proton.md). An account can
-/// have one or both. The one with the password covers every app: Drive's own
-/// session is made from it.
+/// A way of signing in. Each gives a session of its own, which a service may
+/// let do different things. An account can have one or both. What they are for
+/// is the service's to say ([`Service::way_for`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Way {
-    /// On Proton's own page in the browser. Such a session may only use Drive.
-    ProtonPage,
-    /// With the password, typed in Connectivity. Such a session may do nearly
-    /// everything.
+    /// On the service's own page in the browser.
+    ServicePage,
+    /// With the password, typed in Connectivity.
     Password,
 }
 
 impl Way {
     /// Both ways.
-    pub const ALL: &'static [Self] = &[Self::ProtonPage, Self::Password];
+    pub const ALL: &'static [Self] = &[Self::ServicePage, Self::Password];
 
-    /// The apps the user is signed in for this way.
-    pub fn apps(self) -> impl Iterator<Item = App> {
-        App::USERS
-            .iter()
-            .copied()
-            .filter(move |app| self == Self::Password || app.way() == Some(self))
-    }
-
-    /// The names of those apps, for the user.
-    #[must_use]
-    pub fn app_names(self) -> String {
-        names(self.apps())
-    }
-
-    /// Where or how the user signs in.
+    /// How the user signs in, as the end of a sentence.
     #[must_use]
     pub fn text(self) -> &'static str {
         match self {
-            Self::ProtonPage => "On the Proton page",
-            Self::Password => "With your password",
-        }
-    }
-
-    /// The settings of a client that uses such a session at `base_url`.
-    #[must_use]
-    pub fn client(self, base_url: &str) -> ApiClientConfig {
-        match self {
-            Self::ProtonPage => ApiClientConfig::new(base_url),
-            Self::Password => ApiClientConfig::for_password(base_url),
+            Self::ServicePage => "on the service's own page",
+            Self::Password => "with your password",
         }
     }
 }
@@ -234,7 +228,11 @@ impl AccountInfo {
     /// Whether the account is signed in for `app`.
     #[must_use]
     pub fn is_signed_in_for(&self, app: App) -> bool {
-        app == App::Accounts || self.ways.iter().any(|way| way.apps().any(|a| a == app))
+        app == App::Accounts
+            || self
+                .ways
+                .iter()
+                .any(|&way| self.service.apps(way).any(|a| a == app))
     }
 
     /// What to call it wherever accounts are told apart: "ada@example.org
@@ -290,12 +288,12 @@ impl fmt::Debug for Typed {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SignInState {
-    /// The user hasn't approved it in the browser yet, or Proton is asked.
+    /// The user hasn't approved it in the browser yet, or the service is asked.
     Waiting,
-    /// Proton wants to know that a person is there. The user answers at `url`,
+    /// The service wants to know that a person is there. The user answers at `url`,
     /// and then it goes on with any [`Request::AnswerSignIn`].
     HumanCheck {
-        /// Proton's page. Show it only to the user.
+        /// The service's page. Show it only to the user.
         url: String,
     },
     /// The code from the user's authenticator app is needed.
@@ -397,7 +395,9 @@ pub enum Request {
     BeginSignIn(Service),
     /// Signs in with the password. The answer is the sign-in's ID.
     SignInWithPassword {
-        /// The account's address or name at Proton.
+        /// The service.
+        service: Service,
+        /// The account's address or name there.
         address: String,
         /// Its password.
         password: Typed,
@@ -478,8 +478,8 @@ pub enum Failure {
     #[error("This app may not do that. Connectivity decides which apps may use an account.")]
     NotAllowed,
     /// The account isn't signed in the way that this app needs.
-    #[error("{} needs a sign-in {}. Open Connectivity to do that.", .0.name(), way_text(*.0))]
-    NeedsSignIn(App),
+    #[error("{} needs a sign-in {}. Open Connectivity to do that.", .0.name(), .1.text())]
+    NeedsSignIn(App, Way),
     /// The account's protection said no.
     #[error("{0}")]
     Stopped(Refusal),
@@ -495,13 +495,6 @@ pub enum Failure {
     /// The service can't be started or reached.
     #[error("Connectivity could not be started: {0}")]
     Unreachable(String),
-}
-
-fn way_text(app: App) -> &'static str {
-    match app.way() {
-        Some(Way::Password) => "with your password",
-        _ => "on the Proton page",
-    }
 }
 
 impl From<Refusal> for Failure {
@@ -573,7 +566,8 @@ mod tests {
     #[test]
     fn apps_are_named_as_in_a_sentence() {
         assert_eq!(names(std::iter::empty()), "");
-        assert_eq!(Way::ProtonPage.app_names(), "Drive");
-        assert_eq!(Way::Password.app_names(), "Mail, Calendar and Drive");
+        let covered = |way| names(Service::Proton.apps(way));
+        assert_eq!(covered(Way::ServicePage), "Drive");
+        assert_eq!(covered(Way::Password), "Mail, Calendar and Drive");
     }
 }

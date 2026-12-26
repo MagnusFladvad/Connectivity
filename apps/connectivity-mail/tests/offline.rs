@@ -121,7 +121,7 @@ async fn long_addresses_fit_in_every_window() {
 async fn an_account_without_the_sign_in_for_mail_says_so() {
     const NEEDS: &str = "Mail needs a sign-in with your password. Open Connectivity to do that.";
     let folder = tempfile::tempdir().expect("a folder");
-    let ways = [Way::ProtonPage];
+    let ways = [Way::ServicePage];
     TestService::add_account_with(folder.path(), "one@example.org", &ways).await;
     let service = TestService::start(folder.path());
     let setup = Setup { service, folder };
