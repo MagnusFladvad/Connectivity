@@ -29,5 +29,13 @@
       }
     }
   }
+  // What an open menu has outside the part it belongs to can't be seen, and
+  // nobody can scroll to its left.
+  for (const list of document.querySelectorAll(".menu > ul")) {
+    let part = list.parentElement;
+    while (part.parentElement && getComputedStyle(part).overflowX === "visible") part = part.parentElement;
+    const cut = Math.round(part.getBoundingClientRect().left - list.getBoundingClientRect().left);
+    if (cut > 0) say(`${cut} pixels of a menu are cut off`, list);
+  }
   return wrong.map((line) => `${line}\n`).join("");
 })();

@@ -176,6 +176,18 @@ progress { width: 100%; height: .6rem; accent-color: var(--accent); }
   position: absolute; right: 0; top: calc(100% + .25rem); z-index: 6; min-width: 15rem; max-width: 90vw;
   padding: .35rem; border: 1px solid var(--edge); border-radius: 8px; background: var(--page);
 }
+/* Under the right end of its button, or under the left end where it would be
+   cut off by the part of the window it is in. */
+@supports (position-try-fallbacks: --from-left) {
+  .top, .body, .detail { position: relative; }
+  .menu { position: static; anchor-name: --menu; anchor-scope: --menu; }
+  .menu > ul {
+    position-anchor: --menu; right: anchor(right); top: calc(anchor(bottom) + .25rem);
+    position-try-fallbacks: --from-left, --at-left;
+  }
+}
+@position-try --from-left { right: auto; left: anchor(left); }
+@position-try --at-left { right: auto; left: 0; }
 .menu li > * {
   display: flex; align-items: center; gap: .6rem; width: 100%; min-height: 2.3rem; padding: .3rem .7rem;
   border: 0; border-radius: 6px; background: none; color: var(--text); text-align: start; text-decoration: none;
