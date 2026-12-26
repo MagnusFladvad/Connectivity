@@ -31,6 +31,20 @@ struct Inner {
 }
 
 impl Backend {
+    /// One that is connected already.
+    #[cfg(test)]
+    pub(crate) fn with(hub: Hub) -> Self {
+        let hub = Arc::new(hub);
+        let ready = Ready {
+            transfers: Transfers::new(Arc::clone(&hub)),
+            hub,
+        };
+        Self(Arc::new(Inner {
+            ready: OnceCell::new_with(Some(ready)),
+            received: Mutex::default(),
+        }))
+    }
+
     /// Connects to Accounts, the first time.
     pub async fn ready(&self) -> Result<Ready, Problem> {
         let ready = self.0.ready.get_or_try_init(async || {

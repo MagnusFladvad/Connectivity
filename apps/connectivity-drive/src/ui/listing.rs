@@ -218,22 +218,15 @@ fn Head(loaded: Loaded, sortable: bool, items: Vec<Here>) -> Element {
     let accounts = shared.accounts.read().clone();
     let here = shared.page.read().account().cloned();
     let tiles = (shared.tiles)();
+    // With several accounts, a choice of account starts the path.
+    let switch = here.filter(|_| sortable && accounts.len() > 1);
+    let mut crumbs = loaded.crumbs;
+    if switch.is_some() && crumbs.len() > 1 {
+        crumbs.remove(0);
+    }
     rsx! {
         div { class: "bar",
-            nav { class: "crumbs", "aria-label": "Place",
-                ol { class: "crumbs",
-                    for (at , (name , page)) in loaded.crumbs.into_iter().enumerate() {
-                        li { key: "{at}",
-                            if let Some(page) = page {
-                                button { r#type: "button", onclick: move |_| shared.go(page.clone()), "{name}" }
-                            } else {
-                                h2 { "aria-current": "page", "{name}" }
-                            }
-                        }
-                    }
-                }
-            }
-            if let Some(here) = here.filter(|_| sortable && accounts.len() > 1) {
+            if let Some(here) = switch {
                 select {
                     class: "input",
                     "aria-label": "Account",
@@ -243,6 +236,19 @@ fn Head(loaded: Loaded, sortable: bool, items: Vec<Here>) -> Element {
                     },
                     for account in accounts {
                         option { key: "{account.id}", value: "{account.id}", selected: account.id == here, "{account.name}" }
+                    }
+                }
+            }
+            nav { "aria-label": "Place",
+                ol { class: "crumbs",
+                    for (at , (name , page)) in crumbs.into_iter().enumerate() {
+                        li { key: "{at}",
+                            if let Some(page) = page {
+                                button { r#type: "button", onclick: move |_| shared.go(page.clone()), "{name}" }
+                            } else {
+                                h2 { "aria-current": "page", "{name}" }
+                            }
+                        }
                     }
                 }
             }
