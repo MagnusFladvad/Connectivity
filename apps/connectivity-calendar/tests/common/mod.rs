@@ -1,6 +1,6 @@
 //! Calendar with the installed Accounts app, on the Proton test account
-//! (`docs/testing.md`). Everything happens in one new calendar, which is
-//! deleted by its ID afterwards.
+//! (`docs/testing.md`). Everything happens in a calendar that belongs to the
+//! tests, which each test finds empty.
 
 // Each test program uses its own part of this.
 #![allow(dead_code)]
@@ -16,11 +16,11 @@ use app_mcp::Tools;
 use app_testkit::Site;
 use connectivity_calendar::mcp::CalendarTools;
 use connectivity_calendar::{
-    Calendar, CalendarId, CalendarService, Event, Hub, Moment, NewCalendar, Settings, Shown, Tz,
+    Calendar, CalendarId, CalendarService, Event, Hub, Moment, Settings, Shown, Tz,
     written_calendar,
 };
 use futures_util::FutureExt;
-use proton_testkit::{TestAccount, new_test_calendar};
+use proton_testkit::{TestAccount, test_calendar};
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
 
@@ -42,9 +42,11 @@ pub struct Live {
     pub local: tempfile::TempDir,
 }
 
-/// Runs a test, and deletes its calendar also when it fails.
+/// Runs a test in a calendar of the tests, which the next one empties.
 pub async fn live(test: impl AsyncFnOnce(&Live)) {
-    let TestAccount { accounts, info } = TestAccount::alone(App::Calendar).await;
+    let account = TestAccount::alone(App::Calendar).await;
+    let id = CalendarId(test_calendar(&account, None).await.as_str().to_owned());
+    let TestAccount { accounts, info } = account;
     let local = tempfile::tempdir().expect("a folder");
     let settings = Settings {
         zone: Some(ZONE.name().to_owned()),
@@ -61,7 +63,6 @@ pub async fn live(test: impl AsyncFnOnce(&Live)) {
     }
     let hub = Arc::new(Hub::new(accounts, hub));
     let service = hub.service(&info.id).await.expect("the account opens");
-    let id = make(&*service, &new_test_calendar().name).await;
     let calendar = find(&*service, &id).await;
     let live = Live {
         hub,
@@ -70,30 +71,7 @@ pub async fn live(test: impl AsyncFnOnce(&Live)) {
         calendar: calendar.expect("the test calendar is there"),
         local,
     };
-    let outcome = AssertUnwindSafe(test(&live)).catch_unwind().await;
-    let deleted = live.service.delete_calendar(&id).await;
-    if let Err(problem) = &deleted {
-        let name = &live.calendar.name;
-        eprintln!("\"{name}\" is still in the test account: {problem}");
-    }
-    if let Err(panic) = outcome {
-        resume_unwind(panic);
-    }
-    deleted.expect("the test calendar is deleted");
-}
-
-async fn make(service: &dyn CalendarService, name: &str) -> CalendarId {
-    let new = NewCalendar {
-        name: name.to_owned(),
-        about: "Made by a test, which deletes it".to_owned(),
-        color: "#8080FF".to_owned(),
-        address: None,
-        link: None,
-    };
-    service
-        .create_calendar(&new)
-        .await
-        .expect("the calendar is made")
+    test(&live).await;
 }
 
 async fn find(service: &dyn CalendarService, id: &CalendarId) -> Option<Calendar> {
@@ -102,17 +80,15 @@ async fn find(service: &dyn CalendarService, id: &CalendarId) -> Option<Calendar
 }
 
 impl Live {
-    /// Runs a part of a test with a second calendar, and deletes that also when
-    /// the part fails. Proton lets a free account have three.
+    /// Runs a part of a test with a second calendar of the tests.
     pub async fn with_another(&self, part: impl AsyncFnOnce(&Calendar)) {
-        let id = make(&*self.service, &new_test_calendar().name).await;
+        let account = TestAccount::alone(App::Calendar).await;
+        let this = proton_calendar::CalendarId::new(&*self.calendar.id.0);
+        let id = test_calendar(&account, Some(&this)).await;
+        self.service.refresh().await.expect("sees it");
+        let id = CalendarId(id.as_str().to_owned());
         let other = self.calendar_now(&id).await.expect("is there");
-        let outcome = AssertUnwindSafe(part(&other)).catch_unwind().await;
-        let deleted = self.service.delete_calendar(&id).await;
-        if let Err(panic) = outcome {
-            resume_unwind(panic);
-        }
-        deleted.expect("the second calendar is deleted");
+        part(&other).await;
     }
 
     /// Runs a part of a test that may make calendars with these words in their

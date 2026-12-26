@@ -86,8 +86,12 @@ async fn an_event_is_made_changed_and_deleted_in_the_page() {
             .await;
         page.set("combobox", "Time zone of the event", "Europe/Oslo")
             .await;
+        page.set("combobox", "Color (paid)", "Fern").await;
         page.click("button", "Save").await;
         let when = "Thu 11 March 2027, 18:00 to 20:00";
+        page.see("button", &s.button("Practice", when)).await;
+        let color = s.shown("Practice").await.entry.event.color;
+        assert_eq!(color.as_deref(), Some("#3CBB3A"));
         page.click("button", &s.button("Practice", when)).await;
         page.click("button", "Duplicate").await;
         page.see("heading", "New event").await;

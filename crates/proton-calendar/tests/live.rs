@@ -1,6 +1,6 @@
 //! Calendars against the real Proton, on the test account
-//! (`docs/testing.md`). Each test works in a calendar of its own, which is
-//! deleted afterwards. What was written is read back by a second reader that
+//! (`docs/testing.md`). Each test works in a calendar that belongs to the
+//! tests, and starts with it empty. What was written is read back by a second reader that
 //! knows nothing yet, so that it comes from Proton.
 
 #![allow(
@@ -14,7 +14,7 @@ use chrono::{Duration, NaiveDate, NaiveDateTime};
 use proton_calendar::{
     CalendarDetails, CalendarError, CalendarEventId, CalendarId, Calendars, Defaults, Found, Kind,
 };
-use proton_testkit::{TestAccount, in_test_calendar, new_test_calendar};
+use proton_testkit::{TestAccount, in_test_calendar, test_calendar};
 
 const ZONE: Tz = Tz::Europe__Oslo;
 
@@ -473,30 +473,26 @@ async fn a_repeat_moved_far_away_leaves_its_old_place() {
 #[ignore = "calls Proton, on the test account"]
 async fn events_move_to_another_calendar() {
     in_test_calendar(async |calendars, from| {
-        let other = calendars.create_calendar(&new_test_calendar()).await;
-        let to = other.expect("a second calendar is made");
-        let moves = async {
-            let once = calendars.create(from, dinner()).await?;
-            let series = calendars.create(from, weekly(Ends::After(3))).await?;
-            let second = opened(calendars, from, "2030-01-17 18:00").await;
-            let mut alone = second.event.clone();
-            alone.title = "Alone".to_owned();
-            calendars
-                .change(from, &series, second.event.start, alone, Scope::This)
-                .await?;
-            for event in [once, series] {
-                let moved: CalendarEventId = calendars.move_to(from, &event, &to).await?;
-                reader().await.event(&to, &moved).await?;
-            }
-            Ok::<_, CalendarError>((stored(from).await, stored(&to).await))
-        }
-        .await;
+        let account = TestAccount::find(App::Calendar).await;
+        let to = test_calendar(&account, Some(from)).await;
+        calendars.refresh().await.expect("sees the second calendar");
+        let once = calendars.create(from, dinner()).await.expect("makes");
+        let series = calendars.create(from, weekly(Ends::After(3))).await;
+        let series = series.expect("makes");
+        let second = opened(calendars, from, "2030-01-17 18:00").await;
+        let mut alone = second.event.clone();
+        alone.title = "Alone".to_owned();
         calendars
-            .delete_calendar(&to)
+            .change(from, &series, second.event.start, alone, Scope::This)
             .await
-            .expect("the second calendar is deleted");
-        let (left, arrived) = moves.expect("moves");
-        assert!(left.is_empty());
+            .expect("changes");
+        for event in [once, series] {
+            let moved = calendars.move_to(from, &event, &to).await;
+            let moved = moved.expect("moves");
+            reader().await.event(&to, &moved).await.expect("is there");
+        }
+        assert!(stored(from).await.is_empty());
+        let arrived = stored(&to).await;
         let titles: Vec<&str> = arrived.iter().map(|one| one.event.title.as_str()).collect();
         assert_eq!(titles, ["Dinner", "Dinner", "Alone", "Dinner"]);
     })
@@ -592,8 +588,13 @@ async fn a_calendar_can_be_changed() {
             .set_defaults(id, &defaults)
             .await
             .expect("changes");
-        let read = reader().await.defaults(id).await.expect("reads");
-        assert_eq!(read, defaults);
+        let read = reader().await.defaults(id).await;
+        // As they were, for the next test.
+        calendars
+            .set_defaults(id, &usual)
+            .await
+            .expect("changes back");
+        assert_eq!(read.expect("reads"), defaults);
         // An event without alerts of its own keeps saying so.
         let made = calendars.create(id, dinner()).await.expect("makes");
         let read = reader().await.event(id, &made).await.expect("reads");
@@ -618,60 +619,6 @@ async fn new_events_can_go_to_another_calendar() {
         assert_eq!(after, before);
     })
     .await;
-}
-
-#[tokio::test]
-#[ignore = "calls Proton, on the test account"]
-async fn public_holidays_can_be_added_and_taken_away() {
-    let calendars = reader().await;
-    let known = calendars.holidays().await.expect("lists them");
-    println!("ANSWER Proton has {} calendars of holidays", known.len());
-    let there = calendars.calendars().await.expect("lists");
-    let new = known
-        .iter()
-        .find(|one| there.iter().all(|calendar| calendar.id != one.id));
-    let new = new.expect("one the account doesn't have");
-    calendars
-        .add_holidays(&new.id, "#1DA583")
-        .await
-        .expect("adds it");
-    let fresh = reader().await;
-    let list = fresh.calendars().await.expect("lists");
-    let added = list.into_iter().find(|one| one.id == new.id);
-    let found = fresh
-        .events(&new.id, day("2027-01-01"), day("2027-12-31"), ZONE)
-        .await;
-    calendars
-        .delete_calendar(&new.id)
-        .await
-        .expect("takes it away");
-    let added = added.expect("it is in the list");
-    assert_eq!((added.kind, added.writable), (Kind::Holidays, false));
-    let found = found.expect("reads them");
-    assert!(!found.is_empty(), "a year has holidays");
-    for one in &found {
-        assert_eq!((&one.unreadable, &one.doubt), (&None, &None));
-        assert!(one.event.all_day() && !one.event.title.is_empty());
-    }
-    let list = reader().await.calendars().await.expect("lists");
-    assert!(list.iter().all(|one| one.id != new.id));
-}
-
-#[tokio::test]
-#[ignore = "calls Proton, on the test account"]
-async fn a_link_can_be_followed() {
-    /// A calendar for everyone, from its maker.
-    const LINK: &str = "https://calendar.google.com/calendar/ical/\
-        en.norwegian%23holiday%40group.v.calendar.google.com/public/basic.ics";
-    let calendars = reader().await;
-    let mut new = new_test_calendar();
-    new.link = Some(LINK.to_owned());
-    let id = calendars.create_calendar(&new).await.expect("follows");
-    let list = reader().await.calendars().await;
-    calendars.delete_calendar(&id).await.expect("stops");
-    let list = list.expect("lists");
-    let found = list.iter().find(|one| one.id == id).expect("it is there");
-    assert_eq!((found.kind, found.writable), (Kind::Subscribed, false));
 }
 
 #[tokio::test]
@@ -705,20 +652,14 @@ async fn long_stretches_show_everything_once() {
 
 #[tokio::test]
 #[ignore = "calls Proton, on the test account"]
-async fn a_color_of_its_own_needs_a_paid_plan() {
+async fn an_event_keeps_a_color_of_its_own() {
     in_test_calendar(async |calendars, id| {
         let mut event = dinner();
         event.color = Some("#EC3E7C".to_owned());
-        match calendars.create(id, event).await {
-            Ok(made) => {
-                let read = reader().await.event(id, &made).await.expect("reads");
-                println!(
-                    "ANSWER an event's own color is kept: {:?}",
-                    read.event.color
-                );
-            }
-            Err(error) => println!("ANSWER an event's own color is refused: {error}"),
-        }
+        // Proton's own apps offer it only in paid plans.
+        let made = calendars.create(id, event.clone()).await.expect("makes");
+        let read = reader().await.event(id, &made).await.expect("reads");
+        assert_eq!(read.event.color, event.color);
     })
     .await;
 }

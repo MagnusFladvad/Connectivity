@@ -182,12 +182,16 @@ A card has `Type`, `Data` and `Signature`. Sending a mail to a new address also 
 | `calendar/v1/{id}/events`, `calendar/v1/{id}/alarms` | Events and reminders. A window (`Start`, `End`, `Type`) may span 93 days; 94 is refused with code 2000, "Time window is too big" ([protonlite](https://github.com/0xClandestine/protonlite) measured it). We were refused 730 days on 2026-12-26. An event's alerts come back in another order than they were sent |
 | `calendar/v1/{id}/modelevents/latest`, `calendar/v1/{id}/modelevents/{id}` | Change feed per calendar |
 | PUT `calendar/v1/{id}/events/sync` | Create, edit and delete events |
+| DELETE `calendar/v1/{id}` | Delete a calendar, or stop following a link. It needs the scope `locked`, which a session has for about a minute after the password (it worked after 45 seconds, and was refused after 83 with 403, code 9101). Tested 2026-12-26 |
+| DELETE `calendar/v1/{id}/managed` | Take a calendar of holidays away |
 
 One address does all three changes, told apart by the entry in `Events`:
 
 - **Create:** `Event` without an `ID`, with a new `SharedKeyPacket`.
 - **Edit:** `ID` and `Event`, without a key packet.
-- **Delete:** `ID` and `DeletionReason`, without `Event`.
+- **Delete:** `ID` and `DeletionReason`, without `Event`. The answer lists nothing about an event that was deleted, only code 1001 for the whole.
+
+An event's own `Color` is kept on a free account too (tested 2026-12-26), though Proton's own apps offer it only in paid plans. A free account has room for three calendars, where followed ones count too; one more is refused with 422, code 2011.
 
 An event is split into `SharedEventContent` and `CalendarEventContent`, each a list of parts with `Type`, `Data` and `Signature`.
 

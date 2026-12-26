@@ -890,7 +890,7 @@ impl ApiClient {
         };
         let path = format!("calendar/v1/{id}/events/sync");
         let answer: SyncAnswer = self.put(&path, &body).await?;
-        Ok(in_order(answer, events.len()))
+        Ok(in_order(answer, events))
     }
 
     /// `GET calendar/v1/directory`: the calendars of public holidays.
@@ -913,11 +913,18 @@ impl ApiClient {
     }
 }
 
-/// The answers in the order of the questions. One that Proton left out counts
-/// as failed.
-fn in_order(answer: SyncAnswer, count: usize) -> Vec<Result<Option<CalendarEvent>, ApiError>> {
-    let mut results: Vec<_> = (0..count)
-        .map(|_| Err(ApiError::Decode("no answer for this event".to_owned())))
+/// The answers in the order of the questions. Proton says nothing about an
+/// event that it deleted. Any other that it left out counts as failed.
+fn in_order(
+    answer: SyncAnswer,
+    events: &[EventSync],
+) -> Vec<Result<Option<CalendarEvent>, ApiError>> {
+    let mut results: Vec<_> = events
+        .iter()
+        .map(|event| match event {
+            EventSync::Delete { .. } => Ok(None),
+            _ => Err(ApiError::Decode("no answer for this event".to_owned())),
+        })
         .collect();
     for SyncResponse { index, response } in answer.responses {
         let ErrorBody {
@@ -999,10 +1006,30 @@ mod tests {
             { "Index": 9, "Response": { "Code": 1000 } },
         ]});
         let answer = serde_json::from_value(answer).expect("decodes");
-        let results = in_order(answer, 3);
+        let create = || EventSync::Create {
+            overwrite: None,
+            event: Box::default(),
+        };
+        let results = in_order(answer, &[create(), create(), create()]);
         assert!(matches!(results[0], Ok(None)));
         assert!(matches!(results[1], Err(ApiError::Decode(_))));
         assert_eq!(results[2].as_ref().expect_err("refused").code(), Some(2001));
+    }
+
+    #[test]
+    fn a_deletion_without_an_answer_is_done() {
+        let delete = |id| EventSync::Delete {
+            id: CalendarEventId::new(id),
+            deletion_reason: 0,
+        };
+        let silent = serde_json::from_value(json!({ "Responses": [] })).expect("decodes");
+        assert!(matches!(in_order(silent, &[delete("a")])[..], [Ok(None)]));
+        let refused = json!({ "Responses": [
+            { "Index": 1, "Response": { "Code": 2061, "Error": "Not there" } },
+        ]});
+        let refused = serde_json::from_value(refused).expect("decodes");
+        let results = in_order(refused, &[delete("a"), delete("b")]);
+        assert!(matches!(results[..], [Ok(None), Err(ApiError::Api { .. })]));
     }
 
     #[test]

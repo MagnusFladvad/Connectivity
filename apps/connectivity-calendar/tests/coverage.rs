@@ -22,7 +22,6 @@ const UNTESTED: &[(&str, &str)] = &[
     ("Email people", INVITED),
     ("Copy addresses", INVITED),
     ("Answer or change in browser", INVITED),
-    ("Color (paid)", "it needs a paid plan"),
     (
         "Invitation address",
         "it is only there for an account with several addresses",
