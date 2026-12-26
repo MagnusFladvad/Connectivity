@@ -253,8 +253,11 @@ async fn the_trash_gives_back_and_deletes() {
         page.click("button", "Trash").await;
         page.see("heading", "Trash").await;
         // The button for all of it is there, and is never used.
-        page.see("button", &format!("Empty the trash of {}", s.account.name))
-            .await;
+        page.see(
+            "button",
+            &format!("Empty the trash of {}", s.account.title()),
+        )
+        .await;
         page.click("button", &names[0]).await;
         page.check("something in the trash").await;
         page.click("button", "Restore").await;
@@ -742,7 +745,7 @@ async fn views_of_all_accounts_have_the_file() {
         page.click("button", "Settings").await;
         page.read("Storage used").await;
         page.read("By files").await;
-        page.see("progressbar", &format!("Storage of {}", s.account.name))
+        page.see("progressbar", &format!("Storage of {}", s.account.title()))
             .await;
         page.check("settings").await;
 

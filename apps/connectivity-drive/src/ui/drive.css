@@ -37,6 +37,8 @@
 .folders button:hover { background: var(--chosen); }
 .folders p { padding: .6rem .8rem; }
 .side .last { margin-top: .8rem; padding-top: .4rem; border-top: 1px solid var(--line); }
+.side button small { display: block; color: var(--quiet); font-size: .85rem; font-weight: 400; }
+.side [aria-expanded="true"] > .icon { transform: rotate(90deg); }
 .side .indent { padding-left: 1rem; }
 .files { position: relative; display: grid; }
 .files input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }

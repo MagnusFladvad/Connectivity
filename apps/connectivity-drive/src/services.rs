@@ -39,6 +39,22 @@ pub(crate) fn website(service: Service) -> &'static str {
     }
 }
 
+/// What not every service has. The app shows it only for accounts that have it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Feature {
+    /// Computers whose folders are in the account.
+    Computers,
+    /// Older versions of files.
+    Versions,
+}
+
+/// Whether accounts of a service have this.
+pub(crate) fn has(service: Service, feature: Feature) -> bool {
+    match service {
+        Service::Proton => matches!(feature, Feature::Computers | Feature::Versions),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::Path;

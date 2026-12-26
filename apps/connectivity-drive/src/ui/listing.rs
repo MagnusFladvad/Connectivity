@@ -199,7 +199,7 @@ fn Nothing(page: Page, items: Vec<Here>) -> Element {
             if let Some(account) = trash {
                 div { class: "buttons",
                     Button {
-                        label: "Empty the trash of {account.name}",
+                        label: "Empty the trash of {account.title()}",
                         look: Look::Danger,
                         onclick: move |()| shared.ask(super::Question::DeleteForever(items.clone())),
                     }
@@ -235,7 +235,7 @@ fn Head(loaded: Loaded, sortable: bool, items: Vec<Here>) -> Element {
                         shared.go(Page::Folder(id, None));
                     },
                     for account in accounts {
-                        option { key: "{account.id}", value: "{account.id}", selected: account.id == here, "{account.name}" }
+                        option { key: "{account.id}", value: "{account.id}", selected: account.id == here, "{account.title()}" }
                     }
                 }
             }
@@ -351,7 +351,7 @@ fn Row(here: Here, in_trash: bool, several_accounts: bool) -> Element {
         .any(|one| one.key() == here.key());
     let mut about = about(item);
     if several_accounts {
-        about = format!("{}. {about}", here.account.name);
+        about = format!("{}. {about}", here.account.title());
     }
     // The day that the list goes by.
     let day = words::day(match item.deleted {

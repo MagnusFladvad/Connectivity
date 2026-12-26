@@ -1,8 +1,8 @@
 //! Versions, computers, transfers and storage (sketch drive-3).
 
 use accounts_client::{AccountId, AccountInfo};
-use app_ui::parts::{Button, Card, Icon, Line, LinkButton, Look, Progress, Weight};
-use app_ui::words;
+use app_ui::parts::{Button, Card, Icon, Line, LinkButton, Look, Progress, Switch, Weight};
+use app_ui::{Platform, use_platform, words};
 use dioxus::prelude::*;
 
 use super::detail::{Download, Inside};
@@ -137,7 +137,7 @@ pub fn Computers(account: AccountId) -> Element {
     let (account, computers) = (account.clone(), computers.clone());
     rsx! {
         div { class: "page",
-            h2 { "{account.name}: Computers" }
+            h2 { "{account.title()}: Computers" }
             if computers.is_empty() {
                 p { class: "quiet", "No computer syncs its folders to this account." }
             }
@@ -231,7 +231,7 @@ fn OneTransfer(id: u64) -> Element {
     let Some(transfer) = shared.transfers.read().iter().find(|t| t.id == id).cloned() else {
         return rsx! {};
     };
-    let account = |id: &AccountId| shared.account(id).map_or_else(String::new, |a| a.name);
+    let account = |id: &AccountId| shared.account(id).map_or_else(String::new, |a| a.title());
     let what = match &transfer.job {
         Job::Upload { account: to, .. } => format!("Upload to {}", account(to)),
         Job::Download { account: from, .. } => format!("Download from {}", account(from)),
@@ -314,6 +314,7 @@ fn AccountCard(account: AccountInfo) -> Element {
     });
     rsx! {
         Card { title: account.name.clone(),
+            p { class: "quiet", "{account.subtitle()}" }
             match &*storage.read() {
                 None => rsx! { p { role: "status", "Loading…" } },
                 Some(Err(problem)) => rsx! { p { role: "alert", "{problem}" } },
@@ -322,14 +323,54 @@ fn AccountCard(account: AccountInfo) -> Element {
                         label: "Storage used",
                         value: "{words::size(storage.used)} of {words::size(storage.total)}",
                     }
-                    Progress { label: "Storage of {account.name}", done: storage.used, all: storage.total }
+                    Progress { label: "Storage of {account.title()}", done: storage.used, all: storage.total }
                     Line { label: "By files", value: words::size(storage.files) }
                 },
             }
+            InFileManager { account: account.clone() }
             p { class: "quiet", "How long versions are kept, emails about shared files and imports from other services are set at the service." }
             div { class: "buttons",
                 LinkButton { label: "Open in browser", href: website(account.service) }
             }
+        }
+    }
+}
+
+/// Whether the account is a folder in the file manager. That is on the computer
+/// Drive runs on, so a browser doesn't offer it.
+#[component]
+fn InFileManager(account: AccountInfo) -> Element {
+    let mut shared = Shared::use_it();
+    // What the user just asked for, while it isn't done.
+    let mut wanted = use_signal(|| None::<bool>);
+    let ready = shared.ready.read().clone();
+    let (Some(ready), Platform::Desktop) = (ready, use_platform()) else {
+        return rsx! {};
+    };
+    let folders = ready.folders;
+    let on = wanted().unwrap_or_else(|| folders.chosen().contains(&account.id));
+    let choose = move |on: bool| {
+        if wanted.peek().is_some() {
+            return;
+        }
+        wanted.set(Some(on));
+        shared.problem.set(None);
+        let (folders, account) = (folders.clone(), account.clone());
+        spawn(async move {
+            match folders.choose(&account, on).await {
+                Ok(()) if on => shared.say("The folder is in the file manager now."),
+                Ok(()) => shared.say("The folder is gone from the file manager."),
+                Err(problem) => shared.problem.set(Some(problem.to_string())),
+            }
+            wanted.set(None);
+        });
+    };
+    rsx! {
+        Switch {
+            label: "Show in the file manager",
+            hint: "Browse the files online, read only. Nothing is saved on this computer. All your programs can read them.",
+            on,
+            onchange: choose,
         }
     }
 }

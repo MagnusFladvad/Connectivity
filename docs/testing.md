@@ -26,6 +26,7 @@ These send nothing to Proton. They need Chromium or Chrome for the pages, found 
 | Connectivity's window | It opens the other apps, with a made-up one |
 | A service from before an update | It is recognized by its deleted file |
 | Drive's window | It opens, on a screen nobody sees (`xvfb-run` and `xdotool`) |
+| Accounts in the file manager | With made-up files on a real mount: listing, reading parts, refusing every change, the switch in the settings, and one background program. It needs `fusermount3` |
 | That nothing in Drive is forgotten | `coverage.rs` fails if a command, tool, operation or control appears in no test. What is left out is listed there with the reason |
 
 ## Against the real Proton
@@ -50,6 +51,7 @@ cargo test --workspace -- --ignored --test-threads=1
 | Account, keys, space, the change feed, free names, odd names, folders in every order, more items than fit in one call | `crates/proton-drive/tests/live_calls.rs` |
 | A key dated after Proton's own time, which Proton refuses | `crates/proton-drive/tests/live_clock.rs` |
 | Taken names, changes from elsewhere, deleted items, broken-off uploads, unfinished drafts, wrong use | `crates/proton-drive/tests/live_refusals.rs` |
+| An account as a folder that other programs read, over several blocks | `apps/connectivity-drive/tests/live.rs` |
 | Drive's commands, MCP tools and pages, and the window's own version of the pages in a browser | `apps/connectivity-drive/tests/live*.rs` |
 
 ### Someone who receives
@@ -93,6 +95,7 @@ CI never runs these tests, because it has no account to sign in with. They run o
 - **Copying between two accounts.** It needs a second account to write to.
 - **Taking back an invitation that was declined.** The test is written but has not run, because each run sends an email.
 - **Letting in someone who made an account after the invitation.** It needs a new person each time.
+- **Dolphin** is not part of the tests. By hand, with made-up files, versions 23.08 and 26.08 showed the folders and saved no previews.
 - **"Empty the trash".** The test account's trash holds other things. It deletes the items it lists, as "Delete forever" does, and that is tested.
 - **Online documents.** Only Proton's own page makes them.
 - **"Show more" in long folders.** It needs hundreds of files.

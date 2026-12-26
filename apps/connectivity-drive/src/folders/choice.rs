@@ -59,7 +59,7 @@ impl Folders {
         Self::at(hub.folder(), &under, &config, App::Drive.find())
     }
 
-    pub(super) fn at(data: &Path, under: &Path, config: &Path, program: Option<PathBuf>) -> Self {
+    pub(crate) fn at(data: &Path, under: &Path, config: &Path, program: Option<PathBuf>) -> Self {
         Self {
             file: data.join("folders.json"),
             under: under.to_owned(),
@@ -275,7 +275,11 @@ fn is_mounted(mounts: &str, place: &Path) -> bool {
     for c in place.display().to_string().chars() {
         match c {
             ' ' | '\t' | '\n' | '\\' | '#' => {
-                written.push_str(&format!("\\{:03o}", u32::from(c)));
+                // Writing to a string can't fail.
+                let _ = std::fmt::Write::write_fmt(
+                    &mut written,
+                    format_args!("\\{:03o}", u32::from(c)),
+                );
             }
             c => written.push(c),
         }

@@ -14,6 +14,7 @@ const TESTS: &str = concat!(
     include_str!("live_terminal.rs"),
     include_str!("live_window.rs"),
     include_str!("offline.rs"),
+    include_str!("../src/ui/layout.rs"),
 );
 
 const RECEIVES: &str = "the receiver is a real account that the app must not look into";
@@ -35,7 +36,7 @@ const UNTESTED: &[(&str, &str)] = &[
     ("Leave shared item", RECEIVES),
     ("Save a copy", RECEIVES),
     (
-        "Empty the trash of {account.name}",
+        "Empty the trash of {account.title()}",
         "it would delete what others left there",
     ),
     (

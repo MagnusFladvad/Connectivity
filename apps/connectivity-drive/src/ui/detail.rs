@@ -9,6 +9,7 @@ use super::listing::{Thumbnail, about, icon};
 use super::load::{by_account, settle, use_loaded, web_page};
 use super::{Here, Page, Question, Shared, send};
 use crate::preview::Preview;
+use crate::services::{Feature, has};
 use crate::{IfTaken, Job, Kind, Problem, Ready};
 
 /// The most of a text that is shown.
@@ -202,6 +203,7 @@ fn More(here: Here) -> Element {
     let shared = Shared::use_it();
     let one = || here.clone();
     let is_file = here.item.kind == Kind::File;
+    let has_versions = has(here.account.service, Feature::Versions);
     // Something shared with the account, at its top: it can be left, but not
     // renamed, moved or deleted.
     let is_others = here.item.parent.is_none();
@@ -233,7 +235,7 @@ fn More(here: Here) -> Element {
                 label: "Copy link",
                 onclick: { let here = one(); move |()| copy_link(shared, &here) },
             }
-            if is_file {
+            if is_file && has_versions {
                 MenuEntry {
                     label: "Version history",
                     onclick: {
@@ -326,7 +328,7 @@ fn Facts(here: Here, in_trash: bool) -> Element {
             async move {
                 let files = ready.hub.files(&here.account.id).await?;
                 let above = files.above(&here.item.id).await?;
-                let mut names = vec![here.account.name];
+                let mut names = vec![here.account.title()];
                 for folder in above {
                     let top = folder.id == files.top();
                     names.push(if top {
@@ -341,7 +343,7 @@ fn Facts(here: Here, in_trash: bool) -> Element {
     });
     let place = match &*place.read() {
         Some(Ok(place)) => place.clone(),
-        Some(Err(_)) => here.account.name.clone(),
+        Some(Err(_)) => here.account.title(),
         None => "Loading…".to_owned(),
     };
     let size = if item.kind == Kind::File {

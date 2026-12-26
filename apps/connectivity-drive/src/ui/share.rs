@@ -82,7 +82,7 @@ pub fn SharePage(account: AccountId, item: ItemId) -> Element {
                 }
                 Button { label: "Go back", onclick: move |()| shared.back() }
             }
-            p { "From " span { class: "badge", "{here.account.name}" } }
+            p { "From " span { class: "badge", "{here.account.title()}" } }
             div { class: "cards",
                 div { class: "stack",
                     InviteCard { here: here.clone() }

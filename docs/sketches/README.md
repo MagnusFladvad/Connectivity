@@ -319,7 +319,7 @@ Proton Drive, iCloud Drive and OneDrive.
 
 ### Accounts in the file manager
 
-Not built yet. The folder is read only, and nothing is saved on the computer. It works the same for every service, because it only needs a list of what is in a folder and the content of a file.
+The folder is read only, and nothing is saved on the computer. It works the same for every service, because it only needs a list of what is in a folder and the content of a file.
 
 ![An account in the file manager, light](light/drive-5-file-manager.png)
 

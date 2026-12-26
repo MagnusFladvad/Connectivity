@@ -4,17 +4,19 @@
 
 use std::sync::Arc;
 
-use accounts_client::{Accounts, App};
+use accounts_client::{Accounts, App, Service};
 use app_testkit::{Page, Scheme};
 use app_ui::Platform;
 use app_ui::web::{Options, Web};
 use connectivity::TestService;
 
+use crate::folders::{Folders, serve};
 use crate::testing::Samples;
-use crate::{Backend, Hub};
+use crate::{Backend, Hub, Ready};
 
 struct Setup {
     link: String,
+    ready: Ready,
     _service: TestService,
     _folder: tempfile::TempDir,
 }
@@ -39,7 +41,15 @@ async fn start(platform: Platform) -> Setup {
         public: None,
         key_file: folder.path().join("key"),
     };
-    let backend = Backend::with(hub);
+    let at = folder.path();
+    let folders = Folders::at(
+        hub.folder(),
+        &at.join("run/drive"),
+        &at.join("config"),
+        Some("/usr/bin/drive".into()),
+    );
+    let backend = Backend::with(hub, folders);
+    let ready = backend.ready().await.expect("is ready");
     let program = super::program(backend.clone()).with(platform);
     let web = Web::bind(program, &options, crate::web::routes(backend)).await;
     let web = web.expect("listens");
@@ -47,6 +57,7 @@ async fn start(platform: Platform) -> Setup {
     tokio::spawn(web.run());
     Setup {
         link,
+        ready,
         _service: service,
         _folder: folder,
     }
@@ -114,8 +125,9 @@ async fn walk(platform: Platform, scheme: Scheme) {
         .await;
         look(&page, &name(&entry.replace([' ', ','], ""))).await;
     }
-    page.click("button", TWO).await;
-    page.see("list", TWO).await;
+    let service = Service::ALL[0].name();
+    page.click("button", &format!("{TWO} {service}")).await;
+    page.see("list", &format!("{TWO} ({service})")).await;
     look(&page, &name("otheraccount")).await;
 }
 
@@ -127,4 +139,49 @@ async fn every_page_fits_its_window() {
 #[tokio::test(flavor = "multi_thread")]
 async fn every_page_of_the_window_fits_it() {
     walk(Platform::Desktop, Scheme::Dark).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_switch_shows_an_account_in_the_file_manager() {
+    let setup = start(Platform::Desktop).await;
+    let Ready { hub, folders, .. } = setup.ready.clone();
+    let accounts = hub.accounts().await.expect("lists");
+    let (one, two) = (&accounts[0], &accounts[1]);
+    // With one chosen, the program runs. Here it is this test.
+    let chosen = serde_json::to_vec(&[&two.id]).expect("JSON");
+    std::fs::create_dir_all(hub.folder()).expect("makes");
+    std::fs::write(hub.folder().join("folders.json"), chosen).expect("writes");
+    let serving = tokio::spawn({
+        let folders = folders.clone();
+        async move { serve(hub, &folders).await }
+    });
+
+    let page = Page::open(&setup.link, Scheme::Light).await;
+    page.see("button", "budget.ods").await;
+    page.click("button", "Settings").await;
+    page.see("region", ONE).await;
+    let is = |at: usize, on: bool| {
+        format!(
+            "document.querySelectorAll('[role=switch]')[{at}]?.getAttribute('aria-checked') === '{on}'"
+        )
+    };
+    page.until("the first is off", &is(0, false)).await;
+    page.until("the second is on", &is(1, true)).await;
+    page.click("switch", "Show in the file manager").await;
+    page.read("The folder is in the file manager now.").await;
+    page.until("the first is on", &is(0, true)).await;
+    assert!(folders.is_shown(one) && folders.is_shown(two));
+    page.click("switch", "Show in the file manager").await;
+    page.read("The folder is gone from the file manager.").await;
+    assert!(!folders.is_shown(one) && folders.is_shown(two));
+    folders.choose(two, false).await.expect("hides");
+    serving.await.expect("ends").expect("ends well");
+
+    // A browser may be on another computer.
+    let setup = start(Platform::Web).await;
+    let page = Page::open(&setup.link, Scheme::Light).await;
+    page.see("button", "budget.ods").await;
+    page.click("button", "Settings").await;
+    page.see("region", ONE).await;
+    page.gone("switch", "Show in the file manager").await;
 }

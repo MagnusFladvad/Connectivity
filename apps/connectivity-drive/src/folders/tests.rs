@@ -59,7 +59,10 @@ async fn an_accounts_files_can_be_read_and_nothing_else() {
     };
     let ids: Vec<AccountId> = s.accounts.iter().map(|a| a.id.clone()).collect();
     shown.update(&s.hub, &ids[..1], &s.accounts);
-    let at = s.folders.under().join("Proton (ada@example.org)");
+    let at = s.folders.under().join(format!(
+        "{} (ada@example.org)",
+        s.accounts[0].service.name()
+    ));
     assert_eq!(s.folders.place(&s.accounts[0]), at);
     assert!(s.folders.is_shown(&s.accounts[0]) && !s.folders.is_shown(&s.accounts[1]));
 
