@@ -118,6 +118,28 @@ async fn long_addresses_fit_in_every_window() {
 }
 
 #[tokio::test]
+async fn another_page_starts_at_its_top() {
+    let setup = Setup::new(&["one@example.org"]).await;
+    let (_site, page) = setup.open(Scheme::Light).await;
+    page.resize(1200, 400).await;
+    page.click("button", "Search").await;
+    page.see("heading", "Only show").await;
+    page.until(
+        "the page is scrolled down",
+        "(() => { const body = document.querySelector('.body'); \
+         body.scrollTop = 200; return body.scrollTop === 200; })()",
+    )
+    .await;
+    page.click("button", "Newsletters").await;
+    page.see("heading", "Newsletters").await;
+    page.until(
+        "the next page is at its top",
+        "document.querySelector('.body').scrollTop === 0",
+    )
+    .await;
+}
+
+#[tokio::test]
 async fn an_account_without_the_sign_in_for_mail_says_so() {
     const NEEDS: &str = "Mail needs a sign-in with your password. Open Connectivity to do that.";
     let folder = tempfile::tempdir().expect("a folder");

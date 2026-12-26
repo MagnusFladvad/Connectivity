@@ -143,11 +143,17 @@ pub fn Newsletters() -> Element {
                     }
                 }
             }
-            section { class: "detail", "aria-label": "Newsletter",
-                if let Some(open) = open {
-                    Details { key: "{open.0.id}/{open.1.id}", one: open }
-                } else {
-                    p { class: "empty", "Choose a newsletter to see what you can do with it." }
+            // Another one is another element, so that it starts at its top.
+            for open in [open] {
+                section {
+                    key: "{open.as_ref().map(key):?}",
+                    class: "detail",
+                    "aria-label": "Newsletter",
+                    if let Some(open) = open {
+                        Details { one: open }
+                    } else {
+                        p { class: "empty", "Choose a newsletter to see what you can do with it." }
+                    }
                 }
             }
         }

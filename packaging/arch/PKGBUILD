@@ -9,6 +9,10 @@ _apps=('connectivity-drive')
 
 pkgbase=connectivity
 pkgname=('connectivity' "${_apps[@]}")
+# CI builds only the packages that changed, and names them here.
+if [[ -n ${ONLY_PACKAGES:-} ]]; then
+  read -ra pkgname <<<"$ONLY_PACKAGES"
+fi
 pkgver=0.1.0_alpha.r0.g0000000
 pkgrel=1
 arch=('x86_64')
@@ -49,7 +53,7 @@ build() {
   cd "$pkgbase"
   export RUSTUP_TOOLCHAIN=stable
   export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$srcdir/target}"
-  cargo build --frozen --release --package=connectivity "${_apps[@]/#/--package=}"
+  cargo build --frozen --release "${pkgname[@]/#/--package=}"
 }
 
 # Installs one app: its program, then the launcher, icons and license that the

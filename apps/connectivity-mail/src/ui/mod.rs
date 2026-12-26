@@ -102,6 +102,15 @@ impl Page {
         }
     }
 
+    /// What tells it apart from other pages. Typing a search goes on in the
+    /// same page.
+    fn place(&self) -> String {
+        match self {
+            Self::Found(..) => "found".to_owned(),
+            page => format!("{page:?}"),
+        }
+    }
+
     /// Whether what is there can be deleted for good.
     fn deletes_for_good(&self) -> bool {
         let role = match self {
@@ -419,6 +428,7 @@ fn Root() -> Element {
             actions: rsx! { Actions {} },
             side: rsx! { Side {} },
             dialog: question,
+            place: page.place(),
             Announcement { text: (shared.said)() }
             if let Some(sent) = (shared.sent)() {
                 SentNotice { sent }
@@ -520,11 +530,7 @@ fn Shown(page: Page) -> Element {
             rsx! { Compose { key: "{key:?}" } }
         }
         page => {
-            // Typing goes on in the same page.
-            let key = match &page {
-                Page::Found(..) => "found".to_owned(),
-                page => format!("{page:?}"),
-            };
+            let key = page.place();
             rsx! { Listing { key: "{key}", page } }
         }
     };

@@ -1,4 +1,4 @@
-//! One account (sketches connectivity-3 and accounts-8).
+//! One account (sketches connectivity-3 and -7).
 
 use account_guard::State;
 use accounts_client::{AccountId, AccountInfo, Accounts, App, Way};

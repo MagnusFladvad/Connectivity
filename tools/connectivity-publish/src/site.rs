@@ -1,8 +1,9 @@
 //! Building the site, and checking it once it is live.
 //!
 //! The site has the public key and one folder, [`FOLDER`], with the packages,
-//! their signatures, pacman's database, and two lists of our own: `history`
-//! (the packages, oldest first) and `index` (every file in the folder, which
+//! their signatures, pacman's database, and three lists of our own: `history`
+//! (the packages, oldest first), `inputs` (what the newest ones were made from,
+//! see [`crate::changes`]) and `index` (every file in the folder, which
 //! is how the next run knows what to copy, as Pages lists no folders).
 
 use std::collections::HashMap;
@@ -12,13 +13,14 @@ use std::process::Command;
 use std::time::Duration;
 
 use crate::Result;
+use crate::changes::INPUTS;
 use crate::gpg::{Gpg, run};
 use crate::live::Live;
 
 /// The repository's name in `pacman.conf`, and its database's.
 const REPOSITORY: &str = "connectivity";
 /// The repository's folder on the site. Only this architecture is built.
-const FOLDER: &str = "x86_64";
+pub const FOLDER: &str = "x86_64";
 /// The public half of the signing key, on the site.
 const PUBLIC_KEY: &str = "connectivity-packages.asc";
 /// What every package's file name ends in.
@@ -29,12 +31,13 @@ const KEEP: usize = 5;
 const LOOKS: usize = 10;
 
 /// Builds the whole site in `out`: the packages of the `live` site and the
-/// ones in `new`, all signed with `key`.
+/// ones in `new` that aren't there yet, all signed with `key`.
 pub async fn build(live: &Live, new: &Path, out: &Path, key: &str) -> Result<()> {
     if key.trim().is_empty() {
         return Err("No signing key (SIGNING_KEY): nothing is published.".to_owned());
     }
-    let new = packages_in(new)?;
+    let packages = packages_in(new)?;
+    let inputs = read(&new.join(INPUTS))?;
     let gpg = Gpg::new("connectivity-publish-sign")?;
     gpg.run(&["--import"], key.as_bytes())?;
     let signer = gpg.fingerprint()?;
@@ -46,7 +49,8 @@ pub async fn build(live: &Live, new: &Path, out: &Path, key: &str) -> Result<()>
         &gpg.run(&["--armor", "--export", &signer], &[])?,
     )?;
     copy_live(live, &folder).await?;
-    add(&gpg, &signer, &folder, &new)?;
+    add(&gpg, &signer, &folder, &packages)?;
+    write(&folder.join(INPUTS), inputs.as_bytes())?;
     let index = names_in(&folder)?
         .into_iter()
         .filter(|name| name != "index");
@@ -113,8 +117,8 @@ async fn copy_live(live: &Live, folder: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Adds the packages `new` to `folder`: signs them, drops versions past
-/// [`KEEP`], and makes a new signed database of `new`. A package that is no
+/// Adds the packages `new` to `folder`: signs those that aren't published
+/// yet, drops versions past [`KEEP`], and makes a new signed database of `new`. A package that is no
 /// longer built is then gone from pacman, though its last versions stay.
 fn add(gpg: &Gpg, signer: &str, folder: &Path, new: &[PathBuf]) -> Result<()> {
     let history_file = folder.join("history");
@@ -127,11 +131,13 @@ fn add(gpg: &Gpg, signer: &str, folder: &Path, new: &[PathBuf]) -> Result<()> {
     for package in new {
         let name = file_name(package)?;
         let copy = folder.join(name);
-        fs::copy(package, &copy).map_err(|e| format!("{}: {e}", copy.display()))?;
-        let sign = ["--yes", "--detach-sign", "--local-user", signer].map(Path::new);
-        gpg.run(&[&sign[..], &[&copy]].concat(), &[])?;
-        history.retain(|kept| kept != name);
-        history.push(name.to_owned());
+        // A published file never changes: pacman may have it already.
+        if !history.iter().any(|published| published == name) {
+            fs::copy(package, &copy).map_err(|e| format!("{}: {e}", copy.display()))?;
+            let sign = ["--yes", "--detach-sign", "--local-user", signer].map(Path::new);
+            gpg.run(&[&sign[..], &[&copy]].concat(), &[])?;
+            history.push(name.to_owned());
+        }
         current.push(copy);
     }
     let history = kept(&history);
@@ -202,6 +208,14 @@ fn kept(history: &[String]) -> Vec<String> {
     kept
 }
 
+/// The newest file of `package` in `history`, the text of the site's list.
+pub fn newest<'a>(history: &'a str, package: &str) -> Option<&'a str> {
+    history
+        .lines()
+        .rev()
+        .find(|file| package_name(file) == package)
+}
+
 /// The names of the files in `folder`, sorted.
 fn names_in(folder: &Path) -> Result<Vec<String>> {
     let mut names = Vec::new();
@@ -221,7 +235,7 @@ fn file_name(file: &Path) -> Result<&str> {
 }
 
 /// One name per line.
-fn lines(names: impl IntoIterator<Item = impl AsRef<str>>) -> String {
+pub fn lines(names: impl IntoIterator<Item = impl AsRef<str>>) -> String {
     names
         .into_iter()
         .fold(String::new(), |text, name| text + name.as_ref() + "\n")
@@ -231,7 +245,7 @@ fn read(file: &Path) -> Result<String> {
     fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))
 }
 
-fn write(file: &Path, data: &[u8]) -> Result<()> {
+pub fn write(file: &Path, data: &[u8]) -> Result<()> {
     fs::write(file, data).map_err(|e| format!("{}: {e}", file.display()))
 }
 
@@ -256,6 +270,10 @@ mod tests {
         assert_eq!(kept.len(), KEEP + 1);
         assert_eq!(kept[0], package("accounts", 3));
         assert_eq!(kept[KEEP], package("drive", 1));
+        assert_eq!(
+            newest(&lines(&kept), "connectivity-accounts"),
+            Some(package("accounts", 7).as_str())
+        );
     }
 
     #[test]

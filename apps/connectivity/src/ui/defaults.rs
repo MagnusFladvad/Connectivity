@@ -1,4 +1,4 @@
-//! Default accounts and their order (sketch accounts-7).
+//! Default accounts and their order (sketch connectivity-6).
 
 use accounts_client::{AccountId, AccountInfo, Accounts, App};
 use app_ui::parts::{Button, Card, Choice, Icon, Look};

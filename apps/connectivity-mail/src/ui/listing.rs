@@ -201,13 +201,19 @@ pub fn Listing(page: ReadSignal<Page>) -> Element {
                     }
                 }
             }
-            section { class: "detail", "aria-label": "Message",
-                if !picked.is_empty() {
-                    Several { picked, page: page() }
-                } else if let Some(open) = open {
-                    Reading { key: "{open.key()}", here: open }
-                } else {
-                    p { class: "empty", "Choose a message to read it." }
+            // Another mail is another element, so that it starts at its top.
+            for open in [open] {
+                section {
+                    key: "{open.as_ref().map(Here::key).unwrap_or_default()}",
+                    class: "detail",
+                    "aria-label": "Message",
+                    if !picked.is_empty() {
+                        Several { picked: picked.clone(), page: page() }
+                    } else if let Some(open) = open {
+                        Reading { here: open }
+                    } else {
+                        p { class: "empty", "Choose a message to read it." }
+                    }
                 }
             }
         }
