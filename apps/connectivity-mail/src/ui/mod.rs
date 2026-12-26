@@ -1,4 +1,4 @@
-//! The window, which is also the web page (docs/sketches, mail-1 to -10).
+//! The window, which is also the web page (docs/sketches, mail-1 to -6).
 
 #![allow(
     unused_qualifications,
@@ -20,7 +20,7 @@ mod settings;
 mod settings_dialogs;
 
 use account_guard::State;
-use accounts_client::{AccountId, AccountInfo, App, Service};
+use accounts_client::{AccountId, AccountInfo, App};
 use app_ui::parts::{
     Announcement, Button, Card, Frame, Icon, LinkButton, Look, Search, SideEntry, Weight,
 };
@@ -33,6 +33,7 @@ use self::listing::Listing;
 use self::newsletters::Newsletters;
 use self::search::SearchForm;
 use self::settings::SettingsPage;
+use crate::services::{Extra, has, has_role, website};
 use crate::{Backend, Folder, FolderId, Kind, Mail, Problem, Query, Ready, Role, Where, written};
 
 /// How often the app asks whether there is new mail.
@@ -308,13 +309,6 @@ where
     })
 }
 
-/// The service's own page for mail.
-fn website(service: Service) -> &'static str {
-    match service {
-        Service::Proton => "https://mail.proton.me/",
-    }
-}
-
 /// Keeps the accounts current. If the service ends, it's started again.
 async fn follow_accounts(backend: Backend, mut shared: Shared) {
     loop {
@@ -442,9 +436,12 @@ fn Root() -> Element {
 fn SentNotice(sent: JustSent) -> Element {
     let mut shared = Shared::use_it();
     let text = if sent.later {
-        format!("The message will be sent later from {}.", sent.account.name)
+        format!(
+            "The message will be sent later from {}.",
+            sent.account.title()
+        )
     } else {
-        format!("Message sent from {}.", sent.account.name)
+        format!("Message sent from {}.", sent.account.title())
     };
     rsx! {
         div { class: "notice", role: "status",
@@ -640,7 +637,7 @@ fn Places(account: AccountInfo) -> Element {
         let to = Page::In(
             account.id.clone(),
             place.clone(),
-            format!("{label}, {}", account.name),
+            format!("{label}, {}", account.title()),
         );
         let current = matches!(&page, Page::In(id, at, _) if *id == account.id && *at == place);
         rsx! {
@@ -664,7 +661,7 @@ fn Places(account: AccountInfo) -> Element {
     };
     let place = |id: &FolderId| Where::Folder(id.clone());
     rsx! {
-        for (role , name) in Role::ALL {
+        for (role , name) in Role::ALL.into_iter().filter(|(role, _)| has_role(account.service, *role)) {
             {entry(name.to_owned(), Where::Role(role), unread_in(role))}
         }
         for folder in folders.iter().filter(|f| f.kind == Kind::Category && f.total > 0) {
@@ -722,11 +719,16 @@ fn Side() -> Element {
                 {entry(Page::All(Role::Starred), 0)}
                 {entry(Page::All(Role::Drafts), 0)}
                 {entry(Page::All(Role::Sent), 0)}
-                {entry(Page::Newsletters, 0)}
+                if accounts.iter().any(|a| has(a.service, Extra::Newsletters).shown()) {
+                    {entry(Page::Newsletters, 0)}
+                }
                 {entry(Page::Search, 0)}
             }
-            h2 { "{default.name}" }
-            ul { "aria-label": "{default.name}", Places { account: default.clone() } }
+            h2 { class: "of",
+                "{default.name}"
+                span { class: "quiet", "{default.subtitle()}" }
+            }
+            ul { "aria-label": "{default.title()}", Places { account: default.clone() } }
         }
         if !others.is_empty() {
             h2 { "Other accounts" }
@@ -749,7 +751,10 @@ fn Side() -> Element {
                             app_ui::parts::Picture {
                                 icon: if opened.read().contains(&account.id) { Icon::Down } else { Icon::Next },
                             }
-                            span { class: "grow", "{account.name}" }
+                            span { class: "grow of",
+                                "{account.name}"
+                                span { class: "quiet", "{account.subtitle()}" }
+                            }
                             if account.state != State::Active {
                                 span { class: "badge", "Stopped" }
                             }
@@ -758,7 +763,7 @@ fn Side() -> Element {
                             }
                         }
                         if opened.read().contains(&account.id) {
-                            ul { class: "indent", "aria-label": "{account.name}", Places { account: account.clone() } }
+                            ul { class: "indent", "aria-label": "{account.title()}", Places { account: account.clone() } }
                         }
                     }
                 }

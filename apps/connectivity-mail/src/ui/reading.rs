@@ -11,6 +11,7 @@ use super::dialogs::Question;
 use super::{Here, Page, Shared, browser, compose, listing, use_loaded};
 use crate::desk::{self, Pictures};
 use crate::html::Cleaned;
+use crate::services::{Extra, has};
 use crate::{
     Answer, Change, MailFile, OpenMail, Problem, Ready, Role, Setting, Text, Unsubscribing,
     Verdict, Where, mcp,
@@ -170,7 +171,7 @@ fn Whole(here: Here, opened: Opened) -> Element {
             Buttons { here: here.clone(), mail: mail.clone() }
             div { class: "heading",
                 h2 { "{subject}" }
-                span { class: "badge account", "{here.account.name}" }
+                span { class: "badge account", "{here.account.title()}" }
             }
             div {
                 p { strong { "{mail.mail.from}" } }
@@ -217,6 +218,15 @@ fn Buttons(here: Here, mail: OpenMail) -> Element {
         }
     };
     let ask = |question: Question| move |()| shared.ask(question.clone());
+    // Only what the account's service has.
+    let extra = |label: &'static str, extra: Extra, question: Question| {
+        let has = has(here.account.service, extra);
+        rsx! {
+            if has.shown() {
+                MenuEntry { label, badge: has.badge(), onclick: ask(question) }
+            }
+        }
+    };
     let web = use_platform() == Platform::Web;
     let key = encoded(&here.key());
     let starred = about.is_in(Role::Starred);
@@ -277,32 +287,34 @@ fn Buttons(here: Here, mail: OpenMail) -> Element {
                         },
                     }
                 } else {
-                    MenuEntry { label: "Snooze", badge: "Paid", onclick: ask(Question::Snooze(here.clone())) }
+                    {extra("Snooze", Extra::Snooze, Question::Snooze(here.clone()))}
                 }
-                MenuEntry { label: "Labels", onclick: ask(Question::Labels(one())) }
-                MenuEntry { label: "Move to category", onclick: ask(Question::Category(one())) }
-                MenuEntry { label: "Delete automatically", onclick: ask(Question::Expire(one())) }
+                {extra("Labels", Extra::Labels, Question::Labels(one()))}
+                {extra("Move to category", Extra::Categories, Question::Category(one()))}
+                {extra("Delete automatically", Extra::DeleteAutomatically, Question::Expire(one()))}
                 if about.is_in(Role::Spam) {
                     MenuEntry { label: "Not spam", onclick: move_to(Role::Inbox, "Moved to the inbox.") }
                 } else {
                     MenuEntry { label: "Move to spam", onclick: move_to(Role::Spam, "Moved to spam.") }
                 }
                 if !about.own {
-                    MenuEntry { label: "Block sender", onclick: ask(Question::Block(here.clone())) }
-                    MenuEntry { label: "Report phishing", onclick: ask(Question::Phishing(here.clone())) }
-                    MenuEntry {
-                        label: "Save sender to contacts",
-                        onclick: {
-                            let here = here.clone();
-                            move |()| {
-                                let (account, person) = (here.account.id.clone(), person.clone());
-                                shared.act("Saved to contacts.", async move |ready| {
-                                    ready.hub.mail(&account).await?.save_contact(&person).await
-                                });
-                            }
-                        },
+                    {extra("Block sender", Extra::SenderRules, Question::Block(here.clone()))}
+                    {extra("Report phishing", Extra::ReportPhishing, Question::Phishing(here.clone()))}
+                    if has(here.account.service, Extra::Contacts).shown() {
+                        MenuEntry {
+                            label: "Save sender to contacts",
+                            onclick: {
+                                let here = here.clone();
+                                move |()| {
+                                    let (account, person) = (here.account.id.clone(), person.clone());
+                                    shared.act("Saved to contacts.", async move |ready| {
+                                        ready.hub.mail(&account).await?.save_contact(&person).await
+                                    });
+                                }
+                            },
+                        }
                     }
-                    MenuEntry { label: "Filter messages like this", onclick: ask(Question::filter_like(&here)) }
+                    {extra("Filter messages like this", Extra::Filters, Question::filter_like(&here))}
                 }
                 MenuEntry { label: "Print", onclick: move |()| browser::print() }
                 MenuEntry { label: "View headers", onclick: ask(Question::Headers(mail.header.clone())) }
@@ -434,7 +446,7 @@ fn Notices(here: Here, mail: OpenMail) -> Element {
                 }
             }
         }
-        if let Some(key) = key.filter(|_| !here.mail.own) {
+        if let Some(key) = key.filter(|_| !here.mail.own && has(here.account.service, Extra::Keys).shown()) {
             div { class: "box notice", role: "note",
                 p { "The sender attached an encryption key. Use it for them from now on?" }
                 Button {
@@ -725,6 +737,9 @@ pub fn Several(picked: Vec<Here>, page: Page) -> Element {
         }
     };
     let ask = |question: Question| move |()| shared.ask(question.clone());
+    let labels = picked
+        .iter()
+        .all(|here| has(here.account.service, Extra::Labels).shown());
     let all_drafts = picked.iter().all(|here| here.mail.is_draft());
     rsx! {
         div { class: "page",
@@ -738,7 +753,9 @@ pub fn Several(picked: Vec<Here>, page: Page) -> Element {
                 Button { label: "Move to spam", onclick: move_to(Role::Spam, "Moved to spam.") }
                 if accounts == 1 {
                     Button { label: "Move", onclick: ask(Question::Move(picked.clone())) }
-                    Button { label: "Labels", onclick: ask(Question::Labels(picked.clone())) }
+                    if labels {
+                        Button { label: "Labels", onclick: ask(Question::Labels(picked.clone())) }
+                    }
                 }
                 Button {
                     label: "Delete",

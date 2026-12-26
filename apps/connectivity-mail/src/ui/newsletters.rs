@@ -118,7 +118,7 @@ pub fn Newsletters() -> Element {
                     }
                 }
                 for (account , problem) in failed {
-                    p { key: "{account.id}", class: "empty", role: "alert", "{account.name}: {problem}" }
+                    p { key: "{account.id}", class: "empty", role: "alert", "{account.title()}: {problem}" }
                 }
                 if shown.is_empty() {
                     p { class: "empty", "There are no newsletters here." }
@@ -137,7 +137,7 @@ pub fn Newsletters() -> Element {
                                 strong { "{one.name}" }
                                 span { class: "quiet", "{one.unread} unread" }
                                 span { class: "quiet", "{one.mails} received" }
-                                span { class: "badge account", "{account.name}" }
+                                span { class: "badge account", "{account.title()}" }
                             }
                         }
                     }
@@ -188,7 +188,7 @@ fn Details(one: One) -> Element {
         div { class: "page",
             div { class: "heading",
                 h2 { "{about.name}" }
-                span { class: "badge account", "{account.name}" }
+                span { class: "badge account", "{account.title()}" }
             }
             p { class: "quiet", "{about.sender}. {about.mails} received, {about.unread} unread." }
             if let Some(read) = read {

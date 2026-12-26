@@ -9,7 +9,8 @@ use accounts_client::{AccountId, AccountInfo, Accounts, App};
 use futures_util::future::join_all;
 use tokio::sync::Mutex;
 
-use crate::{Listed, Mail, MailId, MailService, Newsletter, Problem, Proton, Query, Where};
+use crate::services::{self, Extra};
+use crate::{Listed, Mail, MailId, MailService, Newsletter, Problem, Query, Where};
 
 /// How the app writes a mail outside its window: `id:`, the account, a slash
 /// and the mail.
@@ -106,7 +107,8 @@ impl Hub {
         Ok(listed.swap_remove(default.unwrap_or(0)))
     }
 
-    /// The account with this name, address or ID; the default one without.
+    /// The account with this name, title, address or ID; the default one
+    /// without.
     pub async fn find_account(&self, given: Option<&str>) -> Result<AccountInfo, Problem> {
         let Some(given) = given else {
             return self.default_account().await;
@@ -116,12 +118,16 @@ impl Hub {
             return Ok(exact.clone());
         }
         let mut fitting = listed.into_iter().filter(|a| {
-            a.name.to_lowercase() == given.to_lowercase() || a.email.eq_ignore_ascii_case(given)
+            let same = |name: &str| name.to_lowercase() == given.to_lowercase();
+            same(&a.name) || same(&a.title()) || same(&a.email)
         });
         match (fitting.next(), fitting.next()) {
             (Some(account), None) => Ok(account),
-            (Some(_), Some(_)) => Err(Problem::Account(format!(
-                "Several accounts are called {given}. Use the address."
+            // The same address can be at several services.
+            (Some(one), Some(other)) => Err(Problem::Account(format!(
+                "Several accounts are called {given}. Say which: {} or {}.",
+                one.title(),
+                other.title()
             ))),
             (None, _) => Err(Problem::Account(format!("There is no account {given}."))),
         }
@@ -152,14 +158,16 @@ impl Hub {
         {
             return Err(problem.clone());
         }
-        match self.accounts.proton(account).await {
-            Ok((api, keys)) => {
-                let mail: Arc<dyn MailService> = Arc::new(Proton::new(api, keys));
+        let opened = async {
+            let info = self.find_account(Some(&account.0)).await?;
+            services::open(&self.accounts, &info).await
+        };
+        match opened.await {
+            Ok(mail) => {
                 slot.mail = Some(Arc::clone(&mail));
                 Ok(mail)
             }
-            Err(failure) => {
-                let problem = Problem::from(failure);
+            Err(problem) => {
                 slot.failed = Some((Instant::now(), problem.clone()));
                 Err(problem)
             }
@@ -195,8 +203,20 @@ impl Hub {
     where
         F: Future<Output = Result<T, Problem>>,
     {
+        self.ask_those(|_| true, question).await
+    }
+
+    /// Asks only those accounts in combined views that `fit`.
+    async fn ask_those<T, F>(
+        &self,
+        fit: impl Fn(&AccountInfo) -> bool,
+        question: impl Fn(AccountInfo, Arc<dyn MailService>) -> F,
+    ) -> Result<Together<T>, Problem>
+    where
+        F: Future<Output = Result<T, Problem>>,
+    {
         let mut accounts = self.accounts().await?;
-        accounts.retain(|account| account.in_combined);
+        accounts.retain(|account| account.in_combined && fit(account));
         let asked = accounts.into_iter().map(|account| {
             let question = &question;
             async move {
@@ -268,9 +288,11 @@ impl Hub {
         Ok(merged(together, pages.max(1), query.oldest_first))
     }
 
-    /// The newsletters of all accounts.
+    /// The newsletters of all accounts whose service lists them.
     pub async fn newsletters(&self) -> Result<Together<Vec<Newsletter>>, Problem> {
-        self.ask(|_, mail| async move { mail.newsletters().await })
+        let fit =
+            |account: &AccountInfo| services::has(account.service, Extra::Newsletters).shown();
+        self.ask_those(fit, |_, mail| async move { mail.newsletters().await })
             .await
     }
 

@@ -23,7 +23,8 @@ use crate::service::{
     SavedDraft, Sender, SenderRule, Sending, Sent, Setting, Text, Unsubscribing, Verdict, Warning,
     Where,
 };
-use crate::{MailService, Problem};
+use crate::services::{Extra, Has};
+use crate::{MailService, Problem, letter};
 
 /// What folders are for, and their labels.
 const ROLES: [(Role, &str); 10] = [
@@ -38,6 +39,34 @@ const ROLES: [(Role, &str); 10] = [
     (Role::All, folders::ALL_MAIL),
     (Role::Starred, folders::STARRED),
 ];
+
+/// Proton Mail in the browser.
+pub(crate) const WEBSITE: &str = "https://mail.proton.me/";
+
+/// How Proton's own apps mark the mail before, in HTML.
+const QUOTE: &str = "<div class=\"protonmail_quote\">";
+
+/// What Proton has. Found by trying it on a free account.
+pub(crate) fn has(extra: Extra) -> Has {
+    match extra {
+        Extra::Snooze | Extra::SendLater => Has::Paid,
+        Extra::ReaderPassword
+        | Extra::SendExpiring
+        | Extra::DeleteAutomatically
+        | Extra::AskReceipt
+        | Extra::Keys
+        | Extra::Labels
+        | Extra::Categories
+        | Extra::AllMail
+        | Extra::ReportPhishing
+        | Extra::Newsletters
+        | Extra::Filters
+        | Extra::SenderRules
+        | Extra::Contacts => Has::Yes,
+        // It can't read the mails that it keeps.
+        Extra::SearchText => Has::No,
+    }
+}
 
 /// The color of new folders and labels, Proton's first.
 const COLOR: &str = "#8080FF";
@@ -249,7 +278,7 @@ impl Proton {
             cc: to_proton(&draft.cc),
             bcc: to_proton(&draft.bcc),
             subject: draft.subject.clone(),
-            text: draft.text.clone(),
+            text: draft.text.replace(letter::QUOTE, QUOTE),
             html: draft.html,
             ask_receipt: draft.ask_receipt,
             attach_key: draft.attach_key,
@@ -632,6 +661,7 @@ impl MailService for Proton {
             },
             files: open.files.into_iter().map(file).collect(),
             end_to_end: open.security.end_to_end,
+            stored_encrypted: true,
             sender,
             reply_to: people(open.reply_to),
             header: open.header,
@@ -807,7 +837,7 @@ impl MailService for Proton {
             cc: people(draft.cc),
             bcc: people(draft.bcc),
             subject: draft.subject,
-            text: draft.text,
+            text: draft.text.replace(QUOTE, letter::QUOTE),
             html: draft.html,
             ask_receipt: draft.ask_receipt,
             attach_key: draft.attach_key,
@@ -1159,7 +1189,7 @@ impl MailService for Proton {
         // Conversations and single mails have the same form of address; a mail's
         // own ID works with both settings.
         format!(
-            "https://mail.proton.me/u/0/{}/{}/{}",
+            "{WEBSITE}u/0/{}/{}/{}",
             folder.unwrap_or("all-mail"),
             mail.conversation,
             mail.id
@@ -1177,6 +1207,17 @@ mod tests {
             flags,
             ..Message::default()
         }
+    }
+
+    #[test]
+    fn a_quote_has_the_mark_that_protons_apps_look_for() {
+        let draft = Draft {
+            text: format!("Hi{}before</div>", letter::QUOTE),
+            ..Draft::default()
+        };
+        let sent = Proton::draft(&draft).text;
+        assert_eq!(sent, "Hi<div class=\"protonmail_quote\">before</div>");
+        assert_eq!(sent.replace(QUOTE, letter::QUOTE), draft.text);
     }
 
     #[test]

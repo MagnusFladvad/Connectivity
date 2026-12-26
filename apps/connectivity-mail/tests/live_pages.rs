@@ -425,7 +425,7 @@ async fn mails_are_found_in_the_page() {
 
         page.click("button", "Search").await;
         page.see("heading", "Only show").await;
-        page.set("combobox", "Search in", &s.account.name).await;
+        page.set("combobox", "Search in", &s.account.title()).await;
         page.set("combobox", "Folder or label", "Drafts").await;
         page.set("combobox", "Address", &s.own.email).await;
         page.write("textbox", "Words in the subject", &second).await;

@@ -13,6 +13,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tokio::sync::OnceCell;
 
+use crate::services;
 use crate::{
     Address, AddressId, Answer, Change, Condition, Draft, FileId, FolderId, Hub, Look, Mail,
     MailId, MailService, Mails, NewFilter, NewsletterChange, NewsletterId, Person, Problem, Query,
@@ -91,7 +92,7 @@ fn reading() -> Vec<Tool> {
         tool(
             "list_mails",
             "Mails, newest first. Without an account: of all accounts together. Without a folder: \
-             the inbox, or everything when searching. Proton can't search in the text of mails.",
+             the inbox, or everything when searching. Some services can't search in the text of mails: list_accounts says which.",
             json!({
                 "account": text("The account's name or address"),
                 "folder": text("Inbox, Drafts, Sent, Starred, Scheduled, Snoozed, Archive, Spam, Trash, All mail, or the name or id of a folder or label. The latter needs the account."),
@@ -208,7 +209,7 @@ fn changing() -> Vec<Tool> {
         ),
         tool(
             "snooze",
-            "Takes the mail's conversation out of the inbox until a time. Needs a paid plan at Proton.",
+            "Takes the mail's conversation out of the inbox until a time. Some services need a paid plan for it, or don't have it.",
             json!({ "mail": mail_id(), "until": time("When it comes back. Without it, it comes back now") }),
             &["mail"],
         ),
@@ -339,7 +340,7 @@ fn lasting() -> Vec<Tool> {
             "Sends a draft. It can be undone only for the few seconds that the answer names.",
             json!({
                 "draft": mail_id(),
-                "at": time("When it goes out, for later. Needs a paid plan at Proton"),
+                "at": time("When it goes out, for later. Some services need a paid plan for it, or don't have it"),
                 "password": text("A password for readers whose mail can't be encrypted otherwise. Tell it to them in another way."),
                 "password_hint": text("A hint for them, which is not encrypted"),
                 "delete_after_days": json!({ "type": "integer", "minimum": 1, "maximum": 28, "description": "It deletes itself after this many days" }),
@@ -942,7 +943,12 @@ async fn drafts(hub: &Hub, tool: &str, arguments: &Value) -> Result<Value, Probl
     match tool {
         "add_file" => {
             let path: PathBuf = argument(arguments, "path")?;
-            let file = mail.add_file(&id, desk::local_file(&path).await?).await?;
+            let file = mail
+                .add_file(
+                    &id,
+                    desk::local_file(&path, services::largest_files(account.service)).await?,
+                )
+                .await?;
             return Ok(described::file(&file));
         }
         "remove_file" => {

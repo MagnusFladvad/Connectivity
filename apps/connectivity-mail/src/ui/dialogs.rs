@@ -3,16 +3,17 @@
 
 use std::path::PathBuf;
 
-use accounts_client::{AccountId, AccountInfo};
+use accounts_client::{AccountId, AccountInfo, Service};
 use app_ui::parts::{Button, Check, Choice, Dialog, LinkButton, Look, TextField};
 use app_ui::{Platform, use_platform};
 use chrono::{Datelike, Days, Local, NaiveTime};
 use dioxus::prelude::*;
 
-use super::compose::Writing;
+use super::compose::{Sender, Writing};
 use super::reading::{block, change, open_with_program, take_away};
 use super::settings_dialogs::{EditAddress, FolderName, NewFilterFor, NewRule};
 use super::{Here, Shared, browser, compose, use_loaded};
+use crate::services::{Extra, Has, has};
 use crate::{
     Address, Backend, Change, FileId, Folder, FolderId, Kind, Mail, Newsletter, NewsletterChange,
     Person, Problem, Role, Where, desk, html,
@@ -48,6 +49,8 @@ pub(super) enum Question {
     SendLater,
     Options,
     ForgotFile,
+    /// Write from another account, although these options get lost.
+    ChangeSender(Sender, Vec<&'static str>),
     Discard,
     /// The page where the user unsubscribes.
     Unsubscribe(AccountInfo, Newsletter, String),
@@ -94,6 +97,7 @@ pub fn Dialogs(question: Question) -> Element {
         Question::SendLater => rsx! { SendLater {} },
         Question::Options => rsx! { Options {} },
         Question::ForgotFile => rsx! { ForgotFile {} },
+        Question::ChangeSender(to, lost) => rsx! { ChangeSender { to, lost } },
         Question::Discard => rsx! { Discard {} },
         Question::Unsubscribe(account, one, page) => rsx! { Unsubscribe { account, one, page } },
         Question::NewFolder(account, kind) => rsx! { FolderName { account, kind } },
@@ -386,6 +390,16 @@ fn PickTime(ontime: EventHandler<i64>) -> Element {
     }
 }
 
+/// Says so if the service wants a paid plan for this.
+#[component]
+fn NeedsPlan(service: Service, extra: Extra) -> Element {
+    rsx! {
+        if has(service, extra) == Has::Paid {
+            p { class: "box", "{service.name()} needs a paid plan for this." }
+        }
+    }
+}
+
 #[component]
 fn Snooze(here: Here) -> Element {
     let shared = Shared::use_it();
@@ -396,7 +410,8 @@ fn Snooze(here: Here) -> Element {
             actions: rsx! {
                 Button { label: "Cancel", onclick: move |()| shared.close() }
             },
-            p { "The conversation leaves the inbox and comes back then. Proton needs a paid plan for this." }
+            p { "The conversation leaves the inbox and comes back then." }
+            NeedsPlan { service: here.account.service, extra: Extra::Snooze }
             PickTime {
                 ontime: move |time| {
                     let here = here.clone();
@@ -422,7 +437,10 @@ fn SendLater() -> Element {
             actions: rsx! {
                 Button { label: "Cancel", onclick: move |()| shared.close() }
             },
-            p { "Until then, the message is in Scheduled. Proton needs a paid plan for this." }
+            p { "Until then, the message is in Scheduled." }
+            if let Some(writing) = shared.writing.read().as_ref() {
+                NeedsPlan { service: writing.account.service, extra: Extra::SendLater }
+            }
             PickTime { ontime: move |time| compose::send_later(shared, time) }
         }
     }
@@ -466,7 +484,7 @@ fn Phishing(here: Here) -> Element {
                     service.report_phishing(&here.mail.id).await
                 });
             },
-            p { "The service gets the text of this mail, unencrypted, to check it. The mail moves to spam." }
+            p { "The service gets the text of this mail to check it, even if it was encrypted. The mail moves to spam." }
         }
     }
 }
@@ -774,6 +792,7 @@ fn Options() -> Element {
     let Some(writing) = (shared.writing)() else {
         return rsx! {};
     };
+    let shown = |extra: Extra| has(writing.account.service, extra).shown();
     let life = writing.sending.expires_in;
     let life = life.map(|life| life.to_string()).unwrap_or_default();
     let set = |how: fn(&mut Writing, bool)| {
@@ -806,37 +825,70 @@ fn Options() -> Element {
                 checked: writing.draft.right_to_left,
                 onchange: set(|writing, on| writing.draft.right_to_left = on),
             }
-            Check {
-                label: "Ask for a read receipt",
-                checked: writing.draft.ask_receipt,
-                onchange: set(|writing, on| writing.draft.ask_receipt = on),
+            if shown(Extra::AskReceipt) {
+                Check {
+                    label: "Ask for a read receipt",
+                    checked: writing.draft.ask_receipt,
+                    onchange: set(|writing, on| writing.draft.ask_receipt = on),
+                }
             }
-            Check {
-                label: "Attach my public key",
-                checked: writing.draft.attach_key,
-                onchange: set(|writing, on| writing.draft.attach_key = on),
+            if shown(Extra::Keys) {
+                Check {
+                    label: "Attach my public key",
+                    checked: writing.draft.attach_key,
+                    onchange: set(|writing, on| writing.draft.attach_key = on),
+                }
             }
-            Choice {
-                label: "Delete after",
-                options: LIVES.map(|(value, words)| (value.to_owned(), words.to_owned())).to_vec(),
-                chosen: life,
-                onchange: move |life: String| {
-                    compose::change(shared, |writing| writing.sending.expires_in = life.parse().ok());
-                },
+            if shown(Extra::SendExpiring) {
+                Choice {
+                    label: "Delete after",
+                    options: LIVES.map(|(value, words)| (value.to_owned(), words.to_owned())).to_vec(),
+                    chosen: life,
+                    onchange: move |life: String| {
+                        compose::change(shared, |writing| writing.sending.expires_in = life.parse().ok());
+                    },
+                }
             }
-            TextField {
-                label: "Password for readers of other services",
-                kind: "password",
-                value: secret(),
-                error: mistake(),
-                hint: "They get a link and open the message with it. Tell them the password in another way. Leave it empty for none.",
-                oninput: move |text| secret.set(text),
+            if shown(Extra::ReaderPassword) {
+                TextField {
+                    label: "Password for readers of other services",
+                    kind: "password",
+                    value: secret(),
+                    error: mistake(),
+                    hint: "They get a link and open the message with it. Tell them the password in another way. Leave it empty for none.",
+                    oninput: move |text| secret.set(text),
+                }
+                TextField {
+                    label: "Hint for the password",
+                    value: clue(),
+                    hint: "Everyone who gets the link can read it.",
+                    oninput: move |text| clue.set(text),
+                }
             }
-            TextField {
-                label: "Hint for the password",
-                value: clue(),
-                hint: "Everyone who gets the link can read it.",
-                oninput: move |text| clue.set(text),
+        }
+    }
+}
+
+/// Asks before a draft loses options that the other account's service lacks.
+#[component]
+fn ChangeSender(to: Sender, lost: Vec<&'static str>) -> Element {
+    let shared = Shared::use_it();
+    rsx! {
+        Ask {
+            title: "Change account?",
+            answer: "Change account",
+            onanswer: {
+                let to = to.clone();
+                move |()| {
+                    shared.close();
+                    compose::change_sender(shared, to.clone());
+                }
+            },
+            p { "{to.account.title()} does not have everything this message uses. This is left out if you change:" }
+            ul {
+                for one in lost {
+                    li { key: "{one}", "{one}" }
+                }
             }
         }
     }

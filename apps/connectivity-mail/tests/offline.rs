@@ -78,8 +78,10 @@ async fn every_page_says_that_the_service_cannot_be_reached() {
     let setup = Setup::new(&["one@example.org", "two@example.org"]).await;
     let (_site, page) = setup.open(Scheme::Dark).await;
     // A list of all accounts names each one that failed.
-    page.see("heading", "one@example.org does not answer").await;
-    page.see("heading", "two@example.org does not answer").await;
+    page.see("heading", "one@example.org (Proton) does not answer")
+        .await;
+    page.see("heading", "two@example.org (Proton) does not answer")
+        .await;
     page.check("all inboxes").await;
     page.click("button", "Show details").await;
     page.read(UNREACHED).await;
@@ -93,8 +95,8 @@ async fn every_page_says_that_the_service_cannot_be_reached() {
     page.see("link", "Open in browser").await;
     page.click("button", "Go back").await;
     page.see("heading", "All inboxes").await;
-    page.click("button", "two@example.org").await;
-    page.see("list", "two@example.org").await;
+    page.click("button", "two@example.org Proton").await;
+    page.see("list", "two@example.org (Proton)").await;
     page.check("another account").await;
 }
 
@@ -120,8 +122,10 @@ async fn newsletters_and_settings_say_it_too() {
     let setup = Setup::new(&["one@example.org", "two@example.org"]).await;
     let (_site, page) = setup.open(Scheme::Light).await;
     page.click("button", "Newsletters").await;
-    page.read(&format!("one@example.org: {UNREACHED}")).await;
-    page.read(&format!("two@example.org: {UNREACHED}")).await;
+    page.read(&format!("one@example.org (Proton): {UNREACHED}"))
+        .await;
+    page.read(&format!("two@example.org (Proton): {UNREACHED}"))
+        .await;
     page.set("combobox", "Sort by", "A to Z").await;
     page.check("newsletters").await;
 
@@ -158,10 +162,12 @@ async fn a_search_is_put_together_with_the_keyboard() {
     page.check("the search form").await;
     page.read("Choose one account to search in its own folders")
         .await;
-    page.set("combobox", "Search in", "two@example.org").await;
+    page.set("combobox", "Search in", "two@example.org (Proton)")
+        .await;
     page.see("combobox", "Address").await;
     page.click("button", "Search tips").await;
-    page.read("Proton can't read your mail").await;
+    page.read("In two@example.org (Proton), words are searched for only in subjects")
+        .await;
     page.click("checkbox", "Has file").await;
     page.click("button", "Clear").await;
     page.read("Choose one account to search in its own folders")
@@ -281,6 +287,8 @@ async fn one_account_that_fails_is_named() {
     assert!(!mails.more);
     let one = hub.find_account(Some("ONE@example.org")).await;
     let one = one.expect("is there");
+    let titled = hub.find_account(Some(&one.title())).await;
+    assert_eq!(titled.expect("is there").id, one.id);
     let alone = hub.list(Some(&one), &inbox, 1).await;
     assert_eq!(alone.expect_err("fails").to_string(), UNREACHED);
     assert!(hub.find_account(Some("nobody")).await.is_err());

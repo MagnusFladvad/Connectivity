@@ -1,11 +1,12 @@
-//! The settings of an account at its service (sketch mail-6).
+//! The settings of an account at its service (sketch mail-5).
 
-use accounts_client::AccountId;
+use accounts_client::{AccountId, AccountInfo};
 use app_ui::parts::{Button, Card, Choice, Icon, Line, LinkButton, Look, Switch, Weight};
 use dioxus::prelude::*;
 
 use super::dialogs::Question;
-use super::{Page, Shared, use_loaded, website};
+use super::{Page, Shared, use_loaded};
+use crate::services::{Extra, has, website};
 use crate::{
     Address, Filter, Folder, Group, Kind, MailService, Problem, SenderRule, Setting, desk,
 };
@@ -16,17 +17,36 @@ struct All {
     settings: Vec<Setting>,
     addresses: Vec<Address>,
     folders: Vec<Folder>,
-    filters: Vec<Filter>,
-    rules: Vec<SenderRule>,
+    /// `None` if the service has none.
+    filters: Option<Vec<Filter>>,
+    /// `None` if the service has none.
+    rules: Option<Vec<SenderRule>>,
+    labels: bool,
 }
 
-async fn read(service: &dyn MailService) -> Result<All, Problem> {
+/// Reads what the account's service has.
+async fn read(account: &AccountInfo, service: &dyn MailService) -> Result<All, Problem> {
+    let shown = |extra: Extra| has(account.service, extra).shown();
+    let filters = async {
+        if shown(Extra::Filters) {
+            service.filters().await.map(Some)
+        } else {
+            Ok(None)
+        }
+    };
+    let rules = async {
+        if shown(Extra::SenderRules) {
+            service.sender_rules().await.map(Some)
+        } else {
+            Ok(None)
+        }
+    };
     let (settings, addresses, folders, filters, rules) = futures_util::try_join!(
         service.settings(),
         service.addresses(),
         service.folders(),
-        service.filters(),
-        service.sender_rules(),
+        filters,
+        rules,
     )?;
     Ok(All {
         settings,
@@ -34,6 +54,7 @@ async fn read(service: &dyn MailService) -> Result<All, Problem> {
         folders,
         filters,
         rules,
+        labels: shown(Extra::Labels),
     })
 }
 
@@ -44,12 +65,15 @@ pub fn SettingsPage(account: AccountId) -> Element {
     let here = account.clone();
     let loaded = use_loaded(move |ready| {
         let account = here.clone();
-        async move { read(&*ready.hub.mail(&account).await?).await }
+        async move {
+            let account = ready.hub.find_account(Some(&account.0)).await?;
+            read(&account, &*ready.hub.mail(&account.id).await?).await
+        }
     });
     let service = accounts.iter().find(|a| a.id == account).map(|a| a.service);
     let options: Vec<(String, String)> = accounts
         .iter()
-        .map(|account| (account.id.0.clone(), account.name.clone()))
+        .map(|account| (account.id.0.clone(), account.title()))
         .collect();
     rsx! {
         div { class: "page",
@@ -75,7 +99,7 @@ pub fn SettingsPage(account: AccountId) -> Element {
                 Some(Ok(all)) => rsx! { Everything { account: account.clone(), all: all.clone() } },
             }
             if let Some(service) = service {
-                p { class: "quiet", "The service's own page has more settings, such as keys, domains and automatic replies." }
+                p { class: "quiet", "Not here? The rest is on {service.name()}'s own page." }
                 div { class: "buttons",
                     LinkButton { label: "All settings in the browser", href: "{website(service)}" }
                 }
@@ -116,9 +140,13 @@ fn Everything(account: AccountId, all: All) -> Element {
                 }
             }
             Addresses { account: account.clone(), addresses: all.addresses }
-            Folders { account: account.clone(), folders: own }
-            Filters { account: account.clone(), filters: all.filters }
-            Rules { account, rules: all.rules }
+            Folders { account: account.clone(), folders: own, labels: all.labels }
+            if let Some(filters) = all.filters {
+                Filters { account: account.clone(), filters }
+            }
+            if let Some(rules) = all.rules {
+                Rules { account, rules }
+            }
         }
     }
 }
@@ -181,7 +209,7 @@ fn Addresses(account: AccountId, addresses: Vec<Address>) -> Element {
 }
 
 #[component]
-fn Folders(account: AccountId, folders: Vec<Folder>) -> Element {
+fn Folders(account: AccountId, folders: Vec<Folder>, labels: bool) -> Element {
     let shared = Shared::use_it();
     let new = |kind: Kind| {
         let account = account.clone();
@@ -189,7 +217,7 @@ fn Folders(account: AccountId, folders: Vec<Folder>) -> Element {
     };
     let ask = |question: Question| move |()| shared.ask(question.clone());
     rsx! {
-        Card { title: "Folders and labels",
+        Card { title: if labels { "Folders and labels" } else { "Folders" },
             for folder in folders {
                 Line {
                     key: "{folder.id}",
@@ -209,7 +237,9 @@ fn Folders(account: AccountId, folders: Vec<Folder>) -> Element {
             }
             div { class: "buttons",
                 Button { label: "New folder", onclick: new(Kind::Folder) }
-                Button { label: "New label", onclick: new(Kind::Label) }
+                if labels {
+                    Button { label: "New label", onclick: new(Kind::Label) }
+                }
             }
         }
     }
@@ -268,7 +298,7 @@ fn Filters(account: AccountId, filters: Vec<Filter>) -> Element {
 fn Rules(account: AccountId, rules: Vec<SenderRule>) -> Element {
     let shared = Shared::use_it();
     rsx! {
-        Card { title: "Spam, block and allow lists",
+        Card { title: "Blocked and allowed senders",
             for rule in rules {
                 Line { key: "{rule.id}", label: rule.sender.clone(), value: rule.verdict.name(),
                     Button {

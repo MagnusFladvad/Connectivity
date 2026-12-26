@@ -30,9 +30,10 @@ pub fn new(from: &Address, html: bool) -> Draft {
     draft
 }
 
-/// How the mail before starts in HTML. Proton's own apps look for the same, so
-/// a draft can be finished in either.
-const QUOTE: &str = "<div class=\"protonmail_quote\">";
+/// How the mail before starts in HTML. A service whose own apps look for
+/// another mark puts that in its place, so that a draft can be finished in
+/// either.
+pub(crate) const QUOTE: &str = "<div class=\"mail_quote\">";
 
 /// The part of a draft that the user writes, and the mail before under it.
 #[must_use]

@@ -7,7 +7,8 @@ use chrono::{Local, TimeZone};
 use dioxus::prelude::*;
 
 use super::reading::{Reading, Several};
-use super::{Here, Page, Shared, browser, compose, use_loaded, website};
+use super::{Here, Page, Shared, browser, compose, use_loaded};
+use crate::services::website;
 use crate::{Mail, Mails, Problem, Query, Ready, Role};
 
 /// The time of a mail, short: the hour today, else the day.
@@ -252,14 +253,14 @@ fn Row(here: Here, ticked: bool, current: bool, several: bool) -> Element {
                 span { class: "quiet", "{when(mail.time)}" }
                 span { class: "quiet what", "{what}" }
                 if several {
-                    span { class: "badge account", "{here.account.name}" }
+                    span { class: "badge account", "{here.account.title()}" }
                 }
             }
         }
     }
 }
 
-/// An account that couldn't answer (sketch mail-10).
+/// An account that couldn't answer (sketch mail-6).
 #[component]
 fn Failed(account: AccountInfo, problem: Problem) -> Element {
     let shared = Shared::use_it();
@@ -267,7 +268,7 @@ fn Failed(account: AccountInfo, problem: Problem) -> Element {
     let text = problem.to_string();
     rsx! {
         div { class: "page", role: "alert",
-            Card { title: "{account.name} does not answer", weight: Weight::Danger,
+            Card { title: "{account.title()} does not answer", weight: Weight::Danger,
                 p { "The mail of the other accounts is shown." }
                 div { class: "buttons",
                     Button { label: "Try again", icon: Icon::Refresh, onclick: move |()| shared.refresh() }
@@ -320,7 +321,7 @@ fn Head(name: String, listed: Vec<Here>, several: bool) -> Element {
                             key: "{account.id}",
                             value: "{account.id}",
                             selected: narrowed.account.as_ref() == Some(&account.id),
-                            "{account.name}"
+                            "{account.title()}"
                         }
                     }
                 }

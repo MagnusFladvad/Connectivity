@@ -1,4 +1,6 @@
 /* What only Mail has. The rest is app-ui's theme. */
+.of { overflow-wrap: anywhere; min-width: 0; }
+.of > .quiet { display: block; font-size: .8rem; font-weight: 400; }
 .bar .input { width: auto; max-width: 100%; }
 .bar .line { border: 0; padding: 0; min-height: 0; flex: 1; }
 .button[aria-pressed="true"] { background: var(--chosen); border: 2px solid var(--accent); }

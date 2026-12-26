@@ -1,5 +1,6 @@
-//! What Mail needs from a service, without a word about which one. Proton
-//! implements it in [`crate::proton`]; others plug in the same way.
+//! What Mail needs from a service, without a word about which one. Each
+//! service implements it in a module of its own, and [`crate::services`] knows
+//! which there are.
 
 use std::fmt;
 
@@ -61,7 +62,7 @@ pub enum Role {
     Spam,
     /// Deleted.
     Trash,
-    /// Everything.
+    /// Everything. A service without such a folder looks in all of its own.
     All,
     /// What the user starred.
     Starred,
@@ -385,6 +386,7 @@ pub enum Unsubscribing {
 
 /// An open mail.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[expect(clippy::struct_excessive_bools, reason = "each is a fact of its own")]
 pub struct OpenMail {
     /// What lists show too.
     pub mail: Mail,
@@ -394,6 +396,8 @@ pub struct OpenMail {
     pub files: Vec<MailFile>,
     /// Whether nobody could read it on the way.
     pub end_to_end: bool,
+    /// Whether the service keeps it so that it can't read it itself.
+    pub stored_encrypted: bool,
     /// Whether the sender is certain.
     pub sender: Sender,
     /// Where answers go.
@@ -419,8 +423,16 @@ impl OpenMail {
             (true, Sender::Trusted) => "End-to-end encrypted, sender verified with a key you trust",
             (true, Sender::Verified) => "End-to-end encrypted, sender verified",
             (true, Sender::Unknown) => "End-to-end encrypted, sender not verified",
-            (false, Sender::Trusted | Sender::Verified) => "Stored encrypted, sender verified",
-            (false, Sender::Unknown) => "Stored encrypted, not encrypted on the way",
+            (false, Sender::Trusted | Sender::Verified) if self.stored_encrypted => {
+                "Stored encrypted, sender verified"
+            }
+            (false, Sender::Unknown) if self.stored_encrypted => {
+                "Stored encrypted, not end-to-end encrypted"
+            }
+            (false, Sender::Trusted | Sender::Verified) => {
+                "Not end-to-end encrypted, sender verified"
+            }
+            (false, Sender::Unknown) => "Not end-to-end encrypted",
         }
     }
 }

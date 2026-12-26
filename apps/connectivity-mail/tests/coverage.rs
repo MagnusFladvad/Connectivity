@@ -201,3 +201,46 @@ fn every_control_is_used() {
     };
     assert_eq!(untested(names, is_used), NONE);
 }
+
+/// Mail is for any service. Only these files may name one: the place that
+/// knows which there are, what a service does, and what its answers mean.
+#[test]
+fn no_other_part_is_made_for_one_service() {
+    const KNOW: &[&str] = &["services.rs", "proton.rs", "problem.rs", "testing.rs"];
+    // Code for any mail that happens to be in a crate with this name, and
+    // where the app takes its services in.
+    const ANY: &[&str] = &[
+        "proton_mail::",
+        "proton_crypto::",
+        "mod proton;",
+        "proton::Proton;",
+    ];
+    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files: Vec<std::path::PathBuf> = Vec::new();
+    for folder in [source.clone(), source.join("ui")] {
+        let found = std::fs::read_dir(folder).expect("the code");
+        files.extend(found.map(|file| file.expect("a file").path()));
+    }
+    let mut named = Vec::new();
+    for file in files {
+        let name = file.file_name().unwrap_or_default().to_string_lossy();
+        if !name.ends_with(".rs") || KNOW.contains(&&*name) {
+            continue;
+        }
+        let text = std::fs::read_to_string(&file).expect("text");
+        let code = text.split("#[cfg(test)]\nmod tests").next().unwrap_or("");
+        for line in code.lines() {
+            let line = ANY
+                .iter()
+                .fold(line.to_owned(), |line, any| line.replace(any, ""));
+            let line = line.to_lowercase();
+            if ["proton", "icloud", "gmail", "outlook"]
+                .iter()
+                .any(|one| line.contains(one))
+            {
+                named.push(format!("{name}: {}", line.trim()));
+            }
+        }
+    }
+    assert_eq!(named, Vec::<String>::new());
+}

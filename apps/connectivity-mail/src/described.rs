@@ -4,6 +4,7 @@ use accounts_client::{AccountInfo, App};
 use chrono::{DateTime, SecondsFormat};
 use serde_json::{Value, json};
 
+use crate::services::{self, Extra};
 use crate::{
     Address, Contact, Filter, Folder, Kind, Mail, MailFile, Mails, Newsletter, OpenMail, Person,
     SenderRule, Setting, desk, written,
@@ -29,6 +30,7 @@ pub fn account(account: &AccountInfo) -> Value {
         "usable": account.state == account_guard::State::Active,
         "default": account.is_default(App::Mail),
         "in_combined_views": account.in_combined,
+        "searches_text": services::has(account.service, Extra::SearchText).shown(),
     })
 }
 
@@ -68,7 +70,7 @@ pub fn mail(account: &AccountInfo, mail: &Mail) -> Value {
     let roles: Vec<&str> = mail.roles.iter().map(|role| role.name()).collect();
     json!({
         "id": written(&account.id, &mail.id),
-        "account": account.name,
+        "account": account.title(),
         "subject": mail.subject,
         "from": mail.from.to_string(),
         "to": people(&mail.to),
@@ -105,7 +107,7 @@ pub fn mails(mails: &Mails) -> Value {
 #[must_use]
 pub fn failed(failed: &[(AccountInfo, crate::Problem)]) -> Value {
     let failed = failed.iter().map(
-        |(account, problem)| json!({ "account": account.name, "problem": problem.to_string() }),
+        |(account, problem)| json!({ "account": account.title(), "problem": problem.to_string() }),
     );
     Value::Array(failed.collect())
 }
@@ -150,7 +152,7 @@ pub fn contact(contact: &Contact) -> Value {
 pub fn newsletter(account: &AccountInfo, one: &Newsletter) -> Value {
     json!({
         "id": one.id,
-        "account": account.name,
+        "account": account.title(),
         "name": one.name,
         "sender": one.sender,
         "mails": one.mails,

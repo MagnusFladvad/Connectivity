@@ -1,10 +1,11 @@
 //! The search form (sketch mail-3).
 
-use accounts_client::AccountId;
+use accounts_client::{AccountId, AccountInfo};
 use app_ui::parts::{Button, Card, Check, Choice, Look, TextField};
 use dioxus::prelude::*;
 
 use super::{Page, Shared};
+use crate::services::{Extra, has, has_role};
 use crate::{Address, AddressId, Problem, Query, Role, Where, desk};
 
 /// What the user typed.
@@ -86,6 +87,10 @@ pub fn SearchForm() -> Element {
     let mut folders: Vec<(String, String)> = Role::ALL
         .iter()
         .filter(|(role, _)| *role != Role::All)
+        .filter(|(role, _)| {
+            let mut chosen = accounts.iter().filter(|a| !one || a.id == account);
+            chosen.any(|a| has_role(a.service, *role))
+        })
         .map(|(_, name)| ((*name).to_owned(), (*name).to_owned()))
         .collect();
     folders.insert(0, (String::new(), "All mail".to_owned()));
@@ -101,6 +106,13 @@ pub fn SearchForm() -> Element {
         });
         folders.extend(own);
     }
+    // What the chosen accounts can't do.
+    let only_outside: Vec<String> = accounts
+        .iter()
+        .filter(|a| !one || a.id == account)
+        .filter(|a| !has(a.service, Extra::SearchText).shown())
+        .map(AccountInfo::title)
+        .collect();
     let search = move |()| {
         let typed = typed();
         match typed.query() {
@@ -124,7 +136,7 @@ pub fn SearchForm() -> Element {
             }
         };
     let mut all = vec![(String::new(), "All accounts".to_owned())];
-    all.extend(accounts.iter().map(|a| (a.id.0.clone(), a.name.clone())));
+    all.extend(accounts.iter().map(|a| (a.id.0.clone(), a.title())));
     rsx! {
         div { class: "page narrow",
             h2 { "Search" }
@@ -192,7 +204,9 @@ pub fn SearchForm() -> Element {
             }
             if tips() {
                 ul { class: "box tips",
-                    li { "Proton can't read your mail, so it searches only subjects, names and addresses, not the text." }
+                    for name in only_outside {
+                        li { key: "{name}", "In {name}, words are searched for only in subjects, names and addresses, not in the text of the mails." }
+                    }
                     li { "Several words must all be there." }
                     li { "Leave fields empty that don't matter." }
                 }

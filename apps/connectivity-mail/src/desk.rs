@@ -281,10 +281,11 @@ pub fn media_type(name: &str) -> &'static str {
     }
 }
 
-/// Reads a file on this computer for a draft.
-pub async fn local_file(path: &Path) -> Result<NewFile, Problem> {
+/// Reads a file on this computer for a draft, if it has at most `largest`
+/// bytes.
+pub async fn local_file(path: &Path, largest: u64) -> Result<NewFile, Problem> {
     let size = tokio::fs::metadata(path).await?.len();
-    if size > proton_mail::MAX_FILES_SIZE {
+    if size > largest {
         return Err(Problem::TooLarge);
     }
     let name = path.file_name().unwrap_or_default().to_string_lossy();

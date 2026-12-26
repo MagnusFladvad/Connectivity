@@ -1,11 +1,11 @@
-//! Writing and sending (sketches mail-2 and mail-5).
+//! Writing and sending (sketches mail-2 and mail-4).
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use accounts_client::AccountInfo;
+use accounts_client::{AccountInfo, Service};
 use app_ui::parts::{Button, Icon, Look, Menu, MenuEntry, Picture, TextField};
 use app_ui::words;
 use dioxus::prelude::*;
@@ -13,6 +13,7 @@ use dioxus::prelude::*;
 use super::dialogs::Question;
 use super::{Here, JustSent, Page, Shared, browser, use_loaded};
 use crate::desk::{self, Pictures};
+use crate::services::{self, Extra};
 use crate::{
     Address, Answer, Contact, Draft, MailFile, MailId, NewFile, Origin, Person, Problem,
     Protection, Ready, SavedDraft, Sending, html, letter,
@@ -414,10 +415,12 @@ pub(super) async fn attach(
 ) -> Result<(), Problem> {
     let id = save_open(shared).await?;
     let ready = shared.ready.peek().clone().ok_or(Problem::Gone)?;
-    let account = shared.writing.peek().as_ref().map(|w| w.account.id.clone());
-    let service = ready.hub.mail(&account.ok_or(Problem::Gone)?).await?;
+    let account = shared.writing.peek().as_ref().map(|w| w.account.clone());
+    let account = account.ok_or(Problem::Gone)?;
+    let largest = services::largest_files(account.service);
+    let service = ready.hub.mail(&account.id).await?;
     for path in paths {
-        let mut file: NewFile = desk::local_file(&path).await?;
+        let mut file: NewFile = desk::local_file(&path, largest).await?;
         let mut picture = None;
         if in_text.is_some() {
             let shown = html::data_address(&file.content).ok_or_else(|| {
@@ -463,8 +466,73 @@ fn detach(mut shared: Shared, file: MailFile) {
     });
 }
 
+/// The address that a draft goes from next, and the one before.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Sender {
+    pub account: AccountInfo,
+    pub address: Address,
+    pub old: Option<Address>,
+}
+
+/// An option of a draft that not every service has: what it is, its name,
+/// whether the draft uses it, and how to leave it out.
+type OneOption = (Extra, &'static str, fn(&Writing) -> bool, fn(&mut Writing));
+
+const OPTIONS: [OneOption; 4] = [
+    (
+        Extra::ReaderPassword,
+        "Password for other readers",
+        |writing| writing.sending.password.is_some(),
+        |writing| writing.sending.password = None,
+    ),
+    (
+        Extra::SendExpiring,
+        "Delete after a time",
+        |writing| writing.sending.expires_in.is_some(),
+        |writing| writing.sending.expires_in = None,
+    ),
+    (
+        Extra::AskReceipt,
+        "Read receipt",
+        |writing| writing.draft.ask_receipt,
+        |writing| writing.draft.ask_receipt = false,
+    ),
+    (
+        Extra::Keys,
+        "My public key",
+        |writing| writing.draft.attach_key,
+        |writing| writing.draft.attach_key = false,
+    ),
+];
+
+/// What a draft uses that `has` says is missing.
+fn missing(writing: &Writing, has: impl Fn(Extra) -> bool) -> Vec<&'static OneOption> {
+    let options = OPTIONS.iter();
+    options
+        .filter(|(extra, _, uses, _)| uses(writing) && !has(*extra))
+        .collect()
+}
+
+/// The names of what a draft uses and the service doesn't have.
+fn lost(writing: &Writing, service: Service) -> Vec<&'static str> {
+    let missing = missing(writing, |extra| services::has(service, extra).shown());
+    missing.into_iter().map(|(_, name, ..)| *name).collect()
+}
+
+/// Takes out of a draft what `has` says is missing.
+fn leave_out(writing: &mut Writing, has: impl Fn(Extra) -> bool) {
+    for (_, _, _, leave) in missing(writing, has) {
+        leave(writing);
+    }
+}
+
 /// Lets the mail go from another address, also of another account.
-fn change_sender(mut shared: Shared, account: AccountInfo, address: Address, old: Option<Address>) {
+pub(super) fn change_sender(mut shared: Shared, change: Sender) {
+    let Sender {
+        account,
+        address,
+        old,
+    } = change;
     dioxus::core::spawn_forever(async move {
         take_text(shared).await;
         let Some(mut writing) = shared.writing.peek().clone() else {
@@ -492,6 +560,7 @@ fn change_sender(mut shared: Shared, account: AccountInfo, address: Address, old
             shared.writing.set(Some(writing));
             return;
         }
+        let service = account.service;
         shared.act("", async move |ready| {
             let mut moved = Writing::new(account, writing.so_far(), None);
             moved.to.clone_from(&writing.to);
@@ -499,6 +568,7 @@ fn change_sender(mut shared: Shared, account: AccountInfo, address: Address, old
             moved.bcc.clone_from(&writing.bcc);
             moved.pictures.clone_from(&writing.pictures);
             moved.sending = writing.sending.clone();
+            leave_out(&mut moved, |extra| services::has(service, extra).shown());
             moved.changed = Some(now());
             move_files(&ready, &writing, &mut moved).await?;
             shared.writing.set(Some(moved));
@@ -587,7 +657,7 @@ pub fn Compose() -> Element {
         format!(
             "Draft saved {} in {}",
             words::time(at),
-            writing.account.name
+            writing.account.title()
         )
     });
     rsx! {
@@ -662,7 +732,9 @@ pub fn Compose() -> Element {
             Protections { writing_account: writing.account.clone(), to: writing.to.clone(), cc: writing.cc.clone(), bcc: writing.bcc.clone(), password: writing.sending.password.is_some() }
             div { class: "buttons",
                 Button { label: "Send", look: Look::Primary, onclick: move |()| check_and_send(shared, None) }
-                Button { label: "Send later", onclick: move |()| shared.ask(Question::SendLater) }
+                if services::has(writing.account.service, Extra::SendLater).shown() {
+                    Button { label: "Send later", onclick: move |()| shared.ask(Question::SendLater) }
+                }
                 Button { label: "Attach file", onclick: move |()| shared.ask(Question::Attach(false)) }
                 Button { label: "Options", onclick: move |()| shared.ask(Question::Options) }
                 Button {
@@ -713,6 +785,17 @@ pub(super) fn send_later(shared: Shared, at: i64) {
     check_and_send(shared, Some(at));
 }
 
+/// How the list of senders writes an address of an account.
+fn sender(account: &AccountInfo, address: &Address, several: bool) -> String {
+    if !several {
+        address.email.clone()
+    } else if account.name.eq_ignore_ascii_case(&address.email) {
+        account.title()
+    } else {
+        format!("{}, {}", address.email, account.title())
+    }
+}
+
 /// The address the mail goes from.
 #[component]
 fn FromAddress(writing_account: AccountInfo, from: String) -> Element {
@@ -757,19 +840,26 @@ fn FromAddress(writing_account: AccountInfo, from: String) -> Element {
                         let mut own = own.iter();
                         let chosen = own.find(|(account, address)| value(account, address) == event.value());
                         if let Some((account, address)) = chosen.cloned() {
-                            change_sender(shared, account, address, old.clone());
+                            let lost = shared.writing.peek().as_ref().map(|w| lost(w, account.service));
+                            let change = Sender { account, address, old: old.clone() };
+                            match lost {
+                                Some(lost) if !lost.is_empty() => {
+                                    shared.ask(Question::ChangeSender(change, lost));
+                                }
+                                _ => change_sender(shared, change),
+                            }
                         }
                     }
                 },
                 if own.is_empty() {
-                    option { "{writing_account.name}" }
+                    option { "{writing_account.title()}" }
                 }
                 for (account , address) in own.clone() {
                     option {
                         key: "{value(&account, &address)}",
                         value: "{value(&account, &address)}",
                         selected: value(&account, &address) == now,
-                        if several { "{account.name}, {address.email}" } else { "{address.email}" }
+                        "{sender(&account, &address, several)}"
                     }
                 }
             }
@@ -1005,6 +1095,32 @@ mod tests {
     }
 
     #[test]
+    fn what_another_service_lacks_is_named_and_left_out() {
+        let mut writing = Writing::new(account("a"), Draft::default(), None);
+        writing.sending.password = Some(("secret123".to_owned(), String::new()));
+        writing.draft.ask_receipt = true;
+        let has = |extra| extra == Extra::AskReceipt;
+        let names: Vec<&str> = missing(&writing, has).iter().map(|one| one.1).collect();
+        assert_eq!(names, ["Password for other readers"]);
+        leave_out(&mut writing, has);
+        assert!(writing.sending.password.is_none() && writing.draft.ask_receipt);
+        assert!(missing(&writing, has).is_empty());
+    }
+
+    #[test]
+    fn a_sender_shows_the_address_and_the_service() {
+        let mut from = account("work");
+        let address = crate::testing::address("work");
+        assert_eq!(sender(&from, &address, false), "work@example.org");
+        assert_eq!(
+            sender(&from, &address, true),
+            "work@example.org, work (Proton)"
+        );
+        from.name.clone_from(&from.email);
+        assert_eq!(sender(&from, &address, true), "work@example.org (Proton)");
+    }
+
+    #[test]
     fn contacts_and_groups_are_suggested() {
         let all = [
             contact("Ada", "Team"),
@@ -1033,7 +1149,7 @@ mod tests {
     fn what_is_typed_in_the_editor_is_cleaned_and_keeps_its_pictures() {
         let draft = Draft {
             html: true,
-            text: "<div>x</div><div class=\"protonmail_quote\">before</div>".to_owned(),
+            text: "<div>x</div><div class=\"mail_quote\">before</div>".to_owned(),
             ..Draft::default()
         };
         let mut writing = Writing::new(account("a"), draft, None);

@@ -44,6 +44,7 @@ pub(crate) fn open_mail(mail: Mail, text: Text) -> OpenMail {
         text,
         files: Vec::new(),
         end_to_end: false,
+        stored_encrypted: false,
         sender: Sender::Unknown,
         reply_to: Vec::new(),
         unsubscribing: None,

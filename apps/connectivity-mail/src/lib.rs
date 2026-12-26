@@ -10,6 +10,7 @@ pub mod mcp;
 mod problem;
 mod proton;
 mod service;
+pub mod services;
 #[cfg(test)]
 mod testing;
 pub mod ui;
@@ -37,6 +38,6 @@ pub const ENTRY: app_ui::package::Entry = app_ui::package::Entry {
     comment: "Your mail in every account",
     program: "connectivity-mail",
     categories: "Network;Email;",
-    keywords: "email;mail;inbox;proton;",
+    keywords: "email;mail;inbox;",
     icon: include_str!("icon.svg"),
 };
