@@ -454,6 +454,8 @@ impl Page {
     ///
     /// For other keys.
     pub async fn press(&self, key: &str) {
+        let letter = key.to_uppercase();
+        let code_of_letter = format!("Key{letter}");
         let (key, code, number, text) = match key {
             "Enter" => ("Enter", "Enter", 13, Some("\r")),
             "Escape" => ("Escape", "Escape", 27, None),
@@ -461,6 +463,10 @@ impl Page {
             "ArrowRight" => ("ArrowRight", "ArrowRight", 39, None),
             "Home" => ("Home", "Home", 36, None),
             "Space" => (" ", "Space", 32, Some(" ")),
+            other if other.len() == 1 => {
+                let number = i64::from(letter.as_bytes()[0]);
+                (other, code_of_letter.as_str(), number, Some(other))
+            }
             other => panic!("the key {other} is not known here"),
         };
         for kind in [DispatchKeyEventType::KeyDown, DispatchKeyEventType::KeyUp] {

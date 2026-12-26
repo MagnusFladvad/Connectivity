@@ -1,0 +1,84 @@
+/* What only Calendar has. The rest is app-ui's theme. */
+.calendars { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr); }
+.calendars.picked { grid-template-columns: minmax(0, 1fr) 21rem; }
+.calendars > .shown { min-height: 0; overflow: auto; display: flex; flex-direction: column; }
+.calendars > .detail { overflow: auto; background: var(--side); border-left: 1px solid var(--line); padding: 1rem 1.1rem; display: grid; gap: .8rem; align-content: start; }
+.loading { padding: .3rem .9rem; color: var(--quiet); }
+.bar h2 { flex: 0 1 auto; font-size: 1.2rem; }
+.bar .input { width: auto; max-width: 14rem; }
+.bar .push { flex: 1; }
+.views { display: flex; flex-wrap: wrap; gap: .2rem; }
+.views .button { white-space: nowrap; }
+.button[aria-pressed="true"] { background: var(--chosen); border: 2px solid var(--accent); }
+.scroll { overflow: auto; flex: 1; min-height: 0; }
+
+.month { width: 100%; min-width: 40rem; min-height: 100%; border-collapse: collapse; table-layout: fixed; }
+.month th { text-align: start; padding: .4rem .6rem; font-weight: 600; }
+.month .number { width: 3.2rem; vertical-align: top; }
+.month tbody .number { background: var(--side); font-weight: 400; color: var(--quiet); }
+.month td, .month tbody th { border: 1px solid var(--line); vertical-align: top; }
+.month td { height: 6.6rem; padding: .25rem .35rem; }
+.month td.chosen { background: var(--chosen); }
+.month td.other .date { color: var(--quiet); font-weight: 400; }
+.date { min-width: 1.9rem; min-height: 1.6rem; padding: 0 .3rem; border: 2px solid transparent; border-radius: 6px; background: none; font-weight: 600; text-align: center; }
+.date:hover { background: var(--side); }
+.date[aria-current], .dates [aria-current] { border-color: var(--accent); text-decoration: underline; }
+.month ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: .25rem; margin-top: .2rem; }
+.more { margin-top: .2rem; min-height: 1.5rem; padding: 0 .4rem; border: 0; background: none; color: var(--accent); text-decoration: underline; }
+
+.event { width: 100%; min-height: 1.5rem; padding: .1rem .45rem .1rem .7rem; border: 1px solid var(--edge); border-radius: 5px; background: var(--side); color: var(--text); text-align: start; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; position: relative; }
+.event::before { content: ""; position: absolute; inset: 0 auto 0 0; width: .35rem; background: var(--color); }
+.event.cancelled { text-decoration: line-through; }
+.event[aria-current] { outline: 3px solid var(--accent); outline-offset: 1px; }
+
+.days { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.dates, .whole, .hours { display: grid; grid-template-columns: calc(var(--clocks) * 4.5rem) repeat(var(--days), minmax(0, 1fr)); min-width: calc(var(--clocks) * 4.5rem + var(--days) * 5.4rem); }
+.clocks { display: grid; grid-template-columns: repeat(var(--clocks), 4.5rem); }
+.clocks span { padding: .4rem .5rem 0 0; text-align: end; color: var(--quiet); font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dates { position: sticky; top: 0; z-index: 2; background: var(--page); border-bottom: 1px solid var(--line); }
+.dates button { min-height: 2.2rem; padding: .3rem .5rem; border: 2px solid transparent; background: none; font-weight: 600; text-align: start; }
+.dates button:hover, .dates .chosen { background: var(--chosen); }
+.whole { border-bottom: 1px solid var(--line); min-height: 2.1rem; }
+.whole > span { padding: .3rem .5rem; color: var(--quiet); font-size: .9rem; }
+.whole ul { grid-column: 2 / -1; display: grid; grid-template-columns: repeat(var(--days), minmax(0, 1fr)); grid-auto-flow: row dense; gap: .2rem; padding: .25rem 0; }
+.whole li { padding: 0 .15rem; min-width: 0; }
+.clock li { height: 3rem; padding-right: .5rem; text-align: end; color: var(--quiet); font-size: .9rem; line-height: 1; transform: translateY(-.45rem); scroll-margin-top: 2.6rem; }
+.hour-events { position: relative; height: 72rem; border-left: 1px solid var(--line); background: repeating-linear-gradient(var(--line) 0 1px, transparent 1px 3rem); }
+.hour-events li { position: absolute; padding: 0 2px; }
+/* Many at once lie over each other a little, rather than get too small to press. */
+.hour-events .event { height: 100%; min-width: 1.5rem; display: flex; flex-direction: column; justify-content: flex-start; font-size: .9rem; line-height: 1.25; }
+.hour-events .event > * { overflow: hidden; text-overflow: ellipsis; flex: none; max-width: 100%; }
+.hour-events .event strong { font-weight: 600; }
+
+.facts > div { display: grid; padding: .5rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.facts dt { color: var(--quiet); font-size: .9rem; }
+.facts dd { white-space: pre-wrap; }
+.detail h2 { overflow-wrap: anywhere; }
+.detail .button { background: var(--page); }
+.detail .button.primary { background: var(--accent); }
+.warning { background: var(--note); border: 1px solid var(--edge); border-radius: 6px; padding: .4rem .6rem; }
+
+.side .service { display: block; font-weight: 400; }
+.side .last { margin-top: .8rem; padding-top: .4rem; border-top: 1px solid var(--line); }
+.side .calendar { display: flex; align-items: center; gap: .5rem; padding: .1rem .7rem; }
+.side .calendar .check { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.swatch { width: .8rem; height: .8rem; flex: none; border: 1px solid var(--edge); border-radius: 50%; }
+
+.editing { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem; align-items: start; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr)); gap: .7rem; }
+.weekdays { display: flex; flex-wrap: wrap; gap: .2rem 1rem; border: 0; padding: 0; margin: 0; }
+textarea.input { min-height: 7rem; resize: vertical; }
+@media (max-width: 60rem) {
+  .editing { grid-template-columns: minmax(0, 1fr); }
+  /* The list of calendars is above the calendar here, and must leave it room. */
+  .side { max-height: 14rem; }
+}
+/* No room for an event beside the calendar: it takes its place. */
+@media (max-width: 78rem) {
+  .calendars.picked { grid-template-columns: minmax(0, 1fr); }
+  .calendars.picked > .shown { display: none; }
+  .calendars > .detail { border-left: 0; }
+}
+@media (max-width: 34rem) {
+  .shown .row { grid-template-columns: minmax(0, 1fr); }
+}

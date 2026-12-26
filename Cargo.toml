@@ -22,7 +22,8 @@ axum = { version = "0.8", default-features = false, features = ["http1", "json",
 base64 = "0.22"
 bytes = "1"
 chromiumoxide = "0.9.1"
-chrono = { version = "0.4.42", default-features = false, features = ["clock", "std"] }
+chrono = { version = "0.4.42", default-features = false, features = ["clock", "serde", "std"] }
+chrono-tz = "0.10.4"
 clap = { version = "4.6", features = ["derive"] }
 # Dioxus draws the windows, and the same pages in a browser (liveview).
 dioxus = { version = "0.7.10", default-features = false, features = ["macro", "html", "signals", "hooks", "launch", "document"] }
@@ -32,12 +33,15 @@ dioxus-ssr = "0.7.10"
 dirs = "7"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 glib = "0.18" # the one that dioxus-desktop has
+iana-time-zone = "0.1.65"
 hex = "0.4.3"
 hmac = "0.12"
 nix = { version = "0.31", default-features = false, features = ["user", "socket"] }
 oo7 = { version = "0.6.0", default-features = false, features = ["tokio", "native_crypto"] }
 rand = "0.9"
 reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "rustls-tls", "http2", "stream"] }
+# How often events repeat (RFC 5545).
+rrule = "0.14.0"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 rustls-webpki = { version = "0.103", default-features = false, features = ["alloc"] }
 rpassword = "8"
@@ -61,9 +65,11 @@ accounts-client = { path = "crates/accounts-client" }
 app-mcp = { path = "crates/app-mcp" }
 app-testkit = { path = "crates/app-testkit" }
 app-ui = { path = "crates/app-ui" }
+calendar-data = { path = "crates/calendar-data" }
 connectivity = { path = "apps/connectivity" }
 proton-api = { path = "crates/proton-api" }
 proton-auth = { path = "crates/proton-auth" }
+proton-calendar = { path = "crates/proton-calendar" }
 proton-crypto = { path = "crates/proton-crypto" }
 proton-drive = { path = "crates/proton-drive" }
 proton-testkit = { path = "crates/proton-testkit" }

@@ -19,6 +19,9 @@ pub(crate) mod code {
     /// The item isn't in a state for this any more: a new version of a file
     /// that has a newer one, or deleting what is gone.
     pub const INCOMPATIBLE_STATE: i64 = 2511;
+    /// The session's scope `locked` or `password` is over: the password is
+    /// needed again.
+    pub const PASSWORD_NEEDED: i64 = 9101;
     /// The address, password or code is wrong.
     pub const WRONG_PASSWORD: i64 = 8002;
     /// Proton wants to know that a person is there.
@@ -81,6 +84,12 @@ impl ApiError {
             Self::Api { code, .. } => Some(*code),
             _ => None,
         }
+    }
+
+    /// Whether Proton wants the password again first.
+    #[must_use]
+    pub fn needs_password(&self) -> bool {
+        self.code() == Some(code::PASSWORD_NEEDED)
     }
 
     /// Whether the item doesn't exist (code 2501 or HTTP 404).

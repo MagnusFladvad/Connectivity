@@ -20,14 +20,15 @@ These send nothing to Proton. They need Chromium or Chrome for the pages, found 
 | The service that holds the accounts | Over its real socket: restarts, lost connections, a block in one app stopping the others, a service that can't be reached |
 | Pages | In a real browser, from the program itself to the service. Controls are found by role and name, as a screen reader finds them |
 | Accessibility | On every page the tests open: names, headings, contrast, target size, and nothing wider than its place at five window sizes from 320 to 1920 pixels. The colors are also checked in `app-ui` |
-| Drive's layout | `apps/connectivity-drive/src/ui/layout.rs` opens every kind of page with two accounts and long names, at the same sizes. Its files are made up, so it tests only the layout, nothing about a service. Set `CONNECTIVITY_PICTURES` to a folder to save a picture of each page |
+| The layout of Drive and Calendar | `src/ui/layout.rs` in each app opens every kind of page with two accounts and long names, at the same sizes. The files and events are made up, so it tests only the layout, nothing about a service. Set `CONNECTIVITY_PICTURES` to a folder to save a picture of each page |
 | The web page's lock | Without the key, with a wrong key, and from another site |
+| Days, repeats, time zones and calendar files | With made-up events, in `calendar-data` |
 | Commands and MCP | Every command and every tool of an app, by running the program. The protocol itself in `app-mcp` |
 | Connectivity's window | It opens the other apps, with a made-up one |
 | A service from before an update | It is recognized by its deleted file |
-| Drive's window | It opens, on a screen nobody sees (`xvfb-run` and `xdotool`) |
+| The windows of Drive and Calendar | They open, on a screen nobody sees (`xvfb-run` and `xdotool`) |
 | Links in a window | A click opens the page through the desktop: a real window on the same kind of screen, and a stand-in for `xdg-open` that notes the address |
-| That nothing in Drive is forgotten | `coverage.rs` fails if a command, tool, operation or control appears in no test. What is left out is listed there with the reason |
+| That nothing in Drive or Calendar is forgotten | `coverage.rs` fails if a command, tool, operation or control appears in no test. What is left out is listed there with the reason |
 
 ## Against the real Proton
 
@@ -40,7 +41,8 @@ cargo test --workspace -- --ignored --test-threads=1
 
 - The tests use the installed app's sign-in, limits and pauses. If Proton objects to anything, the account stops, and so do the tests.
 - Each test that writes makes one new folder, works only in it, and deletes it for good by its ID, also when the test fails. The rest of the drive, and the rest of the trash, is not touched.
-- Drive's own tests refuse to run if Drive may use any other account, because the app shows all of them together. In Connectivity, turn Drive off for the others.
+- Calendar's tests work in one or two calendars that are kept from test to test, because Proton lets an app delete a calendar only for about a minute after the password. Each test starts with emptying its calendar. A free account has room for three calendars. If there is none left for a second one, a test that moves events uses the account's own calendar: it leaves what was there alone, and deletes what it added. The two `live_delete.rs`, in `proton-calendar` and in Calendar, make and delete calendars. They run right after the password, one test at a time, and start with deleting the calendars of the other tests. Some tests choose another default calendar for a moment, and then choose the old one again.
+- The tests of Drive and Calendar themselves refuse to run if the app may use any other account, because it shows all of them together. In Connectivity, turn the app off for the others.
 - `CONNECTIVITY_PICTURES` names a folder for pictures of the pages, for a person to look at.
 - They print Proton's status and code for each refusal (`ANSWER`), and what they could not reach (`NOT TESTED`). Add `--nocapture` to see it.
 
@@ -52,6 +54,12 @@ cargo test --workspace -- --ignored --test-threads=1
 | A key dated after Proton's own time, which Proton refuses | `crates/proton-drive/tests/live_clock.rs` |
 | Taken names, changes from elsewhere, deleted items, broken-off uploads, unfinished drafts, wrong use | `crates/proton-drive/tests/live_refusals.rs` |
 | Drive's commands, MCP tools and pages, and the window's own version of the pages in a browser | `apps/connectivity-drive/tests/live*.rs` |
+| What the session for Calendar and the one for Mail may read | `crates/proton-testkit/tests/reach.rs` |
+| Events, every kind of repeat, changing one, later or all of them, changes from elsewhere, moving, files, calendars | `crates/proton-calendar/tests/live.rs` |
+| Deleting calendars, following a link, holidays | `crates/proton-calendar/tests/live_delete.rs`, and with the app itself `apps/connectivity-calendar/tests/live_delete.rs` |
+| Calendar's commands, MCP tools and pages, and the window's own version of the pages in a browser | `apps/connectivity-calendar/tests/live*.rs` |
+
+**The tests of Calendar itself have not all passed yet.** Those of `proton-calendar` have, on 2026-12-26, but for two whose own mistakes are fixed since.
 
 ### Someone who receives
 
@@ -97,5 +105,8 @@ CI never runs these tests, because it has no account to sign in with. They run o
 - **"Empty the trash".** The test account's trash holds other things. It deletes the items it lists, as "Delete forever" does, and that is tested.
 - **Online documents.** Only Proton's own page makes them.
 - **"Show more" in long folders.** It needs hundreds of files.
+- **Events with people in Calendar:** the invitations of others, and the buttons to write to them. It needs someone who invites the test account.
+- **Shared calendars.** They need a paid plan.
+- **Calendar's alerts as notices on the desktop.** When they are due is tested, but not that they appear.
 - **The desktop's own window for choosing files.**
 - **A screen reader**, by a person.

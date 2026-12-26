@@ -11,7 +11,10 @@
     if (!element.checkVisibility()) continue;
     const { overflowX } = getComputedStyle(element);
     const beyond = element.scrollWidth - element.clientWidth;
-    if (["auto", "scroll"].includes(overflowX) && beyond > 1) {
+    // A grid of days keeps its shape in a window that is as narrow as a phone
+    // (WCAG 1.4.10 allows that where the place of things has a meaning).
+    const mayScroll = window.innerWidth < 400 && element.matches(".grid-of-days");
+    if (["auto", "scroll"].includes(overflowX) && beyond > 1 && !mayScroll) {
       say(`${beyond} pixels are beyond the side`, element);
     }
     // Nobody can scroll to what is before the start.

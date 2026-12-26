@@ -1,0 +1,134 @@
+//! Looks at every page with long names and several accounts, at the sizes that
+//! windows have. The events are made up ([`Samples`]): this checks the layout,
+//! and nothing about a service.
+
+use std::sync::Arc;
+
+use accounts_client::{Accounts, App};
+use app_testkit::{Page, Scheme};
+use app_ui::Platform;
+use app_ui::web::{Options, Web};
+use connectivity::TestService;
+
+use crate::testing::{SAMPLE_DAY, Samples, time};
+use crate::{Backend, Event, Hub, Settings, words};
+
+struct Setup {
+    link: String,
+    _service: TestService,
+    _folder: tempfile::TempDir,
+}
+
+const ONE: &str = "LONGTESTACCOUNT@mail.example";
+const TWO: &str = "somebody.else.entirely@mail.example";
+
+async fn start(platform: Platform) -> Setup {
+    let folder = tempfile::tempdir().expect("a folder");
+    let mut ids = Vec::new();
+    for address in [ONE, TWO] {
+        ids.push(TestService::add_account(folder.path(), address).await);
+    }
+    let service = TestService::start(folder.path());
+    let accounts = Accounts::at(service.socket(), App::Calendar);
+    let hub = Hub::new(accounts, folder.path().join("calendar"));
+    for id in &ids {
+        hub.put(id, Arc::new(Samples));
+    }
+    let options = Options {
+        address: ([127, 0, 0, 1], 0).into(),
+        public: None,
+        key_file: folder.path().join("key"),
+    };
+    let backend = Backend::with(hub);
+    let program = super::program(backend).with(platform);
+    let web = Web::bind(program, &options, axum::Router::new()).await;
+    let web = web.expect("listens");
+    let link = web.link().to_owned();
+    tokio::spawn(web.run());
+    Setup {
+        link,
+        _service: service,
+        _folder: folder,
+    }
+}
+
+/// Checks a page. If a folder for pictures is named, keeps some of it for a
+/// person to look at.
+async fn look(page: &Page, name: &str) {
+    if let Some(folder) = std::env::var_os("CONNECTIVITY_PICTURES") {
+        for (width, height) in app_testkit::SIZES {
+            page.resize(width, height).await;
+            // What was behind the edge is drawn a moment later.
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            let file = std::path::Path::new(&folder).join(format!("{name}-{width}.png"));
+            std::fs::write(file, page.picture().await).expect("the picture is stored");
+        }
+        page.resize(1440, 860).await;
+    }
+    page.check(name).await;
+}
+
+async fn walk(platform: Platform, scheme: Scheme) {
+    let setup = start(platform).await;
+    let page = Page::open(&setup.link, scheme).await;
+    let name = |name: &str| format!("{platform:?}-{name}").to_lowercase();
+    let in_one = |calendar: &str| format!("{calendar}, in {ONE} (Proton)");
+    // The app shows it in the time zone of whoever runs this.
+    let zone = Settings::read(&crate::files::data_folder()).zone();
+    let event = Event::new(
+        String::new(),
+        time("2027-01-14 18:00"),
+        time("2027-01-14 20:00"),
+    );
+    let when = words::when(&event, zone);
+    let dinner = format!("Dinner, {when}, {}", in_one("Personal"));
+
+    page.click("button", "Go to date").await;
+    page.set("Date", "Date", SAMPLE_DAY).await;
+    page.click("button", "Show").await;
+    page.see("button", &dinner).await;
+    look(&page, &name("month")).await;
+    page.click("button", &dinner).await;
+    page.see("heading", "Dinner").await;
+    look(&page, &name("event")).await;
+    page.click("button", "Copy or move").await;
+    page.see("dialog", "Copy or move").await;
+    look(&page, &name("copy")).await;
+    page.press("Escape").await;
+    page.click("button", "Week").await;
+    look(&page, &name("week-event")).await;
+    page.click("button", "Close event").await;
+    look(&page, &name("week")).await;
+    page.click("button", "Work week").await;
+    look(&page, &name("work-week")).await;
+    page.click("button", "Day").await;
+    look(&page, &name("day")).await;
+
+    page.click("button", "New event").await;
+    page.see("heading", "New event").await;
+    look(&page, &name("new")).await;
+    page.click("button", "Cancel").await;
+    page.write("searchbox", "Search events", "meeting").await;
+    page.see("heading", "Search: meeting").await;
+    look(&page, &name("search")).await;
+    page.click("button", "Invitations").await;
+    look(&page, &name("invitations")).await;
+    page.click("button", "Settings").await;
+    page.see("button", &format!("Edit {}", in_one("Personal")))
+        .await;
+    look(&page, &name("settings")).await;
+    page.click("button", &format!("Edit {}", in_one("Personal")))
+        .await;
+    page.see("dialog", "Edit calendar").await;
+    look(&page, &name("calendar")).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn every_page_fits_its_window() {
+    walk(Platform::Web, Scheme::Light).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn every_page_of_the_window_fits_it() {
+    walk(Platform::Desktop, Scheme::Dark).await;
+}

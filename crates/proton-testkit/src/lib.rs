@@ -8,6 +8,7 @@
 //! Tests that call Proton are marked `#[ignore]`, so that `cargo test` never
 //! does. How to run them is in `docs/testing.md`.
 
+mod calendar;
 mod made;
 mod receiver;
 
@@ -20,6 +21,9 @@ use proton_api::{ApiClient, LinkId};
 use proton_auth::AccountKeys;
 use proton_drive::{Drive, DriveError};
 
+pub use calendar::{
+    in_test_calendar, is_test_calendar, new_test_calendar, test_calendar, with_second_calendar,
+};
 pub use made::Maker;
 pub use receiver::{Received, Receiver, receiver_address};
 
@@ -52,7 +56,7 @@ impl TestAccount {
             .into_iter()
             .find(|account| account.email == address)
             // The other accounts are not named: they are private.
-            .expect("the test account is signed in, and Drive may use it");
+            .expect("the test account is signed in, and the app may use it");
         Self { accounts, info }
     }
 
@@ -69,7 +73,7 @@ impl TestAccount {
         assert!(
             listed.len() == 1,
             "{0} may use other accounts too, and these tests would look into them. \
-             In Accounts, turn {0} off for all but the test account.",
+             In Connectivity, turn {0} off for all but the test account.",
             app.name()
         );
         found

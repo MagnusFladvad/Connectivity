@@ -30,7 +30,7 @@ The hand-over is the better choice. Its steps:
 3. Ask GET `auth/v4/sessions/forks/{selector}` every 5 seconds, for at most 10 minutes. `422` means not approved yet.
 4. The answer has the tokens and a `Payload`: the key password, encrypted with AES-256-GCM.
 
-Magnus has confirmed through pdsync that this sign-in is enough for our apps (2026-12-24). The SDK itself only covers Drive.
+This sign-in is enough for Drive, but not for Mail or Calendar: see [What the browser's sign-in may do](#what-the-browsers-sign-in-may-do).
 
 ### Headers
 
@@ -52,6 +52,17 @@ The web apps sent no `Authorization` header in the recorded requests.
 Decision (Magnus, 2026-12-24): use our own honest name, and otherwise behave like the web app (same endpoints, order and pacing).
 
 The [Drive SDK guidelines](https://github.com/ProtonDriveApps/sdk#usage-guidelines-for-personal-projects) require this for Drive. They allow personal, non-commercial projects, ask for `x-pm-appversion: external-drive-{name}@{semver}-{channel}`, and forbid posing as an official client. They also say the SDK is not yet ready for third-party production use. We have not found an equivalent published rule for Mail, Calendar or Contacts.
+
+### What the browser's sign-in may do
+
+In the browser, Accounts signs in with the client ID that Proton gives to other people's Drive apps, `external-drive`. On 2026-12-25 one session of it, on the test account, was asked for Mail and Calendar, and each half stopped at its first refusal.
+
+| Request | Answer |
+| --- | --- |
+| `calendar/v1`, `mail/v4/settings` | Answered |
+| `calendar/v1/user-settings`, `mail/v4/messages/count` | Refused: 403 with code 9100 |
+
+Proton's web apps call 9100 a missing scope, so the session lacks a permission (Read). It is not a block: the account stayed active. Proton's sign-in page lets a client whose ID starts with `external-` ask for any product, but says that the server refuses IDs it does not know (Read). Other projects tried `external-mail` and `external-calendar`, and it does not know them (see below).
 
 ### Sign-in with the password
 
@@ -101,6 +112,26 @@ Tested 2026-12-26 (`crates/proton-testkit/tests/one_sign_in.rs`):
 This session may do nearly everything in the account, so it needs more care than the browser's. Not tested: an account with a second step (POST `auth/v4/2fa` with `TwoFactorCode`) or a second password, a wrong password, and how long the session lasts.
 
 How to run the test: [Testing](../testing.md#a-sign-in-with-the-password).
+
+### What other projects found (read 2026-12-25)
+
+We read these in the projects' own code and notes. Of these, we have tried `external-drive` and `Other` ourselves: see [above](#sign-in-with-the-password).
+
+| `x-pm-appversion` | Reported result | Source |
+| --- | --- | --- |
+| `external-mail-…` | Refused with code `5002` | [proton-mail-bridge-jmap](https://github.com/richarvey/proton-mail-bridge-jmap/blob/main/docs/decisions/0008-app-version-other.md), [carbonate](https://github.com/develonrails/carbonate/blob/main/docs/BROWSER-LOGIN-PLAN.md), [proton-mail-filter-dashboard](https://github.com/kev5655/proton-mail-filter-dashboard) |
+| `external-calendar-…` | Refused with code `5002` | carbonate, [proton-calendar-bridge](https://github.com/Barben360/proton-calendar-bridge/blob/main/spec/experiments/E03-client-identity.md) |
+| `external-drive-…` | Signs in, but no calendar: `9100` | carbonate, proton-calendar-bridge, and our own test [above](#what-the-browsers-sign-in-may-do) |
+| An invented name | Refused with code `2064` | [pm-light](https://github.com/koval01/pm-light), carbonate |
+| `Other` | Mail works | pm-light |
+| `Other` | Calendars can be read and changed | proton-calendar-bridge, [protonlite](https://github.com/0xClandestine/protonlite) |
+| `linux-mail@…`, `web-mail@…`, `macos-bridge@…` | Not for us: these pose as Proton's own apps. pm-light reports a `2028` block after using `web-mail`, carbonate that `linux-mail` is refused on free accounts | pm-light, carbonate |
+
+- **`Other` is not an official name.** We found no word from Proton about it. The projects that use it put their own name in `User-Agent`. One user [reports](https://github.com/ProtonMail/go-proton-api/issues/227) that it is too limited for some calls. Proton's security page then shows the session as "Unknown application".
+- **`Other` can't use the browser sign-in.** The page only accepts client IDs of the form `platform-product` (Read). It takes a sign-in with the password (SRP), typed into the app.
+- **A captcha is likely at sign-in** (code `9001`). Several projects met one, and the user solves it on Proton's own page. The session is kept after that, so it is not repeated at every start.
+- **Limits:** we found no numbers. Proton says for Drive that other people's apps get the same limits as its own.
+- **Terms:** Proton's [terms](https://proton.me/legal/terms) (2.10) allow automated access only while its traffic can't be told from a person's use of a normal client, and Proton may block access that differs.
 
 ### Pacing
 
@@ -170,15 +201,21 @@ A card has `Type`, `Data` and `Signature`. Sending a mail to a new address also 
 | `calendar/v1/timezones` | Time zones |
 | `calendar/v1/booking` | Booking pages |
 | `calendar/v1/directory?Type` | Public calendars such as holidays |
-| `calendar/v1/{id}/events`, `calendar/v1/{id}/alarms` | Events and reminders |
+| `calendar/v1/{id}/events`, `calendar/v1/{id}/alarms` | Events and reminders. A window (`Start`, `End`, `Type`) may span 93 days; 94 is refused with code 2000, "Time window is too big" ([protonlite](https://github.com/0xClandestine/protonlite) measured it). We were refused 730 days on 2026-12-26. An event's alerts come back in another order than they were sent |
 | `calendar/v1/{id}/modelevents/latest`, `calendar/v1/{id}/modelevents/{id}` | Change feed per calendar |
 | PUT `calendar/v1/{id}/events/sync` | Create, edit and delete events |
+| DELETE `calendar/v1/{id}` | Delete a calendar, or stop following a link. It needs the scope `locked`, which a session has for about a minute after the password (it worked after 45 seconds, and was refused after 83 with 403, code 9101). Tested 2026-12-26 |
+| DELETE `calendar/v1/{id}/managed` | Take a calendar of holidays away |
 
 One address does all three changes, told apart by the entry in `Events`:
 
 - **Create:** `Event` without an `ID`, with a new `SharedKeyPacket`.
 - **Edit:** `ID` and `Event`, without a key packet.
-- **Delete:** `ID` and `DeletionReason`, without `Event`.
+- **Delete:** `ID` and `DeletionReason`, without `Event`. The answer lists nothing about an event that was deleted, only code 1001 for the whole.
+
+An event moves to another calendar as a **create** there, with `SourceCalendarID` and `SharedEventID` of the old one, and then a **delete** of the old one with `DeletionReason` 1. A repeat that was changed alone can't move: it is refused with code 2000, "Cannot change calendar for single edit" (tested 2026-12-26). Proton's web app drops such changes; our client makes them again in the new calendar.
+
+An event's own `Color` is kept on a free account too (tested 2026-12-26), though Proton's own apps offer it only in paid plans. A free account has room for three calendars, where followed ones count too; one more is refused with 422, code 2011.
 
 An event is split into `SharedEventContent` and `CalendarEventContent`, each a list of parts with `Type`, `Data` and `Signature`.
 

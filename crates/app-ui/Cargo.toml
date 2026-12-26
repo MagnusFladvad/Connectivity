@@ -22,6 +22,7 @@ serde.workspace = true
 sha2.workspace = true
 tokio.workspace = true
 tracing.workspace = true
+zbus.workspace = true
 
 [dev-dependencies]
 dioxus-ssr.workspace = true
