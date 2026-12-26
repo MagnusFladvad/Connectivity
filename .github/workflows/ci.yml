@@ -23,6 +23,8 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
+  # Where the packages are published.
+  SITE: https://magnusfladvad.github.io/Connectivity
 
 jobs:
   rust:
