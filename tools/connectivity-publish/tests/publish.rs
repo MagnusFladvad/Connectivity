@@ -2,22 +2,15 @@
 //! result, as a user's computer does. Needs Arch's `repo-add`, `pacman` and
 //! `gpg`, so it is ignored by default; CI runs it in an Arch container.
 
+mod common;
+
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Output};
 
-use tempfile::TempDir;
+use common::{run, serve};
 
-/// Runs a program that must succeed; returns what it printed.
-fn run(command: &mut Command) -> String {
-    let out = command.output().expect("the program starts");
-    assert!(
-        out.status.success(),
-        "{command:?}: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    String::from_utf8(out.stdout).expect("text")
-}
+use tempfile::TempDir;
 
 /// A throwaway private key.
 fn new_key() -> String {
@@ -76,6 +69,7 @@ fn publish_version(address: &str, apps: &[&str], version: usize, key: &str) -> T
     for app in apps {
         make_package(new.path(), app, version);
     }
+    fs::write(new.path().join("inputs"), format!("made of {version}\n")).expect("the inputs");
     let out = tempfile::tempdir().expect("a folder");
     let done = publish(&["site", address, path(new.path()), path(out.path())], key);
     assert!(
@@ -90,20 +84,6 @@ fn path(path: &Path) -> &str {
     path.to_str().expect("text")
 }
 
-/// Serves `folder` on this computer; returns its address.
-async fn serve(folder: std::path::PathBuf) -> String {
-    let files = axum::Router::new().fallback(move |uri: axum::http::Uri| {
-        let file = folder.join(uri.path().trim_start_matches('/'));
-        async move { fs::read(file).map_err(|_| axum::http::StatusCode::NOT_FOUND) }
-    });
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-        .await
-        .expect("a port");
-    let address = listener.local_addr().expect("an address");
-    tokio::spawn(async move { axum::serve(listener, files).await });
-    format!("http://{address}")
-}
-
 /// Replaces the site in `live` with the one in `out`.
 fn deploy(out: &Path, live: &Path) {
     fs::remove_dir_all(live).expect("the old site goes");
@@ -112,6 +92,7 @@ fn deploy(out: &Path, live: &Path) {
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs Arch's pacman"]
+#[expect(clippy::too_many_lines, reason = "one site, step by step")]
 async fn pacman_installs_only_what_the_key_signed() {
     let folder = tempfile::tempdir().expect("a folder");
     let live = folder.path().join("site");
@@ -209,8 +190,32 @@ async fn pacman_installs_only_what_the_key_signed() {
     let old = "x86_64/connectivity-old-5-1-x86_64.pkg.tar.zst";
     assert!(live.join(old).exists());
 
+    // Only Drive is new: the other package is not signed or replaced again.
+    let new = tempfile::tempdir().expect("a folder");
+    make_package(new.path(), "connectivity-drive", 7);
+    let unchanged = "connectivity-6-1-x86_64.pkg.tar.zst";
+    fs::write(new.path().join(unchanged), "built again").expect("the package");
+    fs::write(new.path().join("inputs"), "made of 7\n").expect("the inputs");
+    let out = tempfile::tempdir().expect("a folder");
+    let done = publish(
+        &["site", &address, path(new.path()), path(out.path())],
+        &key,
+    );
+    assert!(done.status.success(), "{done:?}");
+    for file in [unchanged.to_owned(), format!("{unchanged}.sig")] {
+        let read = |site: &Path| fs::read(site.join("x86_64").join(&file)).expect("the file");
+        assert_eq!(read(out.path()), read(&live), "{file}");
+    }
+    deploy(out.path(), &live);
+    let updated = pacman(&["-Syu"]);
+    assert!(updated.status.success(), "{updated:?}");
+    let versions = String::from_utf8(pacman(&["-Q"]).stdout).expect("text");
+    assert_eq!(versions, "connectivity 6-1\nconnectivity-drive 7-1\n");
+    let inputs = fs::read_to_string(live.join("x86_64/inputs")).expect("the inputs");
+    assert_eq!(inputs, "made of 7\n");
+
     // A package changed after it was signed is refused, by pacman and by us.
-    let drive = "x86_64/connectivity-drive-6-1-x86_64.pkg.tar.zst";
+    let drive = "x86_64/connectivity-drive-7-1-x86_64.pkg.tar.zst";
     fs::write(live.join(drive), "changed").expect("the package");
     fs::remove_dir_all(of("cache")).expect("the cache goes");
     fs::create_dir(of("cache")).expect("a folder");

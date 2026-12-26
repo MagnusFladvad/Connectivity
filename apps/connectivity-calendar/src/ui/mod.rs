@@ -69,6 +69,19 @@ enum Page {
     Settings,
 }
 
+impl Page {
+    /// Its name for the frame. A search stays one page while the user types.
+    fn place(&self) -> &'static str {
+        match self {
+            Self::Calendar => "calendar",
+            Self::Invitations => "invitations",
+            Self::Search(_) => "search",
+            Self::Edit(_) => "edit",
+            Self::Settings => "settings",
+        }
+    }
+}
+
 /// The calendars of all accounts.
 type Calendars = Together<(AccountInfo, Calendar)>;
 
@@ -382,6 +395,7 @@ fn Root() -> Element {
             },
             actions: rsx! { Actions {} },
             side: rsx! { Side {} },
+            place: page.place(),
             dialog: question,
             Announcement { text: (shared.said)() }
             if let Some(problem) = (shared.problem)() {

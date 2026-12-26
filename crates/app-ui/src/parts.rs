@@ -710,8 +710,8 @@ pub fn SideEntry(
     }
 }
 
-/// The frame of every app: its name, a search field, its main actions, the side
-/// and the page. While `dialog` is given, only it can be used.
+/// The frame of every app: its name, a search field, its main actions, the side,
+/// whose width the user can change, and the page. While `dialog` is given, only it can be used.
 #[component]
 pub fn Frame(
     /// The app's name.
@@ -726,6 +726,9 @@ pub fn Frame(
     /// A [`Dialog`].
     #[props(default)]
     dialog: Option<Element>,
+    /// Which page it is, in any words. When they change, it is shown from its top.
+    #[props(default)]
+    place: String,
     /// The page.
     children: Element,
 ) -> Element {
@@ -739,8 +742,23 @@ pub fn Frame(
                 {search}
                 div { class: "actions", {actions} }
             }
-            nav { class: "side", "aria-label": "{title}", {side} }
-            main { class: "body", {children} }
+            nav { class: "side", id: "side", "aria-label": "{title}", {side} }
+            div {
+                class: "edge",
+                role: "separator",
+                tabindex: "0",
+                title: "Drag to change the width. Double-click to fit it.",
+                "aria-label": "Width of the side menu",
+                "aria-orientation": "vertical",
+                "aria-controls": "side",
+                onmounted: |_| {
+                    dioxus::document::eval(include_str!("edge.js"));
+                },
+            }
+            // Another page is another element, so that it starts at its top.
+            for place in [place] {
+                main { key: "{place}", class: "body", {children.clone()} }
+            }
         }
         {dialog}
     }

@@ -2,6 +2,8 @@
 
 `connectivity` opens the other apps, and is the one place to sign in. It works the same for every service. So far there is one, Proton, for Mail, Calendar and Drive. The pages follow the [sketches](sketches/README.md#connectivity).
 
+The side menu is as wide as its names need. Drag its edge to change that, or use the arrow keys on it. A double-click makes it narrow, or lets it fit its names again.
+
 ## What it does
 
 - **Open** your apps. Those that are ready come with the package, and new ones with its updates. The start page shows no mail, events or files.

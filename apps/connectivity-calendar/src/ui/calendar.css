@@ -12,7 +12,7 @@
 .button[aria-pressed="true"] { background: var(--chosen); border: 2px solid var(--accent); }
 .scroll { overflow: auto; flex: 1; min-height: 0; }
 
-.month { width: 100%; min-width: 44rem; min-height: 100%; border-collapse: collapse; table-layout: fixed; }
+.month { width: 100%; min-width: 40rem; min-height: 100%; border-collapse: collapse; table-layout: fixed; }
 .month th { text-align: start; padding: .4rem .6rem; font-weight: 600; }
 .month .number { width: 3.2rem; vertical-align: top; }
 .month tbody .number { background: var(--side); font-weight: 400; color: var(--quiet); }
