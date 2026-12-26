@@ -28,6 +28,8 @@ use crate::signs::{self, Setting};
 const SERVER_ERROR_WAIT: Duration = Duration::from_secs(1);
 /// Tries for a request that times out or hits a network error.
 const MAX_TRANSIENT_TRIES: u32 = 3;
+/// How long an upload may be stuck before its connection is given up.
+const UPLOAD_STALLED: Duration = Duration::from_mins(1);
 
 /// Proton's API for third-party Drive apps.
 pub const PROTON: &str = "https://drive-api.proton.me/";
@@ -48,7 +50,7 @@ pub struct ApiClientConfig {
     pub metadata_timeout: Duration,
     /// Timeout for block uploads and downloads, in total.
     pub storage_timeout: Duration,
-    /// Longest wait for data on any connection.
+    /// Longest wait for data on any connection but an upload's.
     pub read_timeout: Duration,
     /// Wait before retrying a network error.
     pub network_error_wait: Duration,
@@ -142,10 +144,35 @@ impl Body {
     }
 }
 
+/// The open connections.
+#[derive(Clone)]
+struct Connections {
+    /// For all but uploads.
+    usual: reqwest::Client,
+    /// For uploads, without `read_timeout`: it would run from the start, and
+    /// end every upload that takes longer. The system ends a connection that
+    /// takes no more data ([`UPLOAD_STALLED`]).
+    uploads: reqwest::Client,
+}
+
+impl Connections {
+    fn new(config: &ApiClientConfig) -> Result<Self, ApiError> {
+        let build = |builder: reqwest::ClientBuilder| {
+            builder
+                .build()
+                .map_err(|e| ApiError::Network(format!("can't set up HTTPS: {e}")))
+        };
+        Ok(Self {
+            usual: build(settings(config)?.read_timeout(config.read_timeout))?,
+            uploads: build(settings(config)?.tcp_user_timeout(UPLOAD_STALLED))?,
+        })
+    }
+}
+
 /// The client, for one account.
 pub struct ApiClient {
     config: ApiClientConfig,
-    http: RwLock<reqwest::Client>,
+    http: RwLock<Connections>,
     gate: Arc<dyn Gate>,
     session: watch::Sender<Option<Session>>,
     refresh_lock: tokio::sync::Mutex<()>,
@@ -157,7 +184,7 @@ pub struct ApiClient {
 impl ApiClient {
     /// Creates a client without a session. It asks `gate` before every request.
     pub fn new(config: ApiClientConfig, gate: Arc<dyn Gate>) -> Result<Self, ApiError> {
-        let http = build_http(&config)?;
+        let http = Connections::new(&config)?;
         let (session, _) = watch::channel(None);
         Ok(Self {
             http: RwLock::new(http),
@@ -210,7 +237,7 @@ impl ApiClient {
     /// Drops all open connections. Call after a network change or wake-up
     ///: otherwise requests wait on dead connections.
     pub fn reset_connections(&self) -> Result<(), ApiError> {
-        let fresh = build_http(&self.config)?;
+        let fresh = Connections::new(&self.config)?;
         *self.http.write().unwrap_or_else(PoisonError::into_inner) = fresh;
         Ok(())
     }
@@ -298,6 +325,7 @@ impl ApiClient {
             let (status, bytes) = self
                 .send_with_retries(sort, |http| {
                     let mut request = http
+                        .usual
                         .request(method.clone(), &url)
                         .timeout(self.config.metadata_timeout)
                         .headers(self.common_headers());
@@ -360,6 +388,11 @@ impl ApiClient {
         };
         let (status, bytes) = self
             .send_with_retries(sort, |http| {
+                let http = if block.is_some() {
+                    &http.uploads
+                } else {
+                    &http.usual
+                };
                 let mut request = http
                     .request(method.clone(), url)
                     .timeout(self.config.storage_timeout)
@@ -431,7 +464,8 @@ impl ApiClient {
         };
         let (status, bytes) = self
             .send_with_retries(sort, |http| {
-                http.post(&url)
+                http.usual
+                    .post(&url)
                     .timeout(self.config.metadata_timeout)
                     .headers(self.common_headers())
                     .headers(session_headers(failed))
@@ -475,7 +509,7 @@ impl ApiClient {
     async fn send_with_retries(
         &self,
         sort: Sort<'_>,
-        build: impl Fn(&reqwest::Client) -> reqwest::RequestBuilder,
+        build: impl Fn(&Connections) -> reqwest::RequestBuilder,
     ) -> Result<(StatusCode, Bytes), ApiError> {
         let mut transient_tries = 0;
         let mut server_error_retried = false;
@@ -529,7 +563,7 @@ impl ApiClient {
     /// result of its own: the status counts even if the rest gets lost.
     async fn send_once(
         &self,
-        build: &impl Fn(&reqwest::Client) -> reqwest::RequestBuilder,
+        build: &impl Fn(&Connections) -> reqwest::RequestBuilder,
         setting: Setting,
     ) -> Result<(Answer, Result<Bytes, ApiError>), reqwest::Error> {
         let http = self
@@ -563,12 +597,12 @@ impl ApiClient {
     }
 }
 
-fn build_http(config: &ApiClientConfig) -> Result<reqwest::Client, ApiError> {
+/// What all connections have in common.
+fn settings(config: &ApiClientConfig) -> Result<reqwest::ClientBuilder, ApiError> {
     let https = config.base_url.starts_with("https://");
     let mut builder = reqwest::Client::builder()
         .user_agent(config.user_agent.clone())
         .connect_timeout(Duration::from_secs(10))
-        .read_timeout(config.read_timeout)
         .pool_idle_timeout(Duration::from_mins(1))
         // Proton never redirects, and a redirect would carry `x-pm-uid` or a
         // storage token to wherever it points.
@@ -583,9 +617,7 @@ fn build_http(config: &ApiClientConfig) -> Result<reqwest::Client, ApiError> {
             .map_err(|e| ApiError::Network(format!("can't set up HTTPS: {e}")))?;
         builder = builder.use_preconfigured_tls(tls);
     }
-    builder
-        .build()
-        .map_err(|e| ApiError::Network(format!("can't set up HTTPS: {e}")))
+    Ok(builder)
 }
 
 /// Whether a request failed because the certificate didn't match the pins.
@@ -709,4 +741,41 @@ struct RefreshResponse {
     uid: Option<String>,
     access_token: String,
     refresh_token: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use account_guard::OpenGate;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    use super::*;
+
+    /// Uploads to a slow connection were cut off after `read_timeout`, three
+    /// times, and then the app said that it was offline.
+    #[tokio::test]
+    async fn an_upload_may_take_longer_than_the_wait_for_data() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("listens");
+        let base = format!("http://{}/", listener.local_addr().expect("an address"));
+        let mut config = ApiClientConfig::new(base.clone());
+        config.read_timeout = Duration::from_millis(200);
+        let client = ApiClient::new(config, Arc::new(OpenGate)).expect("a client");
+        let block = Bytes::from(vec![7; 100_000]);
+        let slow = async {
+            let (mut connection, _) = listener.accept().await.expect("a connection");
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            let mut read = 0;
+            let mut buffer = vec![0; 65536];
+            while read < block.len() {
+                let more = connection.read(&mut buffer).await.expect("reads");
+                assert!(more > 0, "the upload was cut off");
+                read += more;
+            }
+            let answer = b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\n{}";
+            connection.write_all(answer).await.expect("answers");
+        };
+        let upload = client.storage(Method::POST, &base, "token", Some(block.clone()));
+        let (uploaded, ()) = tokio::join!(upload, slow);
+        assert_eq!(uploaded.expect("is uploaded"), "{}");
+    }
 }
