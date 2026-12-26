@@ -11,7 +11,9 @@ use chrono::{Duration, NaiveDate};
 use futures_util::future::join_all;
 use tokio::sync::Mutex;
 
-use crate::{Calendar, CalendarId, CalendarService, Entry, Place, Problem, Settings, services};
+use crate::{
+    Calendar, CalendarId, CalendarService, Entry, Place, Problem, Settings, services, words,
+};
 
 /// How far ahead invitations are looked for, in days.
 const AHEAD: i64 = 180;
@@ -136,22 +138,10 @@ impl Hub {
         Ok(listed.swap_remove(default.unwrap_or(0)))
     }
 
-    /// The account with this name, address or ID.
+    /// The account with this name, address or ID. Two services can have the
+    /// same address, so its service may be after it: "ada@example.org (Proton)".
     pub async fn find_account(&self, given: &str) -> Result<AccountInfo, Problem> {
-        let listed = self.accounts().await?;
-        if let Some(exact) = listed.iter().find(|a| a.id.0 == given) {
-            return Ok(exact.clone());
-        }
-        let mut fitting = listed.into_iter().filter(|a| {
-            a.name.to_lowercase() == given.to_lowercase() || a.email.eq_ignore_ascii_case(given)
-        });
-        match (fitting.next(), fitting.next()) {
-            (Some(account), None) => Ok(account),
-            (Some(_), Some(_)) => Err(Problem::Account(format!(
-                "Several accounts are called {given}. Use the address."
-            ))),
-            (None, _) => Err(Problem::Account(format!("There is no account {given}."))),
-        }
+        find_account(self.accounts().await?, given)
     }
 
     /// An account's calendars at its service.
@@ -233,7 +223,7 @@ impl Hub {
         let asked = accounts.into_iter().map(|account| {
             let question = &question;
             async move {
-                let name = account.name.clone();
+                let name = account.title();
                 let answer = match self.service(&account.id).await {
                     Ok(service) => question(account, service).await,
                     Err(problem) => Err(problem),
@@ -293,7 +283,7 @@ impl Hub {
                             entry,
                         })),
                     Err(problem) => {
-                        let name = format!("{}: {}", account.name, calendar.name);
+                        let name = words::calendar_in(&calendar, &account);
                         together.failed.push((name, problem));
                     }
                 }
@@ -550,6 +540,36 @@ fn waits(event: &Event, mine: &[String]) -> bool {
         && people.any(|person| is_mine(&person.email) && person.answer == Answer::None)
 }
 
+fn find_account(listed: Vec<AccountInfo>, given: &str) -> Result<AccountInfo, Problem> {
+    if let Some(exact) = listed.iter().find(|a| a.id.0 == given) {
+        return Ok(exact.clone());
+    }
+    let wanted = given.trim().to_lowercase();
+    let mut fitting: Vec<AccountInfo> = listed
+        .into_iter()
+        .filter(|a| {
+            let with_service = format!("{} ({})", a.email, a.service.name());
+            [&a.name, &a.email, &a.title(), &with_service]
+                .into_iter()
+                .any(|one| one.to_lowercase() == wanted)
+        })
+        .collect();
+    match fitting.len() {
+        0 => Err(Problem::Account(format!("There is no account {given}."))),
+        1 => Ok(fitting.swap_remove(0)),
+        _ => {
+            let titles: Vec<String> = fitting
+                .iter()
+                .map(|a| format!("{} ({})", a.email, a.service.name()))
+                .collect();
+            Err(Problem::Account(format!(
+                "Several accounts are called {given}. Use one of these: {}.",
+                titles.join(", ")
+            )))
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -564,6 +584,33 @@ mod tests {
             answer,
             token: None,
         }
+    }
+
+    #[test]
+    fn accounts_are_found_by_name_address_and_service() {
+        let mut named = crate::testing::account("ada");
+        named.name = "Work".to_owned();
+        let other = crate::testing::account("bob");
+        let find = |given: &str| find_account(vec![named.clone(), other.clone()], given);
+        for given in [
+            "id-ada",
+            "work",
+            "Ada@example.org",
+            "Work (Proton)",
+            "ada@example.org (proton)",
+        ] {
+            assert_eq!(find(given).expect("is found").id, named.id, "{given}");
+        }
+        assert!(find("carl").is_err());
+
+        let mut same = other.clone();
+        same.name = named.name.clone();
+        let problem = find_account(vec![named.clone(), same], "Work").expect_err("two fit");
+        assert_eq!(
+            problem.to_string(),
+            "Several accounts are called Work. Use one of these: \
+             ada@example.org (Proton), bob@example.org (Proton)."
+        );
     }
 
     #[test]

@@ -39,7 +39,9 @@ fn calendar() -> Value {
 }
 
 fn account() -> Value {
-    text("The account's name or address. Without it: the default account")
+    text(
+        "The account's name or address, with its service after it if two have the same: anna@example.org (Proton). Without it: the default account",
+    )
 }
 
 fn color() -> Value {

@@ -51,7 +51,7 @@ pub(super) fn SettingsPage() -> Element {
                 }
             }
             for account in accounts {
-                section { key: "{account.id}", class: "stack", "aria-label": "Calendars of {words::account(&account)}",
+                section { key: "{account.id}", class: "stack", "aria-label": "Calendars of {account.title()}",
                     div {
                         h2 { "{account.name}" }
                         p { class: "quiet", "{words::service(&account)}" }

@@ -5,7 +5,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use calendar_data::{Event, Moment, Scope, Tz};
 use chrono::NaiveDate;
-use proton_api::{ApiClient, ApiError};
+use proton_api::{ApiClient, ApiError, code};
 use proton_auth::AccountKeys;
 use proton_calendar as theirs;
 use proton_calendar::{CalendarError, Calendars};
@@ -267,8 +267,35 @@ impl From<ApiError> for Problem {
             _ if error.is_offline() => Self::Offline("Proton"),
             ApiError::Stopped(refusal) => Self::Account(refusal.to_string()),
             ApiError::LoginRequired => Self::Account(sentence(&error)),
+            // Deleting a calendar, more than about a minute after signing in
+            // (docs/apis/proton.md).
+            ApiError::Api {
+                code: code::PASSWORD_NEEDED,
+                ..
+            } => Self::Other(
+                "Proton wants your password again for this, and Calendar can't ask for it yet. \
+                 You can do it on Proton's website."
+                    .to_owned(),
+            ),
             ApiError::Api { message, .. } => Self::Other(format!("Proton said: {message}")),
             other => Self::Other(other.to_string()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_missing_password_is_explained() {
+        let refused = ApiError::Api {
+            status: 403,
+            code: code::PASSWORD_NEEDED,
+            message: "x".to_owned(),
+            details: None,
+        };
+        let problem = Problem::from(refused).to_string();
+        assert!(problem.contains("password again"), "{problem}");
     }
 }

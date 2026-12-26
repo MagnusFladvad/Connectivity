@@ -289,12 +289,6 @@ pub fn heading(view: View, day: NaiveDate, starts: Weekday) -> String {
     }
 }
 
-/// An account in one line: its service, and what the user calls it.
-#[must_use]
-pub fn account(account: &AccountInfo) -> String {
-    format!("{} ({})", account.service.name(), account.name)
-}
-
 /// What is under an account's name: its service, and its address if the name
 /// is another.
 #[must_use]
@@ -310,7 +304,7 @@ pub fn service(account: &AccountInfo) -> String {
 /// Where a calendar is, in one line. Two accounts can both have a "Personal".
 #[must_use]
 pub fn calendar_in(calendar: &Calendar, of: &AccountInfo) -> String {
-    format!("{}, in {}", calendar.name, account(of))
+    format!("{}, in {}", calendar.name, of.title())
 }
 
 #[cfg(test)]

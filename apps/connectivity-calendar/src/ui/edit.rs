@@ -203,7 +203,7 @@ pub(super) fn EditPage(editing: Editing) -> Element {
     let named = named.map(|(account, one)| words::calendar_in(one, account));
     let accounts = shared.accounts.read();
     let in_account = accounts.iter().find(|one| one.id == account);
-    let in_account = in_account.map(words::account).unwrap_or_default();
+    let in_account = in_account.map(AccountInfo::title).unwrap_or_default();
     let mut color_options = vec![(String::new(), "Same as calendar".to_owned())];
     color_options.extend(
         colors

@@ -557,7 +557,7 @@ fn Side() -> Element {
             }
         }
         for account in accounts {
-            section { key: "{account.id}", "aria-label": "{words::account(&account)}",
+            section { key: "{account.id}", "aria-label": "{account.title()}",
                 h2 {
                     "{account.name}"
                     span { class: "service", "{words::service(&account)}" }

@@ -36,7 +36,7 @@ Every app can hold several accounts for each service. The sketches use two for e
 The sketches are drawn for [WCAG 2.2](https://www.w3.org/TR/WCAG22/) level AA, in both modes:
 
 - Text has a contrast of at least 4.5 to 1, and control borders at least 3 to 1. This was measured in every sketch.
-- Color is never the only signal. Unread, overdue and offline are also written as words. In the calendar, Proton events are filled, iCloud events are outlined and Microsoft events are dashed.
+- Color is never the only signal. Unread, overdue and offline are also written as words. Every event names its calendar, and looks the same whatever service it is from.
 - Buttons, checkboxes and switches are at least 24 pixels high and wide.
 - Fields have visible labels.
 
@@ -199,7 +199,7 @@ Proton, iCloud, Gmail and Outlook.
 
 ## Calendar
 
-Proton, iCloud and Outlook.
+For any service. An account shows its address and its service, and only the settings its service has. The services in the pictures are examples.
 
 ### See your calendars
 

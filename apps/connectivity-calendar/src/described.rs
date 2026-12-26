@@ -26,7 +26,7 @@ pub fn account(account: &AccountInfo) -> Value {
 pub fn calendar(account: &AccountInfo, calendar: &Calendar) -> Value {
     json!({
         "id": written_calendar(&account.id, &calendar.id),
-        "account": account.name,
+        "account": account.title(),
         "name": calendar.name,
         "about": calendar.about,
         "color": calendar.color,
@@ -84,7 +84,7 @@ pub fn event(shown: &Shown, zone: Tz) -> Value {
         "title": event.title,
         "start": moment(event.start, zone),
         "all_day": event.all_day(),
-        "account": shown.account.name,
+        "account": shown.account.title(),
         "calendar": shown.calendar.name,
     });
     if event.all_day() {

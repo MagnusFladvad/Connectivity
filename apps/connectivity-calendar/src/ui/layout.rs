@@ -72,7 +72,7 @@ async fn walk(platform: Platform, scheme: Scheme) {
     let setup = start(platform).await;
     let page = Page::open(&setup.link, scheme).await;
     let name = |name: &str| format!("{platform:?}-{name}").to_lowercase();
-    let in_one = |calendar: &str| format!("{calendar}, in Proton ({ONE})");
+    let in_one = |calendar: &str| format!("{calendar}, in {ONE} (Proton)");
     // The app shows it in the time zone of whoever runs this.
     let zone = Settings::read(&crate::files::data_folder()).zone();
     let event = Event::new(

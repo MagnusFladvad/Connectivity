@@ -33,6 +33,7 @@ In the terminal and for an assistant:
 | --- | --- |
 | `Personal` | The calendar with that name |
 | `Work:Personal` | The one in the account with that name or address |
+| `anna@example.org (Proton):Personal` | The same, when accounts at two services have one address |
 | `id:…` | Any calendar or event. Listings show it. For a repeating event it also says which repeat |
 
 ### With an AI assistant

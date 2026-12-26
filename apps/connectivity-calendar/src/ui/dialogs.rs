@@ -554,7 +554,7 @@ fn DeleteCalendar(account: AccountInfo, calendar: Calendar) -> Element {
                     onchange: move |ticked| sure.set(ticked),
                 }
             } else {
-                p { "{calendar.name} disappears from {words::account(&account)}. The calendar itself stays where it is." }
+                p { "{calendar.name} disappears from {account.title()}. The calendar itself stays where it is." }
             }
         }
     }

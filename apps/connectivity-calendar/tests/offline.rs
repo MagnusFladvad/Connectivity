@@ -74,10 +74,11 @@ async fn without_an_account_it_says_where_to_add_one() {
 
 #[tokio::test]
 async fn an_account_signed_in_only_for_drive_says_what_it_needs() {
-    let setup = Setup::signed_in(&["drive@example.org"], &[Way::ProtonPage]).await;
-    let needed = Failure::NeedsSignIn(App::Calendar).to_string();
+    let setup = Setup::signed_in(&["drive@example.org"], &[Way::ServicePage]).await;
+    let needed = Failure::NeedsSignIn(App::Calendar, Way::Password).to_string();
     let (_site, page) = setup.open(Scheme::Light).await;
-    page.read(&format!("drive@example.org: {needed}")).await;
+    page.read(&format!("drive@example.org (Proton): {needed}"))
+        .await;
     page.check("an account without the sign-in").await;
     let said = setup
         .fails(&["new", "--title", "x", "--start", "2027-01-14"])
@@ -90,8 +91,10 @@ async fn the_calendar_works_while_the_service_cannot_be_reached() {
     let setup = Setup::new(&["one@example.org", "two@example.org"]).await;
     let (_site, page) = setup.open(Scheme::Dark).await;
     // Each account that failed is named, and the calendar is still there.
-    page.read(&format!("one@example.org: {OFFLINE}")).await;
-    page.read(&format!("two@example.org: {OFFLINE}")).await;
+    page.read(&format!("one@example.org (Proton): {OFFLINE}"))
+        .await;
+    page.read(&format!("two@example.org (Proton): {OFFLINE}"))
+        .await;
     page.see("button", "Try again").await;
     page.check("a month").await;
 
@@ -125,7 +128,8 @@ async fn the_calendar_works_while_the_service_cannot_be_reached() {
 
     page.click("button", "Invitations").await;
     page.see("heading", "Invitations").await;
-    page.read(&format!("one@example.org: {OFFLINE}")).await;
+    page.read(&format!("one@example.org (Proton): {OFFLINE}"))
+        .await;
     page.check("invitations").await;
     page.write("searchbox", "Search events", "dinner").await;
     page.see("heading", "Search: dinner").await;
@@ -221,14 +225,18 @@ async fn the_terminal_goes_on_without_the_service() {
     ] {
         waiting.push(async move {
             let (_, said) = one.says(command).await;
-            assert_eq!(said, format!("one@example.org: {OFFLINE}\n"), "{command:?}");
+            assert_eq!(
+                said,
+                format!("one@example.org (Proton): {OFFLINE}\n"),
+                "{command:?}"
+            );
         });
     }
     futures_util::future::join_all(waiting).await;
     let (agenda, _) = setup.says(&["agenda", "--json"]).await;
     let agenda: serde_json::Value = serde_json::from_str(&agenda).expect("JSON");
     assert_eq!(agenda["zone"], "Europe/Oslo");
-    assert_eq!(agenda["failed"][0]["name"], "one@example.org");
+    assert_eq!(agenda["failed"][0]["name"], "one@example.org (Proton)");
 
     let mut waiting = Vec::new();
     for command in [

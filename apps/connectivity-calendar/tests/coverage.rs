@@ -110,7 +110,11 @@ fn every_control_is_used() {
     assert!(names.len() > 60, "{names:?}");
     // A name with something of the user's in it: the words before that.
     let is_used = |name: &str| match name.split_once('{') {
-        None => in_quotes(name),
+        // Some have what they are for after it, as "Edit {calendar}".
+        None => {
+            let with = |word: &str| TESTS.contains(&format!("\"{name} {word}{{"));
+            in_quotes(name) || ["", "in ", "into "].into_iter().any(with)
+        }
         Some(("", after)) => after
             .split_once('}')
             .is_some_and(|(_, end)| TESTS.contains(end)),

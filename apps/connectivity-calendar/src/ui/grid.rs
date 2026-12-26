@@ -111,7 +111,10 @@ pub(super) fn CalendarPage() -> Element {
                 if (shared.view)() == View::Month {
                     Month { events }
                 } else {
-                    Days { events }
+                    // A key, so that a day opens at its morning too.
+                    for view in [(shared.view)()] {
+                        Days { key: "{view:?}", events: events.clone() }
+                    }
                 }
             }
             if let Some(shown) = picked.clone() {

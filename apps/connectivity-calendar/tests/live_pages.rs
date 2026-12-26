@@ -11,7 +11,7 @@ mod common;
 
 use app_testkit::{Page, Scheme};
 use common::{LINK, Live, day, event, live, new_word, soon, these, time};
-use connectivity_calendar::{Alert, Answer, Moment, Person, words};
+use connectivity_calendar::{Alert, Answer, Moment, Person};
 
 /// The page on a day of March 2027.
 async fn on(page: &Page, day: &str) {
@@ -22,7 +22,7 @@ async fn on(page: &Page, day: &str) {
 
 /// A calendar of the test's account, as the page writes it.
 fn in_account(s: &Live, name: &str) -> String {
-    format!("{name}, in {}", words::account(&s.account))
+    format!("{name}, in {}", s.account.title())
 }
 
 impl Live {
