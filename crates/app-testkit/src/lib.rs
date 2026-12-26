@@ -300,7 +300,8 @@ impl Page {
             let _ = writeln!(there, "  {}", name.unwrap_or_default());
         }
         panic!(
-            "no {role} \"{name}\". These are there:\n{there}The page:\n{}",
+            "no {role} \"{name}\". These are there:\n{there}What happened last:\n{}\nThe page:\n{}",
+            self.ask("(window.noted ?? []).join('\\n')").await,
             self.text().await
         );
     }
@@ -311,6 +312,7 @@ impl Page {
     ///
     /// If it isn't there or has no place on the screen.
     pub async fn click(&self, role: &str, name: &str) {
+        self.ask(include_str!("events.js")).await;
         let start = Instant::now();
         let mut point = self.middle(role, name).await;
         loop {
