@@ -238,6 +238,7 @@ dependencies = [
  "dioxus-desktop",
  "dioxus-liveview",
  "dioxus-ssr",
+ "glib",
  "hex",
  "rand 0.10.5",
  "reqwest 0.12.28",

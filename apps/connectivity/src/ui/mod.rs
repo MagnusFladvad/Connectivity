@@ -219,6 +219,7 @@ fn Root() -> Element {
     rsx! {
         Frame {
             title: "Connectivity",
+            place: "{shared.page:?}",
             search: rsx! {
                 Search {
                     label: "Search apps and accounts",
