@@ -1,10 +1,11 @@
 #!/bin/bash
 # Installs the apps on a clean Arch-based system with the README's own two
-# commands, opens them, and removes them. CI runs it in containers; it changes
+# commands, opens them, and removes them. Then it updates from the published
+# packages to these. CI runs it in containers; it changes
 # the system it runs on, so don't run it on your own.
 #
 # Usage: test-install.sh [<folder with the packages and connectivity-publish>]
-# Without a folder it installs from the published repository.
+# Without a folder it installs from the published repository, and updates nothing.
 set -euo pipefail
 
 new=${1:-}
@@ -19,6 +20,7 @@ pacman -Syu --noconfirm --needed desktop-file-utils fish python sudo xorg-server
 mapfile -t commands < <(sed -n '/^```bash$/,/^```$/{/^```/!p}' "$readme")
 [ ${#commands[@]} -eq 2 ] || { echo "The README has ${#commands[@]} commands, not two."; exit 1; }
 
+published=${commands[0]}
 if [ -n "$new" ]; then
   site=http://localhost:8000
   echo '== A repository with these packages, signed with a throwaway key'
@@ -91,4 +93,69 @@ if pacman -Q "${apps[@]}" 2>/dev/null; then echo 'Still installed.'; exit 1; fi
 for file in "${files[@]}"; do
   [ ! -e "$file" ] || { echo "Left behind: $file"; exit 1; }
 done
+
+if [ -n "$new" ]; then
+  echo '== An update from the published packages'
+  # Switches to the repository at $1, with nothing kept from the other.
+  use() {
+    sed -i "/^\[connectivity\]$/,\$ s|^Server = .*|Server = $1/x86_64|" /etc/pacman.conf
+    rm -f /var/lib/pacman/sync/connectivity.* /var/cache/pacman/pkg/connectivity*
+  }
+  bash -c "$published" </dev/null
+  use https://magnusfladvad.github.io/Connectivity
+  bash -c "${commands[1]}" </dev/null
+  mapfile -t old < <(pacman -Qq | grep '^connectivity')
+  mapfile -t files < <(pacman -Qlq "${old[@]}" | grep -v '/$')
+  pacman -Q "${old[@]}"
+
+  # A made-up account, paused so that nothing is sent, and a service that still
+  # runs during the update.
+  export HOME=/tmp/updated
+  accounts=$HOME/.local/share/connectivity/accounts
+  mkdir -p "$accounts"
+  cat >"$accounts/accounts.json" <<'END'
+{"accounts": [{
+  "id": "made-up", "service": "proton", "user": "made-up", "name": "Test", "email": "test@example.org",
+  "profile": {}, "signed_in_at": 1, "in_combined": true, "apps": ["drive"], "notify": false,
+  "guard": {"state": "paused", "reason": "blocked", "since": 1}
+}]}
+END
+  # Only the services of this home: one from the tests above may still run.
+  service() {
+    local process
+    for process in $(grep -lzxF "HOME=$HOME" /proc/[0-9]*/environ 2>/dev/null); do
+      readlink "${process%/environ}/exe" | grep '^/usr/bin/connectivity' || true
+    done
+  }
+  # The app was called connectivity-accounts before it opened the others.
+  program=/usr/bin/connectivity
+  [ -e $program ] || program=/usr/bin/connectivity-accounts
+  $program list --json >/tmp/before.json
+  [ "$(service)" = $program ] || { echo "No service runs: $(service)"; exit 1; }
+
+  use "$site"
+  pacman -Syu --noconfirm </dev/null
+  pacman -Q "${apps[@]}"
+  for app in "${apps[@]}"; do
+    version=$(pacman -Q "$app" | cut -d ' ' -f 2)
+    ls "$new/$app-$version-"*.pkg.tar.zst
+  done
+  if pacman -Qq | grep '^connectivity' | grep -vxF "$(printf '%s\n' "${apps[@]}")"; then
+    echo 'An old package is left.'
+    exit 1
+  fi
+  for file in "${files[@]}"; do
+    [ ! -e "$file" ] || pacman -Qoq "$file" >/dev/null || { echo "Left behind: $file"; exit 1; }
+  done
+
+  # The new service has taken over, and the account is as it was.
+  connectivity list --json >/tmp/after.json
+  [ "$(service)" = /usr/bin/connectivity ] || { echo "The old service runs: $(service)"; exit 1; }
+  python - <<'END'
+import json
+before, after = (json.load(open(f"/tmp/{name}.json")) for name in ("before", "after"))
+kept = [{key: new.get(key) for key in old} for old, new in zip(before, after)]
+assert len(before) == len(after) == 1 and kept == before, f"{before} became {after}"
+END
+fi
 echo 'Everything works.'
