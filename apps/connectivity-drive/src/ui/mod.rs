@@ -91,6 +91,17 @@ impl Page {
     }
 }
 
+impl Page {
+    /// A text that changes with the page. Typing in the search goes on in the
+    /// same one.
+    fn place(&self) -> String {
+        match self {
+            Self::Search(_) => "search".to_owned(),
+            page => format!("{page:?}"),
+        }
+    }
+}
+
 /// How the items of a folder are sorted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Order {
@@ -320,6 +331,7 @@ fn Root() -> Element {
         style { {include_str!("drive.css")} }
         Frame {
             title: "Drive",
+            place: page.place(),
             search: rsx! {
                 Search {
                     label: "Search files in all accounts",
@@ -397,11 +409,7 @@ fn Shown(page: Page) -> Element {
             rsx! { Versions { key: "{account}/{item}", account, item } }
         }
         page => {
-            // Typing goes on in the same page.
-            let key = match &page {
-                Page::Search(_) => "search".to_owned(),
-                page => format!("{page:?}"),
-            };
+            let key = page.place();
             rsx! { Listing { key: "{key}", page } }
         }
     };
