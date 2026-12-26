@@ -1,8 +1,11 @@
-//! Signing in on Proton's own page (sketch accounts-2).
+//! Signing in on Proton's own page (sketch accounts-2). With the password it is
+//! in `password`.
 
 use std::time::Duration;
 
-use accounts_client::{AccountId, Accounts, Failure, Service, SignIn, SignInState};
+use accounts_client::{
+    AccountId, AccountInfo, Accounts, Failure, Service, SignIn, SignInState, Way,
+};
 use app_ui::parts::{Button, Card, Check, LinkButton, Look, Weight};
 use app_ui::{Platform, use_platform};
 use dioxus::prelude::*;
@@ -11,7 +14,7 @@ use super::{Page, Shared};
 use crate::words;
 
 /// How often to ask our own service how it goes. That costs Proton nothing.
-const LOOK: Duration = Duration::from_millis(400);
+pub(super) const LOOK: Duration = Duration::from_millis(400);
 
 /// How far the sign-in is.
 #[derive(Clone, Debug)]
@@ -59,12 +62,11 @@ pub fn SignInPage(again: Option<AccountId>) -> Element {
         }
         step.set(Step::Read);
     };
+    let again_id = again.clone();
     let account = again.and_then(|id| shared.account(&id));
-    let title = account.as_ref().map_or_else(
-        || "Add a Proton account".to_owned(),
-        |account| format!("Sign in to {} again", account.name),
-    );
+    let title = title(account.as_ref(), Way::ProtonPage);
     let now = step();
+    let at_rest = matches!(now, Step::Read | Step::Failed(_));
     rsx! {
         div { class: "page",
             h2 { "{title}" }
@@ -73,7 +75,7 @@ pub fn SignInPage(again: Option<AccountId>) -> Element {
                     match now {
                         Step::Read | Step::Asking => rsx! {
                             Card { title: "Sign in on the Proton page", weight: Weight::Strong,
-                                p { "Your browser opens the Proton sign-in page. Sign in there and allow the app. Then come back here." }
+                                p { "This is for {Way::ProtonPage.app_names()}. Your browser opens the Proton sign-in page. Sign in there and allow the app. Then come back here." }
                                 if let Some(account) = &account {
                                     p { "Sign in as {account.email}. Another account is added as a new one." }
                                 }
@@ -116,24 +118,14 @@ pub fn SignInPage(again: Option<AccountId>) -> Element {
                             }
                         },
                         Step::Done(id) => {
-                            let email = shared.account(&id).map(|a| a.email).unwrap_or_default();
                             rsx! {
-                                Card { title: "The account is ready", weight: Weight::Strong,
-                                    p { "{email}. Only Connectivity uses this session, so signing out here does not sign you out in your browser." }
-                                    div { class: "buttons",
-                                        Button {
-                                            label: "Choose apps",
-                                            look: Look::Primary,
-                                            onclick: move |()| shared.go(Page::All(Some(id.clone()))),
-                                        }
-                                        Button {
-                                            label: "Add another Proton account",
-                                            onclick: move |()| {
-                                                understood.set(false);
-                                                step.set(Step::Read);
-                                            },
-                                        }
-                                    }
+                                Ready {
+                                    id,
+                                    way: Way::ProtonPage,
+                                    onagain: move |()| {
+                                        understood.set(false);
+                                        step.set(Step::Read);
+                                    },
                                 }
                             }
                         }
@@ -149,6 +141,9 @@ pub fn SignInPage(again: Option<AccountId>) -> Element {
                     }
                 }
                 div { class: "stack",
+                    if at_rest {
+                        OtherWay { again: again_id, way: Way::Password }
+                    }
                     Card { title: "What the Proton page handles",
                         p { "Name and password, code, security key, recovery code, second password, QR code and a forgotten password." }
                     }
@@ -157,6 +152,73 @@ pub fn SignInPage(again: Option<AccountId>) -> Element {
                     }
                 }
             }
+        }
+    }
+}
+
+/// What the page is called.
+pub(super) fn title(account: Option<&AccountInfo>, way: Way) -> String {
+    match account {
+        None => "Add a Proton account".to_owned(),
+        Some(account) if account.ways.contains(&way) => {
+            format!("Sign in to {} again", account.name)
+        }
+        Some(account) => format!("Sign in to {} for {}", account.name, way.app_names()),
+    }
+}
+
+/// The other way to sign in, and what it is for.
+#[component]
+pub(super) fn OtherWay(again: Option<AccountId>, way: Way) -> Element {
+    let shared = Shared::use_it();
+    let text = match way {
+        Way::ProtonPage => "This is done on the Proton page in your browser.",
+        Way::Password => {
+            "Proton lets these apps in only after a sign-in with your password, typed here."
+        }
+    };
+    let label = match way {
+        Way::ProtonPage => "Sign in on the Proton page",
+        Way::Password => "Sign in with your password",
+    };
+    rsx! {
+        Card { title: "For {way.app_names()}",
+            p { "{text}" }
+            div { class: "buttons",
+                Button { label, onclick: move |()| shared.go(Page::SignIn(again.clone(), way)) }
+            }
+        }
+    }
+}
+
+/// The end of a sign-in that worked.
+#[component]
+pub(super) fn Ready(id: AccountId, way: Way, onagain: EventHandler<()>) -> Element {
+    let shared = Shared::use_it();
+    let account = shared.account(&id);
+    let email = account
+        .as_ref()
+        .map(|a| a.email.clone())
+        .unwrap_or_default();
+    let missing = Way::ALL
+        .iter()
+        .copied()
+        .find(|way| account.as_ref().is_some_and(|a| !a.ways.contains(way)));
+    let chosen = id.clone();
+    rsx! {
+        Card { title: "The account is ready for {way.app_names()}", weight: Weight::Strong,
+            p { "{email}. Only Connectivity uses this session, so signing out here does not sign you out in your browser." }
+            div { class: "buttons",
+                Button {
+                    label: "Choose apps",
+                    look: Look::Primary,
+                    onclick: move |()| shared.go(Page::All(Some(chosen.clone()))),
+                }
+                Button { label: "Add another Proton account", onclick: move |()| onagain.call(()) }
+            }
+        }
+        if let Some(way) = missing {
+            OtherWay { again: id, way }
         }
     }
 }
@@ -173,9 +235,10 @@ async fn sign_in(
     let _ = platform.open(&begun.url);
     loop {
         match client.sign_in_state(&begun.id).await? {
-            SignInState::Waiting => tokio::time::sleep(LOOK).await,
             SignInState::Done(id) => return Ok(id),
             SignInState::Failed(reason) => return Err(Failure::Service(reason)),
+            // Only a sign-in with the password asks for more.
+            _ => tokio::time::sleep(LOOK).await,
         }
     }
 }

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use account_guard::{Answer, CallKind, EventKind, Reason, Refusal, Sign, State};
-use accounts_client::{AccountId, Accounts, App, Failure, Service};
+use accounts_client::{AccountId, Accounts, App, Failure, Service, SignInState, Typed, Way};
 use connectivity_accounts::TestService;
 
 const ADDRESS: &str = "someone@example.org";
@@ -154,6 +154,76 @@ async fn a_sign_in_without_an_answer_says_why() {
     assert!(!failure.expect_err("offline").to_string().is_empty());
 }
 
+#[tokio::test]
+async fn an_app_without_its_kind_of_sign_in_is_told_which() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let ways = [Way::ProtonPage];
+    let id = TestService::add_account_with(folder.path(), ADDRESS, &ways).await;
+    let service = TestService::start(folder.path());
+    let mail = Accounts::at(service.socket(), App::Mail);
+    let listed = &mail.list().await.expect("lists")[0];
+    assert!(!listed.is_signed_in_for(App::Mail) && listed.is_signed_in_for(App::Drive));
+    let failure = mail.proton(&id).await.err().expect("is refused");
+    assert_eq!(failure, Failure::NeedsSignIn(App::Mail));
+    assert_eq!(
+        failure.to_string(),
+        "Mail needs a sign-in with your password. Open Accounts to do that."
+    );
+}
+
+/// How a sign-in ends that nothing answers.
+async fn end_of(accounts: &Accounts, id: &str) -> SignInState {
+    let end = async {
+        loop {
+            let state = accounts.sign_in_state(id).await.expect("a state");
+            if state.is_over() {
+                return state;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let end = tokio::time::timeout(Duration::from_secs(10), end);
+    end.await.expect("it is sent only once, so it ends soon")
+}
+
+#[tokio::test]
+async fn a_password_is_tried_once_and_kept_nowhere() {
+    let setup = Setup::new().await;
+    let accounts = setup.as_app(App::Accounts);
+    let password = "made up, and easy to find";
+    let typed = || Typed(password.to_owned());
+    assert_eq!(format!("{:?}", typed()), "Typed");
+
+    let begun = accounts.sign_in_with_password(ADDRESS, typed()).await;
+    let id = begun.expect("begins");
+    let end = end_of(&accounts, &id).await;
+    assert!(matches!(end, SignInState::Failed(_)), "{end:?}");
+    // It waits for nothing, so there is nothing to answer.
+    accounts
+        .answer_sign_in(&id, typed())
+        .await
+        .expect_err("is over");
+    accounts.cancel_sign_in(&id).await.expect("forgets it");
+    assert_eq!(accounts.sign_in_state(&id).await, Err(Failure::Gone));
+
+    let secrets = setup.folder.path().join("secrets");
+    for folder in [setup.folder.path(), &secrets] {
+        assert!(!all_text(folder).contains(password));
+    }
+}
+
+#[tokio::test]
+async fn a_password_sign_in_needs_an_address_and_a_password() {
+    let setup = Setup::new().await;
+    let accounts = setup.as_app(App::Accounts);
+    for (address, password) in [("", "x"), ("  ", "x"), (ADDRESS, "")] {
+        let begun = accounts
+            .sign_in_with_password(address, Typed(password.to_owned()))
+            .await;
+        assert!(matches!(begun, Err(Failure::Invalid(_))));
+    }
+}
+
 fn all_text(folder: &Path) -> String {
     let mut text = String::new();
     for entry in std::fs::read_dir(folder).expect("reads").flatten() {
@@ -201,6 +271,13 @@ async fn only_accounts_changes_accounts() {
     assert_eq!(drive_app.resume(&id).await, Err(Failure::NotAllowed));
     assert_eq!(drive_app.set_name(&id, "x").await, Err(Failure::NotAllowed));
     assert!(drive_app.begin_sign_in(Service::Proton).await.is_err());
+    let typed = Typed("x".to_owned());
+    let refused = drive_app
+        .sign_in_with_password(ADDRESS, typed.clone())
+        .await;
+    assert_eq!(refused, Err(Failure::NotAllowed));
+    let refused = drive_app.answer_sign_in("x", typed).await;
+    assert_eq!(refused, Err(Failure::NotAllowed));
 }
 
 #[tokio::test]
@@ -281,6 +358,7 @@ async fn an_unused_service_ends() {
         folder: folder.path().to_owned(),
         secrets: connectivity_accounts::Secrets::Files(folder.path().join("secrets")),
         proton: "http://127.0.0.1:9/".to_owned(),
+        proton_mail: "http://127.0.0.1:9/".to_owned(),
         sign_in_poll: Duration::from_secs(1),
         notices: false,
     })
@@ -306,6 +384,7 @@ async fn a_damaged_list_is_not_overwritten() {
         folder: folder.path().to_owned(),
         secrets: connectivity_accounts::Secrets::Files(folder.path().join("secrets")),
         proton: "http://127.0.0.1:9/".to_owned(),
+        proton_mail: "http://127.0.0.1:9/".to_owned(),
         sign_in_poll: Duration::from_secs(1),
         notices: false,
     });

@@ -1003,6 +1003,7 @@ dependencies = [
  "proton-crypto",
  "proton-testkit",
  "rand 0.9.5",
+ "rpassword",
  "serde",
  "serde_json",
  "tempfile",

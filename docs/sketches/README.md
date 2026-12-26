@@ -64,6 +64,19 @@ Accounts opens Proton's own sign-in page in the browser. The user signs in and a
 
 ![Add a Proton account, dark](dark/accounts-2-sign-in.png)
 
+### Sign in with the password, for Mail and Calendar
+
+Proton lets apps into Mail and Calendar only after a sign-in with the password, typed in Accounts. Drive keeps the sign-in on the Proton page.
+
+- One account can have both sign-ins. Its page says which one is missing, and for which apps.
+- The password is not saved. Accounts sends Proton a proof of it, not the password.
+- Proton may ask for a check that a person is there, a code or a second password. They are drawn together here, but come one at a time.
+- Nothing is tried again unless the user does it.
+
+![Sign in with the password, light](light/accounts-2c-password.png)
+
+![Sign in with the password, dark](dark/accounts-2c-password.png)
+
 ### Add an iCloud, Google or Microsoft account
 
 For these services, Accounts uses the login that is already in the user's browser. This works on desktop only.

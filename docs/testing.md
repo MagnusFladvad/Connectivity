@@ -62,6 +62,7 @@ Never use another account, and never cause a block on purpose ([account protecti
 - **A full drive.** It would take filling the account.
 - **A session that Proton ended.** It would sign the account out.
 - **Approving a sign-in, and signing out at Proton.** Both need a person in the browser.
+- **The code of a second step, a second password and a wrong password.** The test account has neither of the first two, and wrong passwords could lock it. The steps come from go-proton-api's source code.
 - **A file of more than 20 blocks** (80 MB), where the list of blocks comes in several parts.
 - **Sharing**, which needs a second account.
 - **A screen reader**, by a person.

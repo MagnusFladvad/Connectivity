@@ -16,9 +16,7 @@ use account_guard::{Answer, CallKind, Gate, Pass, Reason, Refusal, Sign};
 use accounts_client::App;
 use async_trait::async_trait;
 use proton_api::{ApiClient, ApiClientConfig, ApiError, PROTON_MAIL};
-use proton_auth::{
-    AuthError, SignedIn, passphrases_from_password, sign_in_with_password, unlock_account,
-};
+use proton_auth::{AuthError, KeyPassphrases, SignedIn, sign_in_with_password, unlock_account};
 use proton_testkit::TestAccount;
 use zeroize::Zeroizing;
 
@@ -52,13 +50,9 @@ impl Pass for Watched {
     }
 }
 
-/// A new client. `Other` is what other people's projects tell Proton for mail
-/// and calendars (docs/apis/proton.md); our own name is in the user agent.
+/// A new client.
 fn client() -> ApiClient {
-    let config = ApiClientConfig {
-        app_version: "Other".to_owned(),
-        ..ApiClientConfig::new(PROTON_MAIL)
-    };
+    let config = ApiClientConfig::for_password(PROTON_MAIL);
     ApiClient::new(config, Arc::new(StopsAtOnce::default())).expect("a client")
 }
 
@@ -138,7 +132,7 @@ async fn sign_in(address: &str, password: &str) -> Result<(ApiClient, SignedIn),
 /// password opens the keys. All must work for mail and calendars.
 async fn look(api: &ApiClient, signed_in: &SignedIn, password: &str) -> bool {
     println!("ANSWER scopes: {}", signed_in.scopes.join(" "));
-    if signed_in.needs_second_step {
+    if signed_in.second_step.is_needed() {
         println!("NOT TESTED the reads: the account has a second step at sign-in");
         return false;
     }
@@ -157,7 +151,7 @@ async fn look(api: &ApiClient, signed_in: &SignedIn, password: &str) -> bool {
         return all;
     }
     let keys = async {
-        let passphrases = passphrases_from_password(api, password).await?;
+        let passphrases = KeyPassphrases::from_password(&api.key_salts().await?, password)?;
         unlock_account(api, &passphrases).await
     };
     match keys.await {

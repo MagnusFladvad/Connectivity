@@ -90,13 +90,28 @@ impl std::fmt::Debug for PasswordSession {
     }
 }
 
-/// Whether a sign-in needs a second step.
-#[derive(Clone, Copy, Debug, Default, Deserialize)]
+/// Whether a sign-in needs a second step, as go-proton-api's `TwoFAStatus`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct SecondStep {
     /// 0 for none, else which kinds the account has.
     #[serde(default)]
     pub enabled: u8,
+}
+
+impl SecondStep {
+    /// Whether there is one.
+    #[must_use]
+    pub fn is_needed(self) -> bool {
+        self.enabled != 0
+    }
+
+    /// Whether a code from an authenticator app will do. The other kind is a
+    /// security key.
+    #[must_use]
+    pub fn takes_code(self) -> bool {
+        self.enabled & 1 != 0
+    }
 }
 
 /// Proton's question whether a person is there (code 9001). The user answers
@@ -194,6 +209,20 @@ impl ApiClient {
             .await
     }
 
+    /// `POST auth/v4/2fa`: the second step, with a code from an authenticator
+    /// app. Returns whether Proton took it (code 8002 if not). Never retried.
+    pub async fn second_step(&self, code: &str) -> Result<bool, ApiError> {
+        let body = Body::json(&serde_json::json!({ "TwoFactorCode": code }))?;
+        let answer: Result<Empty, _> = self
+            .call(Method::POST, "auth/v4/2fa", body, Auth::SecondStep)
+            .await;
+        match answer {
+            Ok(_) => Ok(true),
+            Err(error) if error.is_wrong_password() => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
     /// `DELETE auth/v4`: ends the session on Proton's side, then forgets it.
     pub async fn logout(&self) -> Result<(), ApiError> {
         let result: Result<Empty, ApiError> = self.delete("auth/v4").await;
@@ -240,5 +269,15 @@ mod tests {
         );
         assert!(!format!("{check:?}").contains("a&b"));
         assert!(ApiError::Http { status: 422 }.human_check().is_none());
+    }
+
+    #[test]
+    fn a_code_fits_unless_there_is_only_a_security_key() {
+        let steps = [0, 1, 2, 3].map(|enabled| SecondStep { enabled });
+        assert_eq!(steps.map(SecondStep::is_needed), [false, true, true, true]);
+        assert_eq!(
+            steps.map(SecondStep::takes_code),
+            [false, true, false, true]
+        );
     }
 }

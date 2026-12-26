@@ -3,6 +3,7 @@
 
 use std::process::Stdio;
 
+use accounts_client::Way;
 use connectivity_accounts::TestService;
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
@@ -34,7 +35,13 @@ impl Setup {
 
     /// Runs a command: its output, or what went wrong.
     async fn run(&self, words: &[&str]) -> Result<String, String> {
-        let output = self.program().args(words).output().await.expect("runs");
+        let output = self
+            .program()
+            .args(words)
+            .stdin(Stdio::null())
+            .output()
+            .await
+            .expect("runs");
         let text = |bytes| String::from_utf8(bytes).expect("text");
         if output.status.success() {
             Ok(text(output.stdout))
@@ -106,6 +113,11 @@ impl Setup {
     }
 }
 
+/// Whether Drive is in a list of apps. The other apps aren't touched.
+fn has_drive(apps: &Value) -> bool {
+    apps.as_array().expect("a list").contains(&json!("drive"))
+}
+
 #[tokio::test]
 async fn every_command_does_what_it_says() {
     let setup = Setup::new().await;
@@ -120,10 +132,11 @@ async fn every_command_does_what_it_says() {
     let first = setup.first().await;
     assert_eq!(first["in_combined"], json!(false));
     assert_eq!(first["notify"], json!(false));
+    assert!(has_drive(&setup.first().await["apps"]));
     setup.does(&["default", "drive", "two@example.org"]).await;
-    assert_eq!(setup.first().await["default_for"], json!([]));
+    assert!(!has_drive(&setup.first().await["default_for"]));
     setup.does(&["access", "work", "drive", "off"]).await;
-    assert_eq!(setup.first().await["apps"], json!([]));
+    assert!(!has_drive(&setup.first().await["apps"]));
 
     setup.does(&["pause", "work"]).await;
     let shown = setup.does(&["list"]).await;
@@ -165,6 +178,23 @@ async fn commands_say_what_is_wrong() {
     }
     let refused = setup.run(&["sign-in", "--no-browser"]).await;
     assert!(!refused.expect_err("offline").is_empty());
+    // The password is asked for only once there is an address.
+    let refused = setup.run(&["sign-in", "--password"]).await;
+    assert!(refused.expect_err("no address").contains("address"));
+}
+
+#[tokio::test]
+async fn an_account_that_lacks_a_sign_in_says_for_which_apps() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let ways = [Way::ProtonPage];
+    TestService::add_account_with(folder.path(), "one@example.org", &ways).await;
+    let service = TestService::start(folder.path());
+    let setup = Setup { service, folder };
+    let shown = setup.does(&["list"]).await;
+    assert!(
+        shown.contains("Not signed in for Mail and Calendar"),
+        "{shown}"
+    );
 }
 
 #[tokio::test]
@@ -198,7 +228,7 @@ async fn an_assistant_can_use_every_tool_but_never_resume() {
     assert!(history.contains("You paused"), "{history}");
     let listed = &answers[5].as_ref().expect("a list")["accounts"];
     assert_eq!(listed[0]["name"], "Work");
-    assert_eq!(setup.first().await["apps"], json!([]));
+    assert!(!has_drive(&setup.first().await["apps"]));
 
     let refused = setup
         .ask(&[

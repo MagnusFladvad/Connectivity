@@ -1,6 +1,6 @@
 //! The service's state: the accounts, their guards and their sign-ins.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
@@ -12,14 +12,15 @@ use account_guard::{
 };
 use accounts_client::{
     AccountId, AccountInfo, App, Failure, Profile, ProtonCredentials, Service, SignIn, SignInState,
-    Tokens,
+    Tokens, Typed, Way,
 };
 use async_trait::async_trait;
-use proton_api::{ApiClient, ApiClientConfig, ApiError, Session, SessionSaver, User};
+use proton_api::{Address, ApiClient, ApiError, Session, SessionSaver, User};
 use proton_auth::{BrowserLogin, KeyPassphrases, SIGN_IN_TIMEOUT};
-use tokio::sync::{OnceCell, watch};
+use tokio::sync::{mpsc, watch};
 
 use crate::notices;
+use crate::password::{self, PasswordUser};
 use crate::registry::{Record, Registry};
 use crate::secrets::{Secret, Secrets};
 
@@ -35,6 +36,8 @@ pub struct Config {
     pub secrets: Secrets,
     /// Where Proton is.
     pub proton: String,
+    /// Where it is for sessions made with the password.
+    pub proton_mail: String,
     /// How often to ask whether a sign-in was approved.
     pub sign_in_poll: Duration,
     /// Whether to show notices on the desktop.
@@ -43,19 +46,37 @@ pub struct Config {
 
 /// What an account needs to run, made when it's first used.
 struct Ready {
-    api: Arc<ApiClient>,
-    key_passphrases: KeyPassphrases,
+    secret: Secret,
+    clients: BTreeMap<Way, Arc<ApiClient>>,
 }
 
 /// An account while the service runs.
 struct Live {
     keeper: Arc<Keeper>,
-    ready: Mutex<Arc<OnceCell<Ready>>>,
+    /// Held while its secret is read or stored, so that no session is lost.
+    ready: tokio::sync::Mutex<Option<Ready>>,
 }
 
 struct Pending {
     state: SignInState,
-    task: Option<tokio::task::AbortHandle>,
+    end: End,
+}
+
+/// How to give a sign-in up.
+enum End {
+    /// Nothing is left behind if the task just stops.
+    Stop(tokio::task::AbortHandle),
+    /// The task waits for the user here. When this is dropped it ends the
+    /// session that it may have.
+    Hang(mpsc::Sender<Typed>),
+}
+
+impl Drop for End {
+    fn drop(&mut self) {
+        if let Self::Stop(task) = self {
+            task.abort();
+        }
+    }
 }
 
 /// The service's state.
@@ -85,7 +106,7 @@ fn storage(error: impl std::fmt::Display) -> Failure {
     Failure::Storage(error.to_string())
 }
 
-fn from_api(error: ApiError) -> Failure {
+pub(crate) fn from_api(error: ApiError) -> Failure {
     match error {
         ApiError::Stopped(refusal) => Failure::Stopped(refusal),
         ApiError::LoginRequired => Failure::Stopped(Refusal::SignIn),
@@ -135,7 +156,7 @@ impl Hub {
     pub fn is_signing_in(&self) -> bool {
         lock(&self.sign_ins)
             .values()
-            .any(|pending| pending.state == SignInState::Waiting)
+            .any(|pending| !pending.state.is_over())
     }
 
     fn bring_up(&self, record: &Record) -> Arc<Live> {
@@ -151,7 +172,7 @@ impl Hub {
                 Guard::new(limits(record.service), record.guard.clone()),
                 listener,
             ),
-            ready: Mutex::default(),
+            ready: tokio::sync::Mutex::default(),
         });
         lock(&self.live).insert(record.id.clone(), Arc::clone(&live));
         live
@@ -226,6 +247,7 @@ impl Hub {
                 name: record.name.clone(),
                 email: record.email.clone(),
                 profile: record.profile.clone(),
+                ways: record.ways.clone(),
                 signed_in_at: record.signed_in_at,
                 state: record.guard.state,
                 waiting_until: Some(record.guard.wait_until / 1000).filter(|&until| until > now()),
@@ -284,67 +306,157 @@ impl Hub {
             .ok_or(Failure::Gone)
     }
 
-    /// The service's own client for an account. The first use reads the secret.
-    async fn ready<T>(&self, id: &AccountId, read: impl FnOnce(&Ready) -> T) -> Result<T, Failure> {
+    /// Uses the account's secret and clients. The first use reads the secret.
+    async fn ready<T>(
+        &self,
+        id: &AccountId,
+        read: impl FnOnce(&Ready) -> Result<T, Failure>,
+    ) -> Result<T, Failure> {
         let live = self.live(id)?;
-        let cell = Arc::clone(&*lock(&live.ready));
-        let ready = cell
-            .get_or_try_init(|| async {
-                let secret = self
-                    .config
-                    .secrets
-                    .load(id)
-                    .await
-                    .map_err(storage)?
-                    .ok_or(Failure::Stopped(Refusal::SignIn))?;
-                self.make_ready(id, &live, secret)
-            })
-            .await?;
-        Ok(read(ready))
+        let mut held = live.ready.lock().await;
+        if held.is_none() {
+            let secret = self.config.secrets.load(id).await.map_err(storage)?;
+            let secret = secret.ok_or(Failure::Stopped(Refusal::SignIn))?;
+            let mut clients = BTreeMap::new();
+            for &way in Way::ALL {
+                if let Some(session) = secret.session(way) {
+                    clients.insert(way, self.client(id, &live, way, session.clone())?);
+                }
+            }
+            *held = Some(Ready { secret, clients });
+        }
+        held.as_ref().map_or(Err(Failure::Gone), read)
     }
 
-    fn make_ready(&self, id: &AccountId, live: &Live, secret: Secret) -> Result<Ready, Failure> {
+    /// Where Proton is for sessions of a kind.
+    fn proton(&self, way: Way) -> &str {
+        match way {
+            Way::ProtonPage => &self.config.proton,
+            Way::Password => &self.config.proton_mail,
+        }
+    }
+
+    /// The service's own client for one of an account's sessions.
+    fn client(
+        &self,
+        id: &AccountId,
+        live: &Live,
+        way: Way,
+        session: Session,
+    ) -> Result<Arc<ApiClient>, Failure> {
         let gate = HubGate {
             hub: self.itself.clone(),
             service: Service::Proton,
             keeper: Arc::clone(&live.keeper),
+            session: Some((id.clone(), way)),
         };
-        let api = ApiClient::new(
-            ApiClientConfig::new(self.config.proton.clone()),
-            Arc::new(gate),
-        )
-        .map_err(from_api)?;
-        api.set_session(Some(secret.session));
+        let api = ApiClient::new(way.client(self.proton(way)), Arc::new(gate)).map_err(from_api)?;
+        api.set_session(Some(session));
         api.set_session_saver(Arc::new(Saver {
-            secrets: self.config.secrets.clone(),
+            hub: self.itself.clone(),
             account: id.clone(),
-            key_passphrases: secret.key_passphrases.clone(),
+            way,
         }));
-        Ok(Ready {
-            api: Arc::new(api),
-            key_passphrases: secret.key_passphrases,
-        })
+        Ok(Arc::new(api))
     }
 
+    /// A client for an account, whichever session it has.
     async fn api(&self, id: &AccountId) -> Result<Arc<ApiClient>, Failure> {
-        self.ready(id, |ready| Arc::clone(&ready.api)).await
+        self.ready(id, |ready| {
+            let api = ready.clients.values().next().cloned();
+            api.ok_or(Failure::Stopped(Refusal::SignIn))
+        })
+        .await
+    }
+
+    /// Keeps a renewed session.
+    async fn keep(&self, id: &AccountId, way: Way, session: &Session) -> Result<(), Failure> {
+        let live = self.live(id)?;
+        let mut held = live.ready.lock().await;
+        let ready = held.as_mut().ok_or(Failure::Gone)?;
+        ready.secret.set_session(way, Some(session.clone()));
+        let secret = &ready.secret;
+        self.config.secrets.save(id, secret).await.map_err(storage)
+    }
+
+    /// One of an account's sessions ended. If it was the last, the account
+    /// needs a new sign-in, and this returns false. Else only the apps that
+    /// need it stop.
+    fn lose(&self, id: &AccountId, lost: Way) -> bool {
+        let mut told = None;
+        let others = self.change(|registry| {
+            let record = registry.get_mut(id).ok_or(Failure::Gone)?;
+            if record.ways.iter().all(|&way| way == lost) {
+                return Ok(false);
+            }
+            record.ways.retain(|&way| way != lost);
+            if record.notify {
+                told = Some(notices::session_ended(&record.name, lost));
+            }
+            Ok(true)
+        });
+        if !matches!(others, Ok(true)) {
+            return false;
+        }
+        tracing::info!(account = %id, way = ?lost, "one of the account's sessions ended");
+        if self.config.notices
+            && let Some((title, text)) = told
+        {
+            tokio::spawn(notices::show(title, text));
+        }
+        let (hub, id) = (self.itself.clone(), id.clone());
+        // Later: the session's own client may hold the secret now.
+        tokio::spawn(async move {
+            if let Some(hub) = hub.upgrade()
+                && let Err(error) = hub.forget_session(&id, lost).await
+            {
+                tracing::warn!(%error, "can't forget a session that ended");
+            }
+        });
+        true
+    }
+
+    async fn forget_session(&self, id: &AccountId, way: Way) -> Result<(), Failure> {
+        let live = self.live(id)?;
+        let mut held = live.ready.lock().await;
+        // Signed in anew meanwhile?
+        let is_back = lock(&self.registry)
+            .get(id)
+            .is_none_or(|record| record.ways.contains(&way));
+        let Some(ready) = held.as_mut().filter(|_| !is_back) else {
+            return Ok(());
+        };
+        ready.clients.remove(&way);
+        ready.secret.set_session(way, None);
+        let secret = &ready.secret;
+        self.config.secrets.save(id, secret).await.map_err(storage)
     }
 
     /// What an app needs to call the service itself.
-    pub async fn credentials(&self, id: &AccountId) -> Result<ProtonCredentials, Failure> {
+    pub async fn credentials(
+        &self,
+        app: App,
+        id: &AccountId,
+    ) -> Result<ProtonCredentials, Failure> {
         // Refused while the account is stopped, so that nothing starts on it.
         match self.live(id)?.keeper.read(|guard, _| guard.state()) {
             State::Active => {}
             State::SignIn => return Err(Refusal::SignIn.into()),
             State::Paused { reason, .. } => return Err(Refusal::Paused(reason).into()),
         }
-        let (session, key_passphrases) = self
+        let (way, session, key_passphrases) = self
             .ready(id, |ready| {
-                (ready.api.session(), ready.key_passphrases.clone())
+                let (way, api) = match app.way() {
+                    Some(way) => ready.clients.get_key_value(&way),
+                    None => ready.clients.first_key_value(),
+                }
+                .ok_or(Failure::NeedsSignIn(app))?;
+                Ok((*way, api.session(), ready.secret.key_passphrases.clone()))
             })
             .await?;
         Ok(ProtonCredentials {
-            base_url: self.config.proton.clone(),
+            way,
+            base_url: self.proton(way).to_owned(),
             session: tokens(&session.ok_or(Refusal::SignIn)?),
             key_passphrases,
         })
@@ -352,7 +464,15 @@ impl Hub {
 
     /// Newer tokens than `failed`. Several apps asking at once cost one call.
     pub async fn renew(&self, id: &AccountId, failed: &Tokens) -> Result<Tokens, Failure> {
-        let api = self.api(id).await?;
+        // The app's session, by its ID: an account can have two.
+        let api = self
+            .ready(id, |ready| {
+                let mut apis = ready.clients.values();
+                apis.find(|api| api.session().is_some_and(|s| s.uid == failed.uid))
+                    .cloned()
+                    .ok_or(Failure::Stopped(Refusal::SignIn))
+            })
+            .await?;
         let session = api
             .renewed_session(&failed.access_token)
             .await
@@ -360,59 +480,120 @@ impl Hub {
         Ok(tokens(&session))
     }
 
-    /// Begins a sign-in and watches it in the background.
+    /// Begins a sign-in on the service's page and watches it in the background.
     pub async fn begin_sign_in(&self, service: Service) -> Result<SignIn, Failure> {
-        // One at a time: an older one was given up.
-        for pending in lock(&self.sign_ins).values_mut() {
-            if let Some(task) = pending.task.take() {
-                task.abort();
-            }
-        }
-        lock(&self.sign_ins).clear();
-        let gate = HubGate {
-            hub: self.itself.clone(),
-            service,
-            keeper: self.sign_in_keeper(service),
-        };
-        let api = ApiClient::new(
-            ApiClientConfig::new(self.config.proton.clone()),
-            Arc::new(gate),
-        )
-        .map_err(from_api)?;
+        let api = self.sign_in_client(service, Way::ProtonPage)?;
         let login = BrowserLogin::start(&api).await.map_err(sign_in_failed)?;
         let sign_in = SignIn {
             id: new_id(),
             url: login.url().to_owned(),
             code: login.user_code().to_owned(),
         };
-        let hub = self.itself.clone();
-        let id = sign_in.id.clone();
         let poll = self.config.sign_in_poll;
         // Listed before the task runs, so the task always finds it.
-        let mut sign_ins = lock(&self.sign_ins);
-        let task = tokio::spawn(async move {
-            let approved = wait_for_approval(&login, &api, poll).await;
-            let Some(hub) = hub.upgrade() else { return };
-            let state = match approved {
-                Ok(passphrases) => match hub.add(service, &api, passphrases).await {
-                    Ok(account) => SignInState::Done(account),
-                    Err(failure) => SignInState::Failed(failure.to_string()),
-                },
-                Err(failure) => SignInState::Failed(failure.to_string()),
-            };
-            if let Some(pending) = lock(&hub.sign_ins).get_mut(&id) {
-                pending.state = state;
-            }
-            hub.changed.send_modify(|count| *count += 1);
-        });
-        sign_ins.insert(
+        let mut sign_ins = self.only_sign_in();
+        let task = tokio::spawn(end_sign_in(
+            self.itself.clone(),
             sign_in.id.clone(),
-            Pending {
-                state: SignInState::Waiting,
-                task: Some(task.abort_handle()),
+            async move |hub: Weak<Self>| {
+                let passphrases = wait_for_approval(&login, &api, poll).await?;
+                let hub = hub.upgrade().ok_or(Failure::Gone)?;
+                let user = api.user().await.map_err(from_api)?;
+                let addresses = api.addresses().await.map_err(from_api)?;
+                // An account whose keys stay closed is no use to any app.
+                let _keys =
+                    proton_auth::unlock(&user, &addresses, &passphrases).map_err(sign_in_failed)?;
+                let session = api.session().ok_or(Refusal::SignIn)?;
+                hub.add(Way::ProtonPage, session, &user, &addresses, passphrases)
+                    .await
             },
-        );
+        ));
+        let pending = Pending {
+            state: SignInState::Waiting,
+            end: End::Stop(task.abort_handle()),
+        };
+        sign_ins.insert(sign_in.id.clone(), pending);
         Ok(sign_in)
+    }
+
+    /// Signs in with the password, in the background. Returns the sign-in's ID.
+    pub fn sign_in_with_password(&self, address: &str, password: Typed) -> Result<String, Failure> {
+        let address = address.trim().to_owned();
+        if address.is_empty() || password.0.is_empty() {
+            return Err(Failure::Invalid(
+                "Type the address and the password.".to_owned(),
+            ));
+        }
+        let id = new_id();
+        let (sender, answers) = mpsc::channel(1);
+        let mut sign_ins = self.only_sign_in();
+        let user = PasswordUser {
+            id: id.clone(),
+            answers,
+        };
+        tokio::spawn(end_sign_in(
+            self.itself.clone(),
+            id.clone(),
+            async move |hub: Weak<Self>| {
+                let hub = hub.upgrade().ok_or(Failure::Gone)?;
+                password::sign_in(&hub, user, &address, password).await
+            },
+        ));
+        let pending = Pending {
+            state: SignInState::Waiting,
+            end: End::Hang(sender),
+        };
+        sign_ins.insert(id.clone(), pending);
+        Ok(id)
+    }
+
+    /// Passes on what the user typed for a sign-in that waits for it.
+    pub fn answer_sign_in(&self, id: &str, answer: Typed) -> Result<(), Failure> {
+        let mut sign_ins = lock(&self.sign_ins);
+        let pending = sign_ins.get_mut(id).ok_or(Failure::Gone)?;
+        match (&pending.state, &pending.end) {
+            (
+                SignInState::HumanCheck { .. }
+                | SignInState::Code { .. }
+                | SignInState::SecondPassword { .. },
+                End::Hang(sender),
+            ) => {
+                sender.try_send(answer).map_err(|_| Failure::Gone)?;
+                pending.state = SignInState::Waiting;
+                Ok(())
+            }
+            _ => Err(Failure::Invalid(
+                "The sign-in does not wait for an answer.".to_owned(),
+            )),
+        }
+    }
+
+    /// Gives up any older sign-in: there is one at a time.
+    fn only_sign_in(&self) -> MutexGuard<'_, HashMap<String, Pending>> {
+        let mut sign_ins = lock(&self.sign_ins);
+        sign_ins.clear();
+        sign_ins
+    }
+
+    /// Says how a sign-in goes. False if it was given up.
+    pub(crate) fn show_sign_in(&self, id: &str, state: SignInState) -> bool {
+        let mut sign_ins = lock(&self.sign_ins);
+        let Some(pending) = sign_ins.get_mut(id) else {
+            return false;
+        };
+        pending.state = state;
+        true
+    }
+
+    /// A client without a session, for signing in.
+    pub(crate) fn sign_in_client(&self, service: Service, way: Way) -> Result<ApiClient, Failure> {
+        let gate = HubGate {
+            hub: self.itself.clone(),
+            service,
+            keeper: self.sign_in_keeper(service),
+            session: None,
+        };
+        ApiClient::new(way.client(self.proton(way)), Arc::new(gate)).map_err(from_api)
     }
 
     /// The keeper for sign-ins. A paused one is replaced: the user trying again
@@ -439,62 +620,37 @@ impl Hub {
 
     /// Gives a sign-in up.
     pub fn cancel_sign_in(&self, id: &str) {
-        if let Some(Pending {
-            task: Some(task), ..
-        }) = lock(&self.sign_ins).remove(id)
-        {
-            task.abort();
-        }
+        lock(&self.sign_ins).remove(id);
     }
 
-    /// Adds the account that was signed in to, or renews its sign-in.
-    async fn add(
+    /// Adds the account that was signed in to, or renews its sign-in. Its keys
+    /// are known to open.
+    pub(crate) async fn add(
         &self,
-        service: Service,
-        api: &ApiClient,
+        way: Way,
+        session: Session,
+        user: &User,
+        addresses: &[Address],
         key_passphrases: KeyPassphrases,
     ) -> Result<AccountId, Failure> {
-        let user = api.user().await.map_err(from_api)?;
-        let addresses = api.addresses().await.map_err(from_api)?;
-        // An account whose keys stay closed is no use to any app.
-        let _keys = proton_auth::unlock(&user, &addresses, &key_passphrases)
-            .map_err(|error| Failure::Service(error.to_string()))?;
+        let service = Service::Proton;
         let first = addresses.first();
         let email = first.map_or_else(|| user.name.clone(), |address| address.email.clone());
         let display_name = first
             .and_then(|address| address.display_name.clone())
             .unwrap_or_default();
-        let session = api.session().ok_or(Refusal::SignIn)?;
-        let secret = Secret {
-            session,
-            key_passphrases,
-        };
+        let profile = profile(user, display_name);
 
         let known = lock(&self.registry)
             .accounts
             .iter()
             .find(|record| record.service == service && record.user == user.id)
-            .map(|record| record.id.clone());
-        let id = known.clone().unwrap_or_else(|| AccountId(new_id()));
-        self.config
-            .secrets
-            .save(&id, &secret)
-            .await
-            .map_err(storage)?;
-        let profile = profile(&user, display_name);
-        if known.is_some() {
-            self.change(|registry| {
-                let record = registry.get_mut(&id).ok_or(Failure::Gone)?;
-                record.email = email;
-                record.profile = profile;
-                record.signed_in_at = now();
-                Ok(())
-            })?;
-            let live = self.live(&id)?;
-            // The next use reads the new sign-in.
-            *lock(&live.ready) = Arc::default();
-            live.keeper.signed_in();
-        } else {
+            .cloned();
+        let Some(known) = known else {
+            let id = AccountId(new_id());
+            let secret = Secret::new(way, session, key_passphrases);
+            let saved = self.config.secrets.save(&id, &secret).await;
+            saved.map_err(storage)?;
             let record = Record {
                 id: id.clone(),
                 service,
@@ -502,9 +658,10 @@ impl Hub {
                 name: email.clone(),
                 email,
                 profile,
+                ways: vec![way],
                 signed_in_at: now(),
                 in_combined: true,
-                apps: App::USERS.to_vec(),
+                apps: way.apps().collect(),
                 notify: true,
                 guard: Saved::default(),
             };
@@ -513,7 +670,48 @@ impl Hub {
                 registry.accounts.push(record);
                 Ok(())
             })?;
+            return Ok(id);
+        };
+
+        let id = known.id;
+        let live = self.live(&id)?;
+        {
+            let mut held = live.ready.lock().await;
+            let before = match held.as_ref() {
+                Some(ready) => Some(ready.secret.clone()),
+                None => self.config.secrets.load(&id).await.map_err(storage)?,
+            };
+            let mut secret = Secret::new(way, session.clone(), key_passphrases);
+            // Its other session goes on, if it still has one.
+            for other in known.ways.into_iter().filter(|&other| other != way) {
+                let session = before.as_ref().and_then(|before| before.session(other));
+                secret.set_session(other, session.cloned());
+            }
+            let saved = self.config.secrets.save(&id, &secret).await;
+            saved.map_err(storage)?;
+            if let Some(ready) = held.as_mut() {
+                // The other session's client stays: it may be renewing it now.
+                ready.secret = secret;
+                let client = self.client(&id, &live, way, session)?;
+                ready.clients.insert(way, client);
+            }
         }
+        self.change(|registry| {
+            let record = registry.get_mut(&id).ok_or(Failure::Gone)?;
+            record.email = email;
+            record.profile = profile;
+            record.signed_in_at = now();
+            if !record.ways.contains(&way) {
+                record.ways.push(way);
+                record.ways.sort_unstable();
+                // The user signed in for these apps.
+                record.apps.extend(way.apps());
+                record.apps.sort_unstable();
+                record.apps.dedup();
+            }
+            Ok(())
+        })?;
+        live.keeper.signed_in();
         Ok(id)
     }
 
@@ -621,10 +819,16 @@ impl Hub {
     /// but its session stays open there until the user ends it.
     pub async fn sign_out(&self, id: &AccountId) -> Result<bool, Failure> {
         self.live(id)?;
-        let ended = match self.api(id).await {
-            Ok(api) => api.logout().await.is_ok(),
-            Err(_) => false,
-        };
+        let apis = self
+            .ready(id, |ready| {
+                Ok(ready.clients.values().cloned().collect::<Vec<_>>())
+            })
+            .await
+            .unwrap_or_default();
+        let mut ended = !apis.is_empty();
+        for api in apis {
+            ended &= api.logout().await.is_ok();
+        }
         self.config.secrets.remove(id).await.map_err(storage)?;
         self.change(|registry| {
             registry.accounts.retain(|record| &record.id != id);
@@ -633,6 +837,22 @@ impl Hub {
         })?;
         lock(&self.live).remove(id);
         Ok(ended)
+    }
+}
+
+/// Runs a sign-in to its end, and says how it went.
+async fn end_sign_in(
+    hub: Weak<Hub>,
+    id: String,
+    sign_in: impl AsyncFnOnce(Weak<Hub>) -> Result<AccountId, Failure>,
+) {
+    let state = match sign_in(hub.clone()).await {
+        Ok(account) => SignInState::Done(account),
+        Err(failure) => SignInState::Failed(failure.to_string()),
+    };
+    if let Some(hub) = hub.upgrade() {
+        hub.show_sign_in(&id, state);
+        hub.changed.send_modify(|count| *count += 1);
     }
 }
 
@@ -656,8 +876,11 @@ async fn wait_for_approval(
     }
 }
 
-fn sign_in_failed(error: proton_auth::AuthError) -> Failure {
+pub(crate) fn sign_in_failed(error: proton_auth::AuthError) -> Failure {
     match error {
+        proton_auth::AuthError::Api(error) if error.is_wrong_password() => {
+            Failure::Service("Proton did not accept the address and password.".to_owned())
+        }
         proton_auth::AuthError::Api(error) => from_api(error),
         other => Failure::Service(other.to_string()),
     }
@@ -683,11 +906,14 @@ struct HubGate {
     hub: Weak<Hub>,
     service: Service,
     keeper: Arc<Keeper>,
+    /// Whose calls they are; a sign-in has no account yet.
+    session: Option<(AccountId, Way)>,
 }
 
 struct HubPass {
     hub: Weak<Hub>,
     service: Service,
+    session: Option<(AccountId, Way)>,
     leave: Leave,
 }
 
@@ -698,15 +924,25 @@ impl Gate for HubGate {
             leave: self.keeper.admit(kind, call).await?,
             hub: self.hub.clone(),
             service: self.service,
+            session: self.session.clone(),
         }))
     }
 }
 
 #[async_trait]
 impl Pass for HubPass {
-    async fn finish(self: Box<Self>, answer: Answer) {
+    async fn finish(self: Box<Self>, mut answer: Answer) {
         match self.hub.upgrade() {
-            Some(hub) => hub.settle(self.service, self.leave, &answer),
+            Some(hub) => {
+                if answer.sign == Sign::SignInAgain
+                    && let Some((id, way)) = &self.session
+                    && hub.lose(id, *way)
+                {
+                    // The account's other session goes on.
+                    answer.sign = Sign::Ordinary;
+                }
+                hub.settle(self.service, self.leave, &answer);
+            }
             None => self.leave.end(&answer),
         }
     }
@@ -715,9 +951,9 @@ impl Pass for HubPass {
 /// Stores every renewed session before it's used: the old refresh token is
 /// dead by then.
 struct Saver {
-    secrets: Secrets,
+    hub: Weak<Hub>,
     account: AccountId,
-    key_passphrases: KeyPassphrases,
+    way: Way,
 }
 
 impl SessionSaver for Saver {
@@ -726,14 +962,113 @@ impl SessionSaver for Saver {
         session: &'a Session,
     ) -> Pin<Box<dyn Future<Output = Result<(), String>> + Send + 'a>> {
         Box::pin(async move {
-            let secret = Secret {
-                session: session.clone(),
-                key_passphrases: self.key_passphrases.clone(),
-            };
-            self.secrets
-                .save(&self.account, &secret)
+            let hub = self.hub.upgrade().ok_or("the service ends")?;
+            hub.keep(&self.account, self.way, session)
                 .await
                 .map_err(|error| error.to_string())
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::TestService;
+
+    fn open(folder: &std::path::Path) -> Arc<Hub> {
+        Hub::open(TestService::config(folder)).expect("opens")
+    }
+
+    fn session(uid: &str) -> Session {
+        Session {
+            uid: uid.to_owned(),
+            access_token: format!("access of {uid}"),
+            refresh_token: "refresh".to_owned(),
+        }
+    }
+
+    fn user() -> User {
+        let user = serde_json::json!({ "ID": "someone", "Name": "someone@example.org" });
+        serde_json::from_value(user).expect("a user")
+    }
+
+    async fn sign_in(hub: &Hub, way: Way, uid: &str) -> AccountId {
+        hub.add(way, session(uid), &user(), &[], KeyPassphrases::default())
+            .await
+            .expect("is added")
+    }
+
+    async fn uid(hub: &Hub, app: App, id: &AccountId) -> Result<String, Failure> {
+        let credentials = hub.credentials(app, id).await?;
+        Ok(credentials.session.uid.clone())
+    }
+
+    #[tokio::test]
+    async fn an_account_holds_a_session_for_each_way() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let hub = open(folder.path());
+        let id = sign_in(&hub, Way::Password, "one").await;
+        assert_eq!(hub.list(App::Accounts)[0].apps, [App::Mail, App::Calendar]);
+        assert_eq!(uid(&hub, App::Mail, &id).await, Ok("one".to_owned()));
+        assert_eq!(
+            uid(&hub, App::Drive, &id).await,
+            Err(Failure::NeedsSignIn(App::Drive))
+        );
+
+        // The other way: the same account, for more apps.
+        hub.set_access(&id, App::Mail, false).expect("sets");
+        assert_eq!(sign_in(&hub, Way::ProtonPage, "two").await, id);
+        let listed = &hub.list(App::Accounts)[0];
+        assert_eq!(listed.ways, Way::ALL);
+        assert_eq!(listed.apps, [App::Drive, App::Calendar], "Mail stays off");
+        assert_eq!(uid(&hub, App::Drive, &id).await, Ok("two".to_owned()));
+        assert_eq!(uid(&hub, App::Calendar, &id).await, Ok("one".to_owned()));
+
+        // Signing in again replaces only that session, also after a restart.
+        sign_in(&hub, Way::Password, "three").await;
+        drop(hub);
+        let hub = open(folder.path());
+        assert_eq!(uid(&hub, App::Drive, &id).await, Ok("two".to_owned()));
+        assert_eq!(uid(&hub, App::Calendar, &id).await, Ok("three".to_owned()));
+        let credentials = hub.credentials(App::Calendar, &id).await;
+        assert_eq!(credentials.expect("may").way, Way::Password);
+    }
+
+    #[tokio::test]
+    async fn a_session_that_ends_stops_only_its_own_apps() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let hub = open(folder.path());
+        let id = sign_in(&hub, Way::ProtonPage, "one").await;
+        sign_in(&hub, Way::Password, "two").await;
+        uid(&hub, App::Mail, &id).await.expect("may");
+
+        assert!(hub.lose(&id, Way::Password), "the other goes on");
+        hub.forget_session(&id, Way::Password)
+            .await
+            .expect("forgets");
+        assert_eq!(
+            uid(&hub, App::Mail, &id).await,
+            Err(Failure::NeedsSignIn(App::Mail))
+        );
+        uid(&hub, App::Drive, &id).await.expect("goes on");
+        let stored = hub.config.secrets.load(&id).await.expect("reads");
+        assert!(stored.is_some_and(|secret| secret.session(Way::Password).is_none()));
+        assert!(!hub.lose(&id, Way::ProtonPage), "it was the last");
+    }
+
+    #[tokio::test]
+    async fn a_renewed_session_is_stored_beside_the_other() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let hub = open(folder.path());
+        let id = sign_in(&hub, Way::ProtonPage, "one").await;
+        sign_in(&hub, Way::Password, "two").await;
+        uid(&hub, App::Mail, &id).await.expect("may");
+        let mut renewed = session("two");
+        renewed.refresh_token = "newer".to_owned();
+        hub.keep(&id, Way::Password, &renewed).await.expect("keeps");
+        let stored = hub.config.secrets.load(&id).await.expect("reads");
+        let stored = stored.expect("is there");
+        assert!(stored.session(Way::Password) == Some(&renewed));
+        assert!(stored.session(Way::ProtonPage) == Some(&session("one")));
     }
 }

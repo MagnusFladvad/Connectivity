@@ -55,7 +55,7 @@ The [Drive SDK guidelines](https://github.com/ProtonDriveApps/sdk#usage-guidelin
 
 ### Sign-in with the password
 
-The sign-in in the browser gives a session that may only read Drive, so Mail and Calendar need this one. No app of ours uses it yet. The steps are from [go-proton-api](https://github.com/ProtonMail/go-proton-api), which Proton Mail Bridge signs in with (Read 2026-12-26):
+The sign-in in the browser gives a session that may only read Drive, so Mail and Calendar need this one. [Accounts](../accounts.md#two-ways-to-sign-in) signs in this way for them. The steps are from [go-proton-api](https://github.com/ProtonMail/go-proton-api), which Proton Mail Bridge signs in with (Read 2026-12-26):
 
 1. POST `auth/v4/info` with `Username`. The answer has `Version`, `Modulus` (signed by Proton), `ServerEphemeral`, `Salt` and `SRPSession`.
 2. The app works out a proof of the password (SRP). The password itself is never sent.
@@ -76,7 +76,7 @@ Tested 2026-12-26, one sign-in on the test account (free, no second step at sign
 | `core/v4/keys/salts` | Answered, and the password opens the keys |
 | DELETE `auth/v4` | Answered |
 
-This session may do nearly everything in the account, so it needs more care than the browser's. Not tested: an account with a second step or a second password, a wrong password, and how long the session lasts.
+This session may do nearly everything in the account, so it needs more care than the browser's. Not tested: an account with a second step (POST `auth/v4/2fa` with `TwoFactorCode`) or a second password, a wrong password, and how long the session lasts.
 
 How to run the test: [Testing](../testing.md#a-sign-in-with-the-password).
 

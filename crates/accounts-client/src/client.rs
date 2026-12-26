@@ -12,7 +12,7 @@ use tokio::net::UnixStream;
 use crate::protocol::{History, Tokens};
 use crate::{
     AccountId, AccountInfo, App, Ask, Failure, ProtonCredentials, Request, Service, SignIn,
-    SignInState, read_line, socket_path, write_line,
+    SignInState, Typed, read_line, socket_path, write_line,
 };
 
 /// The program that runs the service.
@@ -167,6 +167,25 @@ impl Accounts {
     /// Begins a sign-in. Open its page, then ask [`Accounts::sign_in_state`].
     pub async fn begin_sign_in(&self, service: Service) -> Result<SignIn, Failure> {
         self.ask(Request::BeginSignIn(service)).await
+    }
+
+    /// Signs in with the password, and returns the sign-in's ID. Then ask
+    /// [`Accounts::sign_in_state`], and [answer](Accounts::answer_sign_in) what
+    /// it needs.
+    pub async fn sign_in_with_password(
+        &self,
+        address: &str,
+        password: Typed,
+    ) -> Result<String, Failure> {
+        let address = address.to_owned();
+        self.ask(Request::SignInWithPassword { address, password })
+            .await
+    }
+
+    /// Gives a sign-in what it waits for.
+    pub async fn answer_sign_in(&self, sign_in: &str, answer: Typed) -> Result<(), Failure> {
+        let id = sign_in.to_owned();
+        self.ask(Request::AnswerSignIn { id, answer }).await
     }
 
     /// How a sign-in goes. Asking costs no call to the service.
