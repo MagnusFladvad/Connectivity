@@ -1,4 +1,4 @@
-//! Signing in through the browser, and signing out (docs/apis/proton.md).
+//! Signing in through the browser or with the password, and signing out (docs/apis/proton.md).
 
 use reqwest::Method;
 use serde::Deserialize;
@@ -41,6 +41,112 @@ impl std::fmt::Debug for ForkedSession {
     }
 }
 
+/// Answer to `POST auth/v4/info`: what a password proof is made from.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct PasswordQuestion {
+    /// How the password is hashed.
+    pub version: u8,
+    /// The modulus, signed by Proton.
+    pub modulus: String,
+    /// The server's half of the exchange (base64).
+    pub server_ephemeral: String,
+    /// The password's salt (base64).
+    pub salt: String,
+    /// Which exchange the proof belongs to.
+    #[serde(rename = "SRPSession")]
+    pub srp_session: String,
+}
+
+/// Answer to `POST auth/v4`: a session, once the password proof was accepted.
+#[derive(Clone, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct PasswordSession {
+    /// Session ID.
+    #[serde(rename = "UID")]
+    pub uid: String,
+    /// Bearer token.
+    pub access_token: String,
+    /// Refresh token.
+    pub refresh_token: String,
+    /// Shows that the server knows the password's verifier (base64).
+    pub server_proof: String,
+    /// What the session may do, separated by spaces.
+    #[serde(default)]
+    pub scope: String,
+    /// The second step, if the account has one.
+    #[serde(rename = "2FA", default)]
+    pub second_step: SecondStep,
+    /// 2 if a second password opens the keys.
+    #[serde(default)]
+    pub password_mode: u8,
+}
+
+impl std::fmt::Debug for PasswordSession {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PasswordSession")
+            .field("scope", &self.scope)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Whether a sign-in needs a second step, as go-proton-api's `TwoFAStatus`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct SecondStep {
+    /// 0 for none, else which kinds the account has.
+    #[serde(default)]
+    pub enabled: u8,
+}
+
+impl SecondStep {
+    /// Whether there is one.
+    #[must_use]
+    pub fn is_needed(self) -> bool {
+        self.enabled != 0
+    }
+
+    /// Whether a code from an authenticator app will do. The other kind is a
+    /// security key.
+    #[must_use]
+    pub fn takes_code(self) -> bool {
+        self.enabled & 1 != 0
+    }
+}
+
+/// Proton's question whether a person is there (code 9001). The user answers
+/// it on [Proton's own page](HumanCheck::url), and the call is then sent again
+/// with it.
+#[derive(Clone, Deserialize, PartialEq, Eq)]
+pub struct HumanCheck {
+    /// Ways to answer, such as `captcha`.
+    #[serde(rename = "HumanVerificationMethods")]
+    pub methods: Vec<String>,
+    /// Which question it is.
+    #[serde(rename = "HumanVerificationToken")]
+    pub token: String,
+}
+
+impl std::fmt::Debug for HumanCheck {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HumanCheck")
+            .field("methods", &self.methods)
+            .finish_non_exhaustive()
+    }
+}
+
+impl HumanCheck {
+    /// The page where the user answers it.
+    #[must_use]
+    pub fn url(&self) -> String {
+        format!(
+            "https://verify.proton.me/?methods={}&token={}",
+            encode_uri_component(&self.methods.join(",")),
+            encode_uri_component(&self.token)
+        )
+    }
+}
+
 #[derive(Deserialize)]
 struct Empty {}
 
@@ -72,6 +178,51 @@ impl ApiClient {
         }
     }
 
+    /// `POST auth/v4/info`: asks what to prove the password with. Never retried.
+    pub async fn password_question(&self, username: &str) -> Result<PasswordQuestion, ApiError> {
+        let body = Body::json(&serde_json::json!({ "Username": username }))?;
+        self.call(Method::POST, "auth/v4/info", body, Auth::Password)
+            .await
+    }
+
+    /// `POST auth/v4`: signs in with a password proof. Never retried. The
+    /// caller must check [`PasswordSession::server_proof`] before it uses the
+    /// session. `check` is a human check that the user has passed.
+    pub async fn password_sign_in(
+        &self,
+        username: &str,
+        srp_session: &str,
+        client_ephemeral: &str,
+        client_proof: &str,
+        check: Option<&HumanCheck>,
+    ) -> Result<PasswordSession, ApiError> {
+        let mut body = Body::json(&serde_json::json!({
+            "Username": username,
+            "ClientEphemeral": client_ephemeral,
+            "ClientProof": client_proof,
+            "SRPSession": srp_session,
+        }))?;
+        if let (Body::Json(json), Some(check)) = (&mut body, check) {
+            body = Body::Checked(std::mem::take(json), check.clone());
+        }
+        self.call(Method::POST, "auth/v4", body, Auth::Password)
+            .await
+    }
+
+    /// `POST auth/v4/2fa`: the second step, with a code from an authenticator
+    /// app. Returns whether Proton took it (code 8002 if not). Never retried.
+    pub async fn second_step(&self, code: &str) -> Result<bool, ApiError> {
+        let body = Body::json(&serde_json::json!({ "TwoFactorCode": code }))?;
+        let answer: Result<Empty, _> = self
+            .call(Method::POST, "auth/v4/2fa", body, Auth::SecondStep)
+            .await;
+        match answer {
+            Ok(_) => Ok(true),
+            Err(error) if error.is_wrong_password() => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
     /// `DELETE auth/v4`: ends the session on Proton's side, then forgets it.
     pub async fn logout(&self) -> Result<(), ApiError> {
         let result: Result<Empty, ApiError> = self.delete("auth/v4").await;
@@ -93,4 +244,40 @@ pub fn encode_uri_component(text: &str) -> String {
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_human_check_is_read_and_leads_to_protons_page() {
+        // The shape in the tests of Proton's `go-proton-api`.
+        let error = ApiError::Api {
+            status: 422,
+            code: 9001,
+            message: String::new(),
+            details: Some(serde_json::json!({
+                "HumanVerificationMethods": ["captcha", "email"],
+                "HumanVerificationToken": "a&b",
+            })),
+        };
+        let check = error.human_check().expect("a check");
+        assert_eq!(
+            check.url(),
+            "https://verify.proton.me/?methods=captcha%2cemail&token=a%26b"
+        );
+        assert!(!format!("{check:?}").contains("a&b"));
+        assert!(ApiError::Http { status: 422 }.human_check().is_none());
+    }
+
+    #[test]
+    fn a_code_fits_unless_there_is_only_a_security_key() {
+        let steps = [0, 1, 2, 3].map(|enabled| SecondStep { enabled });
+        assert_eq!(steps.map(SecondStep::is_needed), [false, true, true, true]);
+        assert_eq!(
+            steps.map(SecondStep::takes_code),
+            [false, true, false, true]
+        );
+    }
 }

@@ -469,6 +469,9 @@ pub fn TextField(
     /// What is wrong with the text.
     #[props(default)]
     error: Option<String>,
+    /// Hides what is typed: for the password of an account.
+    #[props(default)]
+    hidden: bool,
     /// Gets the focus when it appears.
     #[props(default)]
     focus: bool,
@@ -488,8 +491,8 @@ pub fn TextField(
             input {
                 class: "input",
                 id: "{id}",
-                r#type: kind,
-                autocomplete: "off",
+                r#type: if hidden { "password" } else { kind },
+                autocomplete: if hidden { "current-password" } else { "off" },
                 value: "{value}",
                 "aria-invalid": if error.is_some() { "true" },
                 "aria-describedby": if error.is_some() { error_id.clone() } else if hint.is_some() { hint_id.clone() },

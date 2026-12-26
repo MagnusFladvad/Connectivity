@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use accounts_client::AccountId;
+use accounts_client::{AccountId, Way};
 use proton_api::Session;
 use proton_auth::KeyPassphrases;
 use serde::{Deserialize, Serialize};
@@ -12,12 +12,44 @@ use zeroize::Zeroizing;
 use crate::files;
 
 /// What a Proton account needs between runs. Never the password.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Secret {
-    /// The session, with the refresh token.
-    pub session: Session,
+    /// The session from the Proton page, with its refresh token.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    session: Option<Session>,
+    /// The session made with the password, with its refresh token.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    password_session: Option<Session>,
     /// What opens the account's keys.
     pub key_passphrases: KeyPassphrases,
+}
+
+impl Secret {
+    /// What a first sign-in gives.
+    pub fn new(way: Way, session: Session, key_passphrases: KeyPassphrases) -> Self {
+        let mut secret = Self {
+            key_passphrases,
+            ..Self::default()
+        };
+        secret.set_session(way, Some(session));
+        secret
+    }
+
+    /// The session made in one way.
+    pub fn session(&self, way: Way) -> Option<&Session> {
+        match way {
+            Way::ProtonPage => self.session.as_ref(),
+            Way::Password => self.password_session.as_ref(),
+        }
+    }
+
+    /// Replaces or forgets the session made in one way.
+    pub fn set_session(&mut self, way: Way, session: Option<Session>) {
+        match way {
+            Way::ProtonPage => self.session = session,
+            Way::Password => self.password_session = session,
+        }
+    }
 }
 
 /// Why a sign-in could not be stored or read.
@@ -114,4 +146,33 @@ impl Secrets {
 
 fn file(folder: &std::path::Path, account: &AccountId) -> PathBuf {
     folder.join(format!("{account}.json"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn session(uid: &str) -> Session {
+        Session {
+            uid: uid.to_owned(),
+            access_token: "access".to_owned(),
+            refresh_token: "refresh".to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_secret_from_an_earlier_version_is_read() {
+        let stored = r#"{"session":{"uid":"one","access_token":"a","refresh_token":"r"},
+            "key_passphrases":{}}"#;
+        let mut secret: Secret = serde_json::from_str(stored).expect("is read");
+        let uid = |secret: &Secret, way| secret.session(way).map(|s| s.uid.clone());
+        assert_eq!(uid(&secret, Way::ProtonPage).as_deref(), Some("one"));
+        assert_eq!(uid(&secret, Way::Password), None);
+
+        secret.set_session(Way::Password, Some(session("two")));
+        let stored = serde_json::to_vec(&secret).expect("is written");
+        let secret: Secret = serde_json::from_slice(&stored).expect("is read");
+        assert_eq!(uid(&secret, Way::ProtonPage).as_deref(), Some("one"));
+        assert_eq!(uid(&secret, Way::Password).as_deref(), Some("two"));
+    }
 }

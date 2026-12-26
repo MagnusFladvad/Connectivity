@@ -5,7 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use account_guard::Saved;
-use accounts_client::{AccountId, App, Profile, Service};
+use accounts_client::{AccountId, App, Profile, Service, Way};
 use serde::{Deserialize, Serialize};
 
 use crate::files;
@@ -26,6 +26,10 @@ pub struct Record {
     pub email: String,
     /// Its profile, as last seen.
     pub profile: Profile,
+    /// The ways it is signed in. Before there were two, all were on Proton's
+    /// page.
+    #[serde(default = "on_the_proton_page")]
+    pub ways: Vec<Way>,
     /// When it was signed in to (Unix seconds).
     pub signed_in_at: u64,
     /// Whether it's in combined views.
@@ -36,6 +40,10 @@ pub struct Record {
     pub notify: bool,
     /// Its protection: a pause survives a restart.
     pub guard: Saved,
+}
+
+fn on_the_proton_page() -> Vec<Way> {
+    vec![Way::ProtonPage]
 }
 
 /// The accounts in the user's order, and which one each app uses for new things.

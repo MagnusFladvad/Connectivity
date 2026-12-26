@@ -161,6 +161,18 @@ pub struct Address {
     pub keys: Vec<AddressKey>,
 }
 
+/// What the key password of a user key is made with, beside the password.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct KeySalt {
+    /// Key ID.
+    #[serde(rename = "ID")]
+    pub id: String,
+    /// The salt in base64; missing for keys the password doesn't open.
+    #[serde(rename = "KeySalt")]
+    pub salt: Option<String>,
+}
+
 /// A public key of some address (for checking signatures).
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "PascalCase")]
@@ -256,6 +268,12 @@ struct AddressesResponse {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
+struct KeySaltsResponse {
+    key_salts: Vec<KeySalt>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
 struct PublicKeysResponse {
     address: Option<PublicKeyList>,
     unverified: Option<PublicKeyList>,
@@ -294,6 +312,12 @@ impl ApiClient {
             .get::<AddressesResponse>("core/v4/addresses")
             .await?
             .addresses)
+    }
+
+    /// `GET core/v4/keys/salts`. Proton answers only just after a sign-in.
+    pub async fn key_salts(&self) -> Result<Vec<KeySalt>, ApiError> {
+        let answer: KeySaltsResponse = self.get("core/v4/keys/salts").await?;
+        Ok(answer.key_salts)
     }
 
     /// `GET core/v4/keys/all?InternalOnly=1&Email=…`: public keys of an address that isn't the

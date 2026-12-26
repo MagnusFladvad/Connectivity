@@ -2,6 +2,7 @@
 //! there is no account, or when Proton can't be reached. The accounts are made
 //! up, and nothing here is sent anywhere.
 
+use accounts_client::Way;
 use app_mcp::Tools;
 use app_testkit::{Page, Scheme, Site};
 use connectivity_accounts::TestService;
@@ -95,6 +96,23 @@ async fn every_page_says_that_the_service_cannot_be_reached() {
     page.click("button", "two@example.org").await;
     page.see("list", "two@example.org").await;
     page.check("another account").await;
+}
+
+#[tokio::test]
+async fn an_account_without_the_sign_in_for_mail_says_so() {
+    const NEEDS: &str = "Mail needs a sign-in with your password. Open Accounts to do that.";
+    let folder = tempfile::tempdir().expect("a folder");
+    let ways = [Way::ProtonPage];
+    TestService::add_account_with(folder.path(), "one@example.org", &ways).await;
+    let service = TestService::start(folder.path());
+    let setup = Setup { service, folder };
+    let said = setup.fails(&["folders"]).await;
+    assert!(said.contains(NEEDS), "{said}");
+    let (_site, page) = setup.open(Scheme::Light).await;
+    page.see("button", "New message").await;
+    page.click("button", "Show details").await;
+    page.read(NEEDS).await;
+    page.check("a missing sign-in").await;
 }
 
 #[tokio::test]

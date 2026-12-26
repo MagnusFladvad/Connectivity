@@ -19,6 +19,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tokio::sync::watch;
 
+use crate::auth::HumanCheck;
 use crate::error::{ApiError, ErrorBody, code};
 use crate::session::{Renewer, Session, SessionSaver};
 use crate::signs::{self, Setting};
@@ -30,6 +31,9 @@ const MAX_TRANSIENT_TRIES: u32 = 3;
 
 /// Proton's API for third-party Drive apps.
 pub const PROTON: &str = "https://drive-api.proton.me/";
+
+/// Proton's API for mail, which Proton Mail Bridge uses for all it does.
+pub const PROTON_MAIL: &str = "https://mail-api.proton.me/";
 
 /// Settings for [`ApiClient`].
 #[derive(Clone, Debug)]
@@ -83,6 +87,17 @@ impl ApiClientConfig {
             pin_certificates: true,
         }
     }
+
+    /// The settings for a session made with the password. Proton has no name
+    /// for apps like ours there: `Other` is what other people's projects say.
+    /// Our own name is in the user agent.
+    #[must_use]
+    pub fn for_password(base_url: impl Into<String>) -> Self {
+        Self {
+            app_version: "Other".to_owned(),
+            ..Self::new(base_url)
+        }
+    }
 }
 
 impl Default for ApiClientConfig {
@@ -98,12 +113,18 @@ pub(crate) enum Auth {
     Session,
     /// Login and refresh calls.
     None,
+    /// A sign-in with the password: no session, and sent only once.
+    Password,
+    /// The second step of one: with its session, and sent only once.
+    SecondStep,
 }
 
 /// What a request sends.
 pub(crate) enum Body {
     Empty,
     Json(Vec<u8>),
+    /// JSON, with the human check that the user passed for it.
+    Checked(Vec<u8>, HumanCheck),
     /// The single-request small upload: JSON `Metadata`, an optional block and
     /// an optional thumbnail.
     SmallUpload {
@@ -215,6 +236,12 @@ impl ApiClient {
             .await
     }
 
+    /// Reads any address, as Proton answers it. For live tests that record
+    /// what an answer holds; everything else uses the typed calls.
+    pub async fn read_raw(&self, path: &str) -> Result<serde_json::Value, ApiError> {
+        self.get(path).await
+    }
+
     pub(crate) async fn post<T: DeserializeOwned>(
         &self,
         path: &str,
@@ -293,6 +320,7 @@ impl ApiClient {
         let setting = match auth {
             Auth::Session => Setting::Call,
             Auth::None => Setting::SignIn,
+            Auth::Password | Auth::SecondStep => Setting::Password,
         };
         let label = call_label(path);
         let sort = Sort {
@@ -308,8 +336,10 @@ impl ApiClient {
         let mut refreshed = false;
         loop {
             let session = match auth {
-                Auth::Session => Some(self.session().ok_or(ApiError::LoginRequired)?),
-                Auth::None => None,
+                Auth::Session | Auth::SecondStep => {
+                    Some(self.session().ok_or(ApiError::LoginRequired)?)
+                }
+                Auth::None | Auth::Password => None,
             };
             let (status, bytes) = self
                 .send_with_retries(sort, |http| {
@@ -324,6 +354,14 @@ impl ApiClient {
                         Body::Empty => request,
                         Body::Json(json) => request
                             .header(CONTENT_TYPE, HeaderValue::from_static("application/json"))
+                            .body(json.clone()),
+                        Body::Checked(json, check) => request
+                            .header(CONTENT_TYPE, HeaderValue::from_static("application/json"))
+                            .header("x-pm-human-verification-token", &check.token)
+                            .header(
+                                "x-pm-human-verification-token-type",
+                                check.methods.join(","),
+                            )
                             .body(json.clone()),
                         Body::SmallUpload {
                             metadata,
@@ -487,6 +525,7 @@ impl ApiClient {
                     tracing::debug!(call = sort.label, ?status, ?sign, "answer");
                     pass.finish(answer).await;
                     match sign {
+                        _ if sort.setting == Setting::Password => {}
                         // The gate makes the next try wait, or refuses it.
                         Sign::Wait(_) => continue,
                         Sign::ServerError if !server_error_retried => {
@@ -503,6 +542,9 @@ impl ApiClient {
                     if pin_mismatch(&error) {
                         // Not worth retrying; handled like being offline.
                         return Err(ApiError::Network(crate::pins::MISMATCH.to_owned()));
+                    }
+                    if sort.setting == Setting::Password {
+                        return Err(no_answer(&error));
                     }
                     transient_tries += 1;
                     tracing::debug!(call = sort.label, transient_tries, "no answer");

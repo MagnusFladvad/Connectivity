@@ -29,5 +29,5 @@ pub use client::{Accounts, Watcher};
 pub use paths::socket_path;
 pub use protocol::{
     AccountId, AccountInfo, App, Ask, Failure, Profile, ProtonCredentials, Request, Service,
-    SignIn, SignInState, Tokens, read_line, write_line,
+    SignIn, SignInState, Tokens, Typed, Way, read_line, write_line,
 };

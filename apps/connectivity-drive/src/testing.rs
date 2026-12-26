@@ -1,7 +1,7 @@
 //! Items for the unit tests.
 
 use account_guard::State;
-use accounts_client::{AccountId, AccountInfo, Profile, Service};
+use accounts_client::{AccountId, AccountInfo, Profile, Service, Way};
 
 use crate::{Item, ItemId, Kind};
 
@@ -34,6 +34,7 @@ pub(crate) fn account(name: &str) -> AccountInfo {
         email: format!("{name}@example.org"),
         profile: Profile::default(),
         signed_in_at: 0,
+        ways: Way::ALL.to_vec(),
         state: State::Active,
         waiting_until: None,
         in_combined: true,

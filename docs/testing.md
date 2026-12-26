@@ -43,7 +43,7 @@ cargo test --workspace -- --ignored --test-threads=1
 
 | What | Where |
 | --- | --- |
-| Session renewal, the profile, a sign-in that waits and is given up, pausing and resuming from the library, the terminal and the page | `apps/connectivity-accounts/tests/live.rs` |
+| Session renewal, for Mail and Calendar too (sign in with the password first), the profile, a sign-in that waits and is given up, pausing and resuming from the library, the terminal and the page | `apps/connectivity-accounts/tests/live.rs` |
 | Folders, files of every size, resumed downloads, renaming, moving, copying, versions, the trash, thumbnails, computers, public links, saved links, search | `crates/proton-drive/tests/live.rs` |
 | Account, keys, space, the change feed, free names, odd names, folders in every order, more items than fit in one call | `crates/proton-drive/tests/live_calls.rs` |
 | A key dated after Proton's own time, which Proton refuses | `crates/proton-drive/tests/live_clock.rs` |
@@ -68,13 +68,23 @@ Mail's tests write only to the test account itself. A full run sends about 20 ma
 
 The receiver may be someone's real account. It only answers these invitations and reads what the test shares, by its ID. Nothing else in it is listed, and nothing is written to it.
 
+### A sign-in with the password
+
+`crates/proton-testkit/tests/password.rs` finds out what a sign-in with the password may read (see [Proton](apis/proton.md#sign-in-with-the-password)). It needs a person at a terminal, so it is run by name:
+
+```bash
+cargo test -p proton-testkit --test password -- --ignored --nocapture
+```
+
+It asks for the test account's password at a hidden prompt, and does not keep, print or send it. If Proton wants to know that you are a person, it shows the address of Proton's page for that, and waits. It signs in once per run, at most three times a day, tries nothing again, and signs out at the end.
+
 Never use another account, and never cause a block on purpose ([account protection](apis/account-protection.md)).
 
 CI never runs these tests, because it has no account to sign in with. They run only by hand, so a green pull request says nothing about them.
 
 ## What is not tested
 
-- **Mail with the real Proton, all of it, so far.** The sign-in in Accounts may not read mail (status 403, code 9100). The tests are written and wait for a sign-in that may. Until they have run, the calls and the encryption only follow Proton's source code.
+- **Mail with the real Proton, all of it, so far.** The tests are written, and need an account that is signed in with the password. Until they have run, the calls and the encryption only follow Proton's source code.
 - **Mail's reports to Proton** (phishing, "not spam" on a suspicious mail). They would be false reports.
 - **Newsletters in Mail.** Proton decides what a newsletter is, so it takes a real one.
 - **Mail to and from other services.** The tests write only to the test account itself.
@@ -85,6 +95,7 @@ CI never runs these tests, because it has no account to sign in with. They run o
 - **A full drive.** It would take filling the account.
 - **A session that Proton ended.** It would sign the account out.
 - **Approving a sign-in, and signing out at Proton.** Both need a person in the browser.
+- **The code of a second step, a second password and a wrong password.** The test account has neither of the first two, and wrong passwords could lock it. The steps come from go-proton-api's source code.
 - **A file of more than 20 blocks** (80 MB), where the list of blocks comes in several parts.
 - **Drive as the one who receives:** answering invitations, using, copying and leaving shared items in the app itself. The receiver is a real account, so the app must not look into it. The calls below the app are tested.
 - **Copying between two accounts.** It needs a second account to write to.

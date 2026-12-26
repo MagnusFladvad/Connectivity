@@ -51,7 +51,7 @@ The steps of signing in happen in the browser, so the sketch only names them. **
 | ☑ | Use logins already in a browser, not for Proton (desktop only) | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Add an iCloud, Google or Microsoft account](README.md#add-an-icloud-google-or-microsoft-account) |
 | ☑ | Add several accounts at once, not for Proton | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Add an iCloud, Google or Microsoft account](README.md#add-an-icloud-google-or-microsoft-account) |
 | ☑ | Sign-in window inside Accounts, and sign-in on phones and the web (later) | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Add a Proton account](README.md#add-a-proton-account) |
-| ☑ | Sign in with name and password | Yes | Yes | Yes | Yes | [Add a Proton account](README.md#add-a-proton-account) |
+| ☑ | Sign in with name and password | Yes | Yes | Yes | Yes | [Sign in with the password](README.md#sign-in-with-the-password-for-mail-and-calendar) |
 | ☑ | Confirm with a code | Yes | Yes | Yes, not confirmed | Yes, not confirmed | [Add a Proton account](README.md#add-a-proton-account) |
 | ☑ | Confirm with a security key | Yes | Yes | Yes, not confirmed | Yes, not confirmed | [Add a Proton account](README.md#add-a-proton-account) |
 | ☑ | Use a recovery code | Yes |  | Yes, not confirmed | Yes, not confirmed | [Add a Proton account](README.md#add-a-proton-account) |

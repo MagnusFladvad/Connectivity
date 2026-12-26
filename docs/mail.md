@@ -2,7 +2,7 @@
 
 `connectivity-mail` shows the mail of every account in one place. So far it has Proton Mail. You sign in with [Accounts](accounts.md). The pages follow the [sketches](sketches/README.md#read-and-sort-mail).
 
-**It does not work with a real account yet.** Proton answered the sign-in that Accounts has today with "missing permission" when asked for mail ([Proton API](apis/proton.md)). Until that is solved, there is no package. [What is tested](testing.md).
+**It has not been tried with a real account yet**, so there is no package. It needs a [sign-in with the password](accounts.md#two-ways-to-sign-in) in Accounts. [What is tested](testing.md).
 
 ## What it does
 

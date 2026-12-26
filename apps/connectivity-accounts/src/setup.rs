@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use proton_api::PROTON;
+use proton_api::{PROTON, PROTON_MAIL};
 
 use crate::hub::Config;
 use crate::secrets::Secrets;
@@ -38,6 +38,7 @@ pub fn config() -> Config {
         },
         folder,
         proton: PROTON.to_owned(),
+        proton_mail: PROTON_MAIL.to_owned(),
         sign_in_poll: proton_auth::POLL_INTERVAL,
         notices: true,
     }

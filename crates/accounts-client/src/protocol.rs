@@ -5,6 +5,7 @@
 use std::fmt;
 
 use account_guard::{CallKind, Event, Refusal, State};
+use proton_api::ApiClientConfig;
 use proton_auth::KeyPassphrases;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -61,11 +62,13 @@ pub enum App {
     Drive,
     /// Mail.
     Mail,
+    /// Calendar.
+    Calendar,
 }
 
 impl App {
     /// The apps that use accounts. Accounts manages them and isn't one.
-    pub const USERS: &'static [Self] = &[Self::Drive, Self::Mail];
+    pub const USERS: &'static [Self] = &[Self::Drive, Self::Mail, Self::Calendar];
 
     /// Its name, for the user.
     #[must_use]
@@ -74,6 +77,7 @@ impl App {
             Self::Accounts => "Accounts",
             Self::Drive => "Drive",
             Self::Mail => "Mail",
+            Self::Calendar => "Calendar",
         }
     }
 
@@ -84,6 +88,67 @@ impl App {
             Self::Accounts => "Sign in and manage accounts",
             Self::Drive => "Files and folders",
             Self::Mail => "Read and send mail",
+            Self::Calendar => "Events and calendars",
+        }
+    }
+
+    /// The way of signing in whose session the app needs. Accounts takes any.
+    #[must_use]
+    pub fn way(self) -> Option<Way> {
+        match self {
+            Self::Accounts => None,
+            Self::Drive => Some(Way::ProtonPage),
+            Self::Mail | Self::Calendar => Some(Way::Password),
+        }
+    }
+}
+
+/// A way of signing in to Proton. Each gives a session of its own, because
+/// Proton lets them do different things (docs/apis/proton.md). An account can
+/// have one or both.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Way {
+    /// On Proton's own page in the browser. Such a session may only use Drive.
+    ProtonPage,
+    /// With the password, typed in Accounts. Such a session may do nearly
+    /// everything.
+    Password,
+}
+
+impl Way {
+    /// Both ways.
+    pub const ALL: &'static [Self] = &[Self::ProtonPage, Self::Password];
+
+    /// The apps that need this way.
+    pub fn apps(self) -> impl Iterator<Item = App> {
+        App::USERS
+            .iter()
+            .copied()
+            .filter(move |app| app.way() == Some(self))
+    }
+
+    /// The names of those apps, for the user.
+    #[must_use]
+    pub fn app_names(self) -> String {
+        self.apps().map(App::name).collect::<Vec<_>>().join(" and ")
+    }
+
+    /// Where or how the user signs in.
+    #[must_use]
+    pub fn text(self) -> &'static str {
+        match self {
+            Self::ProtonPage => "On the Proton page",
+            Self::Password => "With your password",
+        }
+    }
+
+    /// The settings of a client that uses such a session at `base_url`.
+    #[must_use]
+    pub fn client(self, base_url: &str) -> ApiClientConfig {
+        match self {
+            Self::ProtonPage => ApiClientConfig::new(base_url),
+            Self::Password => ApiClientConfig::for_password(base_url),
         }
     }
 }
@@ -116,6 +181,8 @@ pub struct AccountInfo {
     pub email: String,
     /// The profile, as last seen.
     pub profile: Profile,
+    /// The ways it is signed in.
+    pub ways: Vec<Way>,
     /// When it was signed in to (Unix seconds).
     pub signed_in_at: u64,
     /// Whether it may be used now.
@@ -138,6 +205,12 @@ impl AccountInfo {
     pub fn is_default(&self, app: App) -> bool {
         self.default_for.contains(&app)
     }
+
+    /// Whether the account is signed in the way that `app` needs.
+    #[must_use]
+    pub fn is_signed_in_for(&self, app: App) -> bool {
+        app.way().is_none_or(|way| self.ways.contains(&way))
+    }
 }
 
 /// A sign-in that has begun.
@@ -159,22 +232,59 @@ impl fmt::Debug for SignIn {
     }
 }
 
+/// Something secret that the user typed: a password or a code.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
+#[serde(transparent)]
+pub struct Typed(pub String);
+
+impl fmt::Debug for Typed {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Typed")
+    }
+}
+
 /// How a sign-in goes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SignInState {
-    /// The user hasn't approved it in the browser yet.
+    /// The user hasn't approved it in the browser yet, or Proton is asked.
     Waiting,
+    /// Proton wants to know that a person is there. The user answers at `url`,
+    /// and then it goes on with any [`Request::AnswerSignIn`].
+    HumanCheck {
+        /// Proton's page. Show it only to the user.
+        url: String,
+    },
+    /// The code from the user's authenticator app is needed.
+    Code {
+        /// Whether one was refused.
+        wrong: bool,
+    },
+    /// The second password is needed, which opens the account's keys.
+    SecondPassword {
+        /// Whether one did not fit.
+        wrong: bool,
+    },
     /// Done: this account was added, or signed in again.
     Done(AccountId),
     /// It did not work, and why.
     Failed(String),
 }
 
+impl SignInState {
+    /// Whether it is over.
+    #[must_use]
+    pub fn is_over(&self) -> bool {
+        matches!(self, Self::Done(_) | Self::Failed(_))
+    }
+}
+
 /// What an app needs to call Proton itself. The refresh token stays in the
 /// service, which alone renews the session.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct ProtonCredentials {
+    /// How the session was made.
+    pub way: Way,
     /// Where Proton is.
     pub base_url: String,
     /// The session.
@@ -242,6 +352,21 @@ pub enum Request {
     },
     /// Begins a sign-in, as [`SignIn`].
     BeginSignIn(Service),
+    /// Signs in with the password. The answer is the sign-in's ID.
+    SignInWithPassword {
+        /// The account's address or name at Proton.
+        address: String,
+        /// Its password.
+        password: Typed,
+    },
+    /// What a sign-in with the password waits for: a code, the second password,
+    /// or nothing after a check whether a person is there.
+    AnswerSignIn {
+        /// The sign-in.
+        id: String,
+        /// The answer.
+        answer: Typed,
+    },
     /// How a sign-in goes, as [`SignInState`].
     SignInState(String),
     /// Gives a sign-in up.
@@ -309,6 +434,9 @@ pub enum Failure {
     /// The app may not do this.
     #[error("This app may not do that. Accounts decides which apps may use an account.")]
     NotAllowed,
+    /// The account isn't signed in the way that this app needs.
+    #[error("{} needs a sign-in {}. Open Accounts to do that.", .0.name(), way_text(*.0))]
+    NeedsSignIn(App),
     /// The account's protection said no.
     #[error("{0}")]
     Stopped(Refusal),
@@ -324,6 +452,13 @@ pub enum Failure {
     /// The Accounts service can't be started or reached.
     #[error("Accounts could not be started: {0}")]
     Unreachable(String),
+}
+
+fn way_text(app: App) -> &'static str {
+    match app.way() {
+        Some(Way::Password) => "with your password",
+        _ => "on the Proton page",
+    }
 }
 
 impl From<Refusal> for Failure {

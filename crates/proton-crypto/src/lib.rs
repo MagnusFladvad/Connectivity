@@ -15,6 +15,7 @@ mod error;
 mod fork;
 mod mail;
 mod node;
+mod password;
 mod secret;
 mod sharing;
 mod verification;
@@ -39,6 +40,7 @@ pub use node::{
     NewNodeKey, NodeKeys, NodeKind, decrypt_hash_key, decrypt_name, decrypt_node_key, encrypt_name,
     encrypt_passphrase, generate_hash_key, generate_node_key, lookup_hash, name_session_key,
 };
+pub use password::{PasswordProof, PasswordQuestion};
 pub use proton_rpgp::{AsPublicKeyRef, PrivateKey, PublicKey, SessionKey};
 pub use secret::Secret;
 pub use sharing::{

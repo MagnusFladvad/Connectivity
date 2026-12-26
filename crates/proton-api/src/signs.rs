@@ -11,6 +11,8 @@ pub(crate) enum Setting {
     Call,
     /// Signing in through the browser: anything unexpected stops it.
     SignIn,
+    /// Signing in with the password: as in the browser, and never tried twice.
+    Password,
     /// Renewing the session.
     Renewal,
     /// A file block. Storage servers refuse expired links as a matter of course.
@@ -41,6 +43,8 @@ fn sign(setting: Setting, status: StatusCode, code: Option<i64>, retry_after: Op
         Some(10003) => return Sign::Stop(Reason::Disabled),
         Some(12100) => return Sign::Stop(Reason::Restricted),
         Some(5003) => return Sign::Stop(Reason::AppRefused),
+        // A wrong password or code. The user may type another.
+        Some(8002) if setting == Setting::Password => return Sign::Ordinary,
         Some(8002 | 12060) => return Sign::SignInAgain,
         _ => {}
     }
@@ -51,7 +55,9 @@ fn sign(setting: Setting, status: StatusCode, code: Option<i64>, retry_after: Op
         400 | 401 | 422 if setting == Setting::Renewal => Sign::SignInAgain,
         // Not approved in the browser yet.
         422 if setting == Setting::SignIn => Sign::Ordinary,
-        _ if setting == Setting::SignIn => Sign::Stop(Reason::UnknownRefusals),
+        _ if matches!(setting, Setting::SignIn | Setting::Password) => {
+            Sign::Stop(Reason::UnknownRefusals)
+        }
         // The access token expired; the renewal decides what that means.
         401 => Sign::Ordinary,
         403 if setting != Setting::Storage => Sign::Unknown,
@@ -73,7 +79,12 @@ mod tests {
     #[test]
     fn every_stop_sign_stops_whatever_the_status() {
         for status in [200, 401, 422, 429, 503] {
-            for setting in [Setting::Call, Setting::SignIn, Setting::Renewal] {
+            for setting in [
+                Setting::Call,
+                Setting::SignIn,
+                Setting::Password,
+                Setting::Renewal,
+            ] {
                 assert_eq!(
                     seen(setting, status, Some(2028)),
                     Sign::StopService(Reason::Blocked)
@@ -128,9 +139,14 @@ mod tests {
         assert_eq!(seen(Setting::Call, 418, None), Sign::Unknown);
         assert_eq!(seen(Setting::Call, 302, None), Sign::Unknown);
         assert_eq!(seen(Setting::SignIn, 422, Some(9203)), Sign::Ordinary);
-        assert_eq!(
-            seen(Setting::SignIn, 403, None),
-            Sign::Stop(Reason::UnknownRefusals)
-        );
+        for (setting, status) in [(Setting::SignIn, 403), (Setting::Password, 422)] {
+            assert_eq!(
+                seen(setting, status, None),
+                Sign::Stop(Reason::UnknownRefusals)
+            );
+        }
+        // A wrong password.
+        assert_eq!(seen(Setting::Password, 422, Some(8002)), Sign::Ordinary);
+        assert_eq!(seen(Setting::Call, 401, Some(8002)), Sign::SignInAgain);
     }
 }

@@ -1,6 +1,6 @@
 //! Accounts: the one place to sign in, for every Connectivity app.
 //!
-//! The library is the background service ([`Service`]); the program adds the
+//! The library is the background service ([`Server`]); the program adds the
 //! window, the web page, the command line and the MCP server. Apps reach the
 //! service with [`accounts_client`].
 
@@ -8,6 +8,7 @@ mod files;
 mod hub;
 pub mod mcp;
 mod notices;
+mod password;
 mod registry;
 mod secrets;
 mod server;
@@ -19,9 +20,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use accounts_client::AccountId;
+use accounts_client::{AccountId, Way};
 use proton_api::Session;
-use proton_auth::KeyPassphrases;
 
 use registry::{Record, Registry};
 
@@ -62,22 +62,32 @@ pub struct TestService {
 }
 
 impl TestService {
-    /// Stores an account that is signed in, with made-up secrets. Do this
-    /// before the service starts.
+    /// Stores an account that is signed in for every app, with made-up secrets.
+    /// Do this before the service starts.
     ///
     /// # Panics
     ///
     /// If the folder can't be used.
     pub async fn add_account(folder: &Path, address: &str) -> AccountId {
+        Self::add_account_with(folder, address, Way::ALL).await
+    }
+
+    /// The same, for an account that is signed in only in some ways.
+    ///
+    /// # Panics
+    ///
+    /// If the folder can't be used.
+    pub async fn add_account_with(folder: &Path, address: &str, ways: &[Way]) -> AccountId {
         let id = AccountId(format!("test-{address}"));
-        let secret = secrets::Secret {
-            session: Session {
-                uid: "made-up-uid".to_owned(),
+        let mut secret = secrets::Secret::default();
+        for &way in ways {
+            let session = Session {
+                uid: format!("made-up-uid-{way:?}"),
                 access_token: "made-up-access".to_owned(),
                 refresh_token: "made-up-refresh".to_owned(),
-            },
-            key_passphrases: KeyPassphrases::default(),
-        };
+            };
+            secret.set_session(way, Some(session));
+        }
         Secrets::Files(folder.join("secrets"))
             .save(&id, &secret)
             .await
@@ -94,6 +104,7 @@ impl TestService {
                 used_space: 1_500_000_000,
                 max_space: 5_000_000_000,
             },
+            ways: ways.to_vec(),
             signed_in_at: 1_760_000_000,
             in_combined: true,
             apps: accounts_client::App::USERS.to_vec(),
@@ -104,6 +115,18 @@ impl TestService {
         id
     }
 
+    /// How a service with its files in `folder` is set up.
+    pub(crate) fn config(folder: &Path) -> Config {
+        Config {
+            folder: folder.to_owned(),
+            secrets: Secrets::Files(folder.join("secrets")),
+            proton: NOWHERE.to_owned(),
+            proton_mail: NOWHERE.to_owned(),
+            sign_in_poll: Duration::from_millis(20),
+            notices: false,
+        }
+    }
+
     /// Starts a service with its files in `folder`. No notices are shown.
     ///
     /// # Panics
@@ -112,14 +135,7 @@ impl TestService {
     #[must_use]
     pub fn start(folder: &Path) -> Self {
         let socket = folder.join("accounts.sock");
-        let hub = Hub::open(Config {
-            folder: folder.to_owned(),
-            secrets: Secrets::Files(folder.join("secrets")),
-            proton: NOWHERE.to_owned(),
-            sign_in_poll: Duration::from_millis(20),
-            notices: false,
-        })
-        .expect("the service opens");
+        let hub = Hub::open(Self::config(folder)).expect("the service opens");
         let server = Server::bind(&socket)
             .expect("the socket can be made")
             .expect("no other service uses the folder");
