@@ -1,0 +1,48 @@
+[package]
+name = "connectivity-mail"
+description = "Your mail in every account: the window, the web version, the command line and the MCP server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+account-guard.workspace = true
+accounts-client.workspace = true
+app-mcp.workspace = true
+app-ui.workspace = true
+ammonia.workspace = true
+async-trait.workspace = true
+axum.workspace = true
+base64.workspace = true
+bytes.workspace = true
+chrono.workspace = true
+clap.workspace = true
+dirs.workspace = true
+dioxus = { workspace = true, features = ["document"] }
+futures-util.workspace = true
+proton-api.workspace = true
+proton-auth.workspace = true
+proton-crypto.workspace = true
+proton-mail.workspace = true
+rand.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+app-testkit.workspace = true
+connectivity.workspace = true
+proton-testkit.workspace = true
+reqwest.workspace = true
+
+[lints]
+workspace = true

@@ -5,8 +5,8 @@ use std::fmt::Write;
 use dioxus::prelude::*;
 
 use super::{Here, Shared};
-use crate::web::encoded;
 use crate::{Job, Problem};
+use app_ui::web::encoded;
 
 /// The user's folder for downloads.
 fn downloads() -> std::path::PathBuf {

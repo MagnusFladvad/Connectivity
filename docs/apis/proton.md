@@ -147,6 +147,13 @@ Changing data (Observed):
 
 Moving is the same as labelling: folders, archive, trash and starred are all label IDs. Marking as read returned an `UndoToken`. Read: `unread` works like `read`.
 
+Refused on a free plan (tested with Mail on the test account, 2026-12-26):
+
+- Turning off the Proton footer: "Please upgrade to a paid plan to disable the Proton Mail signature."
+- Emptying spam and trash after 30 days, on or off: "Your subscription does not allow you to perform this operation"
+
+[Snoozing](https://proton.me/support/snooze-emails) and [sending later](https://proton.me/support/schedule-email-send) are free at preset times. Proton says that any other time needs a paid plan, but its servers took one 30 days ahead on the free test account.
+
 ## Contacts (Observed)
 
 | Request | Purpose |

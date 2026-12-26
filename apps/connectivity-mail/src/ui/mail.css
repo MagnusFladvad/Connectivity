@@ -1,0 +1,74 @@
+/* What only Mail has. The rest is app-ui's theme. */
+.of { overflow-wrap: anywhere; min-width: 0; }
+.of > .quiet { display: block; font-size: .8rem; font-weight: 400; }
+.bar .input { width: auto; max-width: 100%; }
+.bar .line { border: 0; padding: 0; min-height: 0; flex: 1; }
+.button[aria-pressed="true"] { background: var(--chosen); border: 2px solid var(--accent); }
+.empty { padding: 1.25rem 1.35rem; }
+.item { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; border-bottom: 1px solid var(--line); }
+.item > input { width: 1.5rem; height: 1.5rem; margin: 0 .2rem 0 .9rem; accent-color: var(--accent); }
+.item > .row { border-bottom: 2px solid transparent; }
+.item > .row[aria-current] { border-color: var(--accent); }
+.row .who { overflow-wrap: anywhere; }
+.row.unread .who, .row.unread .what { font-weight: 700; color: var(--text); }
+.row .what { grid-column: 1 / -1; }
+.row .account { grid-column: 1 / -1; justify-self: start; margin-top: .25rem; }
+.badge.account { background: none; overflow-wrap: anywhere; }
+.notice { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.notice > p { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+.body > .notice { padding: .5rem 1.35rem; border-bottom: 1px solid var(--line); background: var(--note); }
+.page [role="alert"] .buttons { margin-top: .6rem; }
+.safety { display: flex; align-items: center; gap: .5rem; }
+.mail > div { min-width: 0; }
+.mail .heading + div { overflow-wrap: anywhere; }
+/* A mail is made for a light page, and must not reach out of its box. */
+.text {
+  color-scheme: light; background: #ffffff; color: #1b1f24; border: 1px solid var(--line); border-radius: 6px;
+  padding: 1rem; overflow: auto; contain: content; isolation: isolate; overflow-wrap: anywhere;
+}
+.text a { color: #1a56a8; }
+.text img { max-width: 100%; height: auto; }
+.text ul, .text ol, .editor ul, .editor ol { list-style: revert; padding-left: 1.5rem; }
+.text p, .editor p, .text h1, .editor h1, .text h2, .editor h2, .text h3, .editor h3 { margin: revert; font-size: revert; }
+.text .as-h1 { font-size: 2em; }
+.text .as-h2 { font-size: 1.5em; }
+.text .as-h3 { font-size: 1.17em; }
+.text .as-h4 { font-size: 1em; }
+.text .as-h5 { font-size: .83em; }
+.text .as-h6 { font-size: .67em; }
+.text > :first-child, .editor > :first-child { margin-top: 0; }
+.text blockquote, .editor blockquote { margin: .5rem 0; padding-left: .8rem; border-left: 3px solid #737a83; }
+.rest { border-top: 1px solid var(--line); }
+.compose { max-width: 60rem; }
+.narrow { max-width: 48rem; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 1rem; align-items: start; }
+.editor { min-height: 16rem; overflow: auto; color-scheme: light; background: #ffffff; color: #1b1f24; overflow-wrap: anywhere; }
+.editor img { max-width: 100%; height: auto; }
+textarea.input { font: inherit; resize: vertical; }
+textarea.input:not(.editor) { color: inherit; }
+/* Menus stay inside the column they are in, wherever their button wraps to. */
+.list > .bar { position: relative; }
+.list > .bar .menu { position: static; }
+.list > .bar .menu > ul { top: auto; right: .5rem; margin-top: .25rem; }
+.format .menu > ul { right: auto; left: 0; min-width: 9rem; }
+.mail > .buttons > .menu { margin-inline-start: auto; }
+.format .button { min-height: 2rem; padding: .2rem .6rem; }
+.suggestions { border: 1px solid var(--edge); border-radius: 6px; }
+.stack > .suggestions { margin-top: -.7rem; }
+.with-button { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .6rem; }
+.folders { border: 1px solid var(--edge); border-radius: 6px; max-height: 18rem; overflow: auto; }
+.folders button { display: block; width: 100%; min-height: 2.2rem; padding: .3rem .7rem; border: 0; background: none; text-align: start; overflow-wrap: anywhere; }
+.folders button:hover { background: var(--chosen); }
+.words { margin: 0; padding: .8rem; background: var(--side); border-radius: 6px; max-height: 60vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: .9rem/1.45 "Noto Sans Mono", monospace; }
+.preview { background: var(--side); border-radius: 8px; display: grid; place-items: center; overflow: auto; }
+.preview img { max-width: 100%; max-height: 60vh; }
+.preview iframe { width: 100%; height: 60vh; border: 0; }
+.tips li { list-style: disc inside; }
+.link { overflow-wrap: anywhere; }
+.side .last { margin-top: .8rem; padding-top: .4rem; border-top: 1px solid var(--line); }
+.side .indent { padding-left: 1rem; }
+@media print {
+  .top, .side, .list, .mail .buttons, .mail .notice { display: none; }
+  .app, .split, .body, .detail { display: block; height: auto; overflow: visible; }
+  .text { border: 0; padding: 0; overflow: visible; }
+}
