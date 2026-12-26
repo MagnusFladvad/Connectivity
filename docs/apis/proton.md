@@ -171,6 +171,7 @@ An event is split into `SharedEventContent` and `CalendarEventContent`, each a l
 | GET `drive/volumes/{id}/trash?Page` | Trash |
 | GET `drive/v2/volumes/{id}/shares` | Items shared by me |
 | GET `drive/v2/sharedwithme`, `drive/v2/shares/invitations?ShareTargetTypes[]`, `drive/v2/shared-bookmarks` | Shared with me. `ShareTargetTypes` takes 0 to 5; one above that and Proton refuses the whole question |
+| POST `drive/v2/shares/invitations/{id}/reject` | Decline. The owner still sees the invitation afterwards, as if it were open. Proton's own code says that the owner should not be aware of it |
 | GET `drive/devices` | Computers |
 | GET `drive/volumes/{id}/photos`, `drive/photos/albums/shared-with-me` | Photo timeline and shared albums |
 | GET `drive/volumes/{id}/events/latest`, `drive/v2/volumes/{id}/events/{id}` | Change feed per volume |

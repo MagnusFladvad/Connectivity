@@ -99,6 +99,7 @@ CI never runs these tests, because it has no account to sign in with. They run o
 - **A file of more than 20 blocks** (80 MB), where the list of blocks comes in several parts.
 - **Drive as the one who receives:** answering invitations, using, copying and leaving shared items in the app itself. The receiver is a real account, so the app must not look into it. The calls below the app are tested.
 - **Copying between two accounts.** It needs a second account to write to.
+- **Taking back an invitation that was declined.** The test is written but has not run, because each run sends an email.
 - **Letting in someone who made an account after the invitation.** It needs a new person each time.
 - **"Empty the trash".** The test account's trash holds other things. It deletes the items it lists, as "Delete forever" does, and that is tested.
 - **Online documents.** Only Proton's own page makes them.
