@@ -2,8 +2,6 @@
 
 use accounts_client::Failure;
 use calendar_data::DataError;
-use proton_api::ApiError;
-use proton_calendar::CalendarError;
 
 /// Why something didn't work. Shown to the user as it is.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -51,30 +49,11 @@ impl Problem {
 }
 
 /// An error's text as a sentence.
-fn sentence(error: &impl ToString) -> String {
+pub(crate) fn sentence(error: &impl ToString) -> String {
     let text = error.to_string();
     let mut letters = text.chars();
     let first = letters.next().map(|c| c.to_uppercase().to_string());
     format!("{}{}.", first.unwrap_or_default(), letters.as_str())
-}
-
-impl From<CalendarError> for Problem {
-    fn from(error: CalendarError) -> Self {
-        match error {
-            CalendarError::Api(error) => error.into(),
-            CalendarError::Data(error) => error.into(),
-            CalendarError::NoCalendar => Self::CalendarGone,
-            CalendarError::NoEvent => Self::EventGone,
-            CalendarError::ReadOnly => Self::ReadOnly,
-            CalendarError::HasPeople => Self::HasPeople,
-            CalendarError::Changed => Self::Changed,
-            CalendarError::Partly { done, all, reason } => Self::Other(format!(
-                "{done} of {all} changes were made. Then: {}",
-                Self::from(*reason)
-            )),
-            other => Self::Other(sentence(&other)),
-        }
-    }
 }
 
 impl From<DataError> for Problem {
@@ -82,18 +61,6 @@ impl From<DataError> for Problem {
         match error {
             DataError::EndsFirst => Self::EndsFirst,
             other => Self::Other(sentence(&other)),
-        }
-    }
-}
-
-impl From<ApiError> for Problem {
-    fn from(error: ApiError) -> Self {
-        match error {
-            _ if error.is_offline() => Self::Offline("Proton"),
-            ApiError::Stopped(refusal) => Self::Account(refusal.to_string()),
-            ApiError::LoginRequired => Self::Account(sentence(&error)),
-            ApiError::Api { message, .. } => Self::Other(format!("Proton said: {message}")),
-            other => Self::Other(other.to_string()),
         }
     }
 }

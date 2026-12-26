@@ -223,15 +223,14 @@ fn EventButton(
     let title = words::title(event);
     let cancelled = if event.cancelled { ", cancelled" } else { "" };
     let label = format!(
-        "{title}, {}{cancelled}, {} in {}",
+        "{title}, {}{cancelled}, {}",
         words::when(event, zone),
-        shown.calendar.name,
-        shown.account.name
+        words::calendar_in(&shown.calendar, &shown.account)
     );
-    // As in the sketches: each service has its own look, not only a color.
-    let class = match shown.account.service {
-        accounts_client::Service::Proton if event.cancelled => "event filled cancelled",
-        accounts_client::Service::Proton => "event filled",
+    let class = if event.cancelled {
+        "event cancelled"
+    } else {
+        "event"
     };
     rsx! {
         button {
@@ -260,7 +259,7 @@ fn Month(events: Vec<Shown>) -> Element {
     let (first, last) = View::Month.days(day, settings.week_starts);
     let weeks = (last - first).num_days() / 7 + 1;
     rsx! {
-        div { class: "scroll",
+        div { class: "scroll grid-of-days",
             table { class: "month", "aria-label": "{words::heading(View::Month, day, settings.week_starts)}",
                 thead {
                     tr {
@@ -381,7 +380,7 @@ fn Days(events: Vec<Shown>) -> Element {
     let (chosen, today) = ((shared.day)(), shared.today());
     rsx! {
         div { class: "days", style: "--days: {count}",
-            div { class: "scroll",
+            div { class: "scroll grid-of-days",
                 div { class: "dates",
                     span {}
                     for date in days.clone() {
@@ -434,7 +433,7 @@ fn WholeDays(shown: Shown, first: NaiveDate, count: usize) -> Element {
     let (from, width) = columns(&shown, first, count, zone);
     rsx! {
         li { style: "grid-column: {from + 1} / span {width}",
-            EventButton { shown: shown.clone(), zone, "{words::title(&shown.entry.event)}, {shown.account.name}" }
+            EventButton { shown: shown.clone(), zone, "{words::title(&shown.entry.event)}, {shown.calendar.name}" }
         }
     }
 }
@@ -456,7 +455,7 @@ fn DayHours(date: NaiveDate, events: Vec<Shown>) -> Element {
                     EventButton { shown: events[one.index].clone(), zone,
                         strong { "{words::title(&events[one.index].entry.event)}" }
                         span { "{hours(&events[one.index], zone)}" }
-                        span { "{events[one.index].account.name}" }
+                        span { "{events[one.index].calendar.name}" }
                     }
                 }
             }

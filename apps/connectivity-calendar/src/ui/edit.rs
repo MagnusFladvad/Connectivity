@@ -71,7 +71,7 @@ pub(super) fn calendar_options(calendars: &[(AccountInfo, Calendar)]) -> Vec<(St
     let options = calendars.iter().map(|(account, calendar)| {
         (
             value_of(&account.id, &calendar.id),
-            format!("{}: {}", account.name, calendar.name),
+            words::calendar_in(calendar, account),
         )
     });
     options.collect()
@@ -200,7 +200,10 @@ pub(super) fn EditPage(editing: Editing) -> Element {
     let now = draft();
     let (account, calendar) = target();
     let named = calendars.iter().find(|(_, one)| one.id == calendar);
-    let named = named.map(|(account, one)| format!("{}: {}", account.name, one.name));
+    let named = named.map(|(account, one)| words::calendar_in(one, account));
+    let accounts = shared.accounts.read();
+    let in_account = accounts.iter().find(|one| one.id == account);
+    let in_account = in_account.map(words::account).unwrap_or_default();
     let mut color_options = vec![(String::new(), "Same as calendar".to_owned())];
     color_options.extend(
         colors
@@ -215,7 +218,7 @@ pub(super) fn EditPage(editing: Editing) -> Element {
                     weight: Weight::Strong,
                     if is_new {
                         Choice {
-                            label: "Account and calendar",
+                            label: "Calendar",
                             options: calendar_options(&calendars),
                             chosen: value_of(&account, &calendar),
                             onchange: move |value: String| {
@@ -225,8 +228,10 @@ pub(super) fn EditPage(editing: Editing) -> Element {
                                 }
                             },
                         }
+                        // The choice may be too narrow for all of it.
+                        p { class: "quiet", "In {in_account}" }
                     } else {
-                        Line { label: "Account and calendar", value: named }
+                        Line { label: "Calendar", value: named }
                     }
                     TextField {
                         label: "Title",
@@ -258,7 +263,7 @@ pub(super) fn EditPage(editing: Editing) -> Element {
                         }
                     }
                     Choice {
-                        label: "Color (paid)",
+                        label: "Color",
                         options: color_options,
                         chosen: now.color.clone().unwrap_or_default(),
                         onchange: move |color: String| draft.write().color = Some(color).filter(|color| !color.is_empty()),
@@ -295,7 +300,7 @@ pub(super) fn EditPage(editing: Editing) -> Element {
                     }
                     AlertsCard { draft, usual }
                     Card { title: "People and video calls",
-                        p { class: "quiet", "Inviting people and making links for Proton Meet or Zoom works only in the browser so far. A link you put in the place or the note gets a button to join." }
+                        p { class: "quiet", "Inviting people and making links for video calls works only in the browser so far. A link you put in the place or the note gets a button to join." }
                     }
                 }
             }
@@ -513,7 +518,7 @@ pub(super) fn alert_times(all_day: bool) -> &'static [i64] {
 /// When the user is told about it.
 #[component]
 fn AlertsCard(draft: Signal<Draft>, usual: Option<Usual>) -> Element {
-    /// The most Proton's web app takes.
+    /// More than this, some services don't take.
     const MOST: usize = 10;
     let mut draft = draft;
     let now = draft();

@@ -56,10 +56,8 @@ pub(super) fn Detail(shown: Shown) -> Element {
                     onclick: move |()| shared.picked.set(None),
                 }
             }
-            p {
-                span { class: "badge", "{shown.account.name}" }
-                if event.cancelled {
-                    " "
+            if event.cancelled {
+                p {
                     span { class: "badge", "Cancelled" }
                 }
             }
@@ -73,7 +71,8 @@ pub(super) fn Detail(shown: Shown) -> Element {
                 Fact { name: "When", text: words::when(event, zone) }
                 Fact { name: "There", text: words::other_zone(event, zone).unwrap_or_default() }
                 Fact { name: "Repeats", text: repeats }
-                Fact { name: "Calendar", text: "{shown.calendar.name}, in {shown.account.name}" }
+                Fact { name: "Calendar", text: shown.calendar.name.clone() }
+                Fact { name: "Account", text: "{shown.account.name}\n{words::service(&shown.account)}" }
                 Fact { name: "Where", text: event.place.clone() }
                 Fact { name: "Invited by", text: organizer.unwrap_or_default() }
                 Fact { name: "People", text: people.join("\n") }

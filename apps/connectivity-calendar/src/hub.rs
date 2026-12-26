@@ -11,7 +11,7 @@ use chrono::{Duration, NaiveDate};
 use futures_util::future::join_all;
 use tokio::sync::Mutex;
 
-use crate::{Calendar, CalendarId, CalendarService, Entry, Place, Problem, Proton, Settings};
+use crate::{Calendar, CalendarId, CalendarService, Entry, Place, Problem, Settings, services};
 
 /// How far ahead invitations are looked for, in days.
 const AHEAD: i64 = 180;
@@ -169,18 +169,31 @@ impl Hub {
         {
             return Err(problem.clone());
         }
-        match self.accounts.proton(account).await {
-            Ok((api, keys)) => {
-                let service: Arc<dyn CalendarService> = Arc::new(Proton::new(api, keys));
+        let opened = match self.find_account(&account.0).await {
+            Ok(account) => services::open(&self.accounts, &account).await,
+            Err(problem) => Err(problem),
+        };
+        match opened {
+            Ok(service) => {
                 slot.service = Some(Arc::clone(&service));
                 Ok(service)
             }
-            Err(failure) => {
-                let problem = Problem::from(failure);
+            Err(problem) => {
                 slot.failed = Some((Instant::now(), problem.clone()));
                 Err(problem)
             }
         }
+    }
+
+    /// Uses these calendars for an account, instead of opening it.
+    #[cfg(test)]
+    pub(crate) fn put(&self, account: &AccountId, service: Arc<dyn CalendarService>) {
+        let slot = Slot {
+            service: Some(service),
+            failed: None,
+        };
+        self.slots()
+            .insert(account.clone(), Arc::new(Mutex::new(slot)));
     }
 
     fn slots(&self) -> MutexGuard<'_, HashMap<AccountId, Arc<Mutex<Slot>>>> {

@@ -35,7 +35,7 @@ pub(super) fn SettingsPage() -> Element {
     let several = accounts.len() > 1;
     let called = move |account: &AccountInfo, calendar: &Calendar| {
         if several {
-            format!("{} in {}", calendar.name, account.name)
+            words::calendar_in(calendar, account)
         } else {
             calendar.name.clone()
         }
@@ -51,8 +51,11 @@ pub(super) fn SettingsPage() -> Element {
                 }
             }
             for account in accounts {
-                section { key: "{account.id}", class: "stack", "aria-label": "Calendars of {account.name}",
-                    h2 { "{account.service.name()}: {account.name}" }
+                section { key: "{account.id}", class: "stack", "aria-label": "Calendars of {words::account(&account)}",
+                    div {
+                        h2 { "{account.name}" }
+                        p { class: "quiet", "{words::service(&account)}" }
+                    }
                     div { class: "cards",
                         for (_ , calendar) in calendars.iter().filter(|(of, _)| of.id == account.id).cloned() {
                             CalendarCard {
@@ -136,7 +139,7 @@ fn AddCard(account: AccountInfo) -> Element {
                 Button { label: "Subscribe from a link", onclick: ask(Question::Follow) }
             }
             p { class: "quiet",
-                "Sharing, booking pages and importing from Google or Outlook work only in the browser so far. The first two need a paid plan."
+                "Sharing, booking pages and importing from another service work only in the browser so far."
             }
             div { class: "buttons",
                 LinkButton { label: "Open {name} in browser", href: website(account.service) }
@@ -179,7 +182,20 @@ fn CalendarCard(account: AccountInfo, calendar: Calendar, called: String) -> Ele
             }
         }
     };
-    let color = shared_color(&calendar.color);
+    // Its name, if the service has one for it.
+    let (of, value) = (account.id.clone(), calendar.color.clone());
+    let color = use_loaded(move |hub| {
+        let (of, value) = (of.clone(), value.clone());
+        async move {
+            let colors = hub.service(&of).await?.colors();
+            let known = colors.iter().find(|one| one.1.eq_ignore_ascii_case(&value));
+            Ok(known.map(|(name, _)| (*name).to_owned()))
+        }
+    });
+    let color = match &*color.read() {
+        Some(Ok(Some(name))) => name.clone(),
+        _ => calendar.color.clone(),
+    };
     rsx! {
         Card { title: calendar.name.clone(),
             Line { label: words::kind(&calendar), value: color }
@@ -194,36 +210,30 @@ fn CalendarCard(account: AccountInfo, calendar: Calendar, called: String) -> Ele
             }
             if calendar.writable && calendar.usable {
                 Switch {
-                    label: "New events go to {called}",
+                    label: "For new events",
+                    about: "in {called}",
                     on: calendar.is_default,
                     onchange: make_default,
                 }
                 UsualChoices { account: account.clone(), calendar: calendar.clone(), called: called.clone() }
             }
             div { class: "buttons",
-                Button { label: "Edit {called}", onclick: ask(Question::EditCalendar) }
+                Button { label: "Edit", about: called.clone(), onclick: ask(Question::EditCalendar) }
                 if calendar.writable && calendar.usable {
-                    Button { label: "Import into {called}", onclick: ask(Question::Import) }
+                    Button { label: "Import", about: "into {called}", onclick: ask(Question::Import) }
                 }
                 if calendar.usable {
-                    Button { label: "Export {called}", onclick: export }
+                    Button { label: "Export", about: called.clone(), onclick: export }
                 }
                 Button {
-                    label: if is_own { "Delete {called}" } else { "Remove {called}" },
+                    label: if is_own { "Delete" } else { "Remove" },
+                    about: called.clone(),
                     look: Look::Danger,
                     onclick: ask(Question::DeleteCalendar),
                 }
             }
         }
     }
-}
-
-/// The name of a color, if it has one.
-fn shared_color(color: &str) -> String {
-    let known = proton_calendar::COLORS
-        .iter()
-        .find(|(_, value)| value.eq_ignore_ascii_case(color));
-    known.map_or_else(|| color.to_owned(), |(name, _)| (*name).to_owned())
 }
 
 /// How long new events are, and their alerts.
@@ -303,14 +313,16 @@ fn UsualChoices(account: AccountInfo, calendar: Calendar, called: String) -> Ele
     let (day_alerts, day_alert) = alert_options(&usual.day_alerts, true);
     rsx! {
         Choice {
-            label: "Event length in {called}",
+            label: "Event length",
+            about: "in {called}",
             options: lengths,
             chosen: usual.minutes.to_string(),
             onchange: set_length,
         }
-        Choice { label: "Alert in {called}", options: alerts, chosen: alert, onchange: set_alert }
+        Choice { label: "Alert", about: "in {called}", options: alerts, chosen: alert, onchange: set_alert }
         Choice {
-            label: "Alert of whole days in {called}",
+            label: "Alert of whole days",
+            about: "in {called}",
             options: day_alerts,
             chosen: day_alert,
             onchange: set_day_alert,

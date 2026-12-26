@@ -13,6 +13,7 @@ mod place;
 mod problem;
 mod proton;
 mod service;
+mod services;
 mod settings;
 #[cfg(test)]
 mod testing;
@@ -26,7 +27,6 @@ pub use draft::{Draft, Ending, Monthly, Repeats, Rhythm};
 pub use hub::{Hub, Sent, Shown, Together};
 pub use place::{Place, written, written_calendar};
 pub use problem::Problem;
-pub use proton::Proton;
 pub use service::*;
 pub use settings::{Settings, View};
 
@@ -40,6 +40,6 @@ pub const ENTRY: app_ui::package::Entry = app_ui::package::Entry {
     comment: "Your calendars in every account",
     program: "connectivity-calendar",
     categories: "Office;Calendar;",
-    keywords: "events;appointments;schedule;proton;calendar;",
+    keywords: "events;appointments;schedule;calendar;",
     icon: include_str!("icon.svg"),
 };

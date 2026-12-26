@@ -1,15 +1,16 @@
-//! Proton Calendar as a [`CalendarService`].
+//! Proton Calendar as a [`CalendarService`], and its errors as [`Problem`]s.
 
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use calendar_data::{Event, Moment, Scope, Tz};
 use chrono::NaiveDate;
-use proton_api::ApiClient;
+use proton_api::{ApiClient, ApiError};
 use proton_auth::AccountKeys;
 use proton_calendar as theirs;
-use proton_calendar::Calendars;
+use proton_calendar::{CalendarError, Calendars};
 
+use crate::problem::sentence;
 use crate::{
     Calendar, CalendarChange, CalendarId, CalendarService, Entry, EventId, Holidays, Imported,
     Kind, NewCalendar, Problem, Usual,
@@ -238,5 +239,36 @@ impl CalendarService for Proton {
 
     async fn export(&self, calendar: &CalendarId, zone: Tz) -> Result<(String, usize), Problem> {
         Ok(self.0.export(&id(calendar), zone).await?)
+    }
+}
+
+impl From<CalendarError> for Problem {
+    fn from(error: CalendarError) -> Self {
+        match error {
+            CalendarError::Api(error) => error.into(),
+            CalendarError::Data(error) => error.into(),
+            CalendarError::NoCalendar => Self::CalendarGone,
+            CalendarError::NoEvent => Self::EventGone,
+            CalendarError::ReadOnly => Self::ReadOnly,
+            CalendarError::HasPeople => Self::HasPeople,
+            CalendarError::Changed => Self::Changed,
+            CalendarError::Partly { done, all, reason } => Self::Other(format!(
+                "{done} of {all} changes were made. Then: {}",
+                Self::from(*reason)
+            )),
+            other => Self::Other(sentence(&other)),
+        }
+    }
+}
+
+impl From<ApiError> for Problem {
+    fn from(error: ApiError) -> Self {
+        match error {
+            _ if error.is_offline() => Self::Offline("Proton"),
+            ApiError::Stopped(refusal) => Self::Account(refusal.to_string()),
+            ApiError::LoginRequired => Self::Account(sentence(&error)),
+            ApiError::Api { message, .. } => Self::Other(format!("Proton said: {message}")),
+            other => Self::Other(other.to_string()),
+        }
     }
 }

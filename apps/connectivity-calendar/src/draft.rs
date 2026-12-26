@@ -8,7 +8,7 @@ use crate::Problem;
 
 const DAY: &str = "%Y-%m-%d";
 const CLOCK: &str = "%H:%M";
-/// The most Proton's web app takes for "every … days" and for "… times".
+/// The most for "every … days" and for "… times". Some services take no more.
 const MOST: u32 = 999;
 
 /// How often an event takes place.
@@ -387,7 +387,7 @@ impl Repeats {
                 (Monthly::LastWeekday, _) | (_, 5) => -1,
                 (_, nth) => nth,
             };
-            // The way Proton's web app writes and shows it.
+            // The way Proton's web app shows it; others read both.
             repeat.other.push(("BYSETPOS".to_owned(), nth.to_string()));
         }
         repeat.ends = match self.ends {

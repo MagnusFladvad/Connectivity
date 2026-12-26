@@ -13,6 +13,8 @@ mod detail;
 mod dialogs;
 mod edit;
 mod grid;
+#[cfg(test)]
+mod layout;
 mod lists;
 mod load;
 mod manage;
@@ -23,7 +25,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use account_guard::State;
-use accounts_client::{AccountId, AccountInfo, App, Service};
+use accounts_client::{AccountId, AccountInfo, App};
 use app_ui::parts::{
     Announcement, Button, Card, Check, Frame, Icon, LinkButton, Look, Search, SideEntry, Weight,
 };
@@ -40,11 +42,11 @@ use self::load::use_loaded;
 use self::manage::SettingsPage;
 use crate::{
     Backend, Calendar, CalendarChange, Draft, Hub, Problem, Settings, Shown, Together, View,
-    notices,
+    notices, services::website, words,
 };
 
-/// How often changes from elsewhere are looked for. Proton's web app does it
-/// this often.
+/// How often changes from elsewhere are looked for. Proton's web app does
+/// it this often, and no other service was measured yet.
 const LOOK: Duration = Duration::from_secs(60);
 /// How often alerts are looked at.
 const TICK: Duration = Duration::from_secs(20);
@@ -265,13 +267,6 @@ impl Shared {
                 Err(why) => problem.set(Some(why.to_string())),
             }
         });
-    }
-}
-
-/// The service's own page for calendars.
-fn website(service: Service) -> &'static str {
-    match service {
-        Service::Proton => "https://calendar.proton.me/",
     }
 }
 
@@ -562,9 +557,10 @@ fn Side() -> Element {
             }
         }
         for account in accounts {
-            section { key: "{account.id}", "aria-label": "{account.name}",
+            section { key: "{account.id}", "aria-label": "{words::account(&account)}",
                 h2 {
                     "{account.name}"
+                    span { class: "service", "{words::service(&account)}" }
                     if account.state != State::Active {
                         " "
                         span { class: "badge", "Stopped" }

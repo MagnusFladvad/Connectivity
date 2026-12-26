@@ -7,7 +7,7 @@ use calendar_data::Scope;
 use crate::input::{Fields, read_color};
 use crate::{CalendarChange, Draft, Hub, Imported, NewCalendar, Place, Problem, Shown};
 
-/// The most a calendar file may hold. Proton's web app takes as much.
+/// The most a calendar file may hold. Services take no more.
 const LARGEST_FILE: u64 = 10_000_000;
 
 /// Whether an event takes place several times, so that a change must say which

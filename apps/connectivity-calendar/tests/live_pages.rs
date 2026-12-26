@@ -11,7 +11,7 @@ mod common;
 
 use app_testkit::{Page, Scheme};
 use common::{LINK, Live, day, event, live, new_word, soon, these, time};
-use connectivity_calendar::{Alert, Answer, Moment, Person};
+use connectivity_calendar::{Alert, Answer, Moment, Person, words};
 
 /// The page on a day of March 2027.
 async fn on(page: &Page, day: &str) {
@@ -20,10 +20,15 @@ async fn on(page: &Page, day: &str) {
     page.click("button", "Show").await;
 }
 
+/// A calendar of the test's account, as the page writes it.
+fn in_account(s: &Live, name: &str) -> String {
+    format!("{name}, in {}", words::account(&s.account))
+}
+
 impl Live {
     /// What the button of an event is called.
     fn button(&self, title: &str, when: &str) -> String {
-        format!("{title}, {when}, {} in {}", self.name(), self.account.name)
+        format!("{title}, {when}, {}", in_account(self, self.name()))
     }
 }
 
@@ -40,9 +45,8 @@ async fn an_event_is_made_changed_and_deleted_in_the_page() {
         page.see("heading", "New event").await;
         page.focused("Title").await;
         page.check("a new event").await;
-        let calendar = format!("{}: {}", s.account.name, s.name());
-        page.set("combobox", "Account and calendar", &calendar)
-            .await;
+        let calendar = in_account(s, s.name());
+        page.set("combobox", "Calendar", &calendar).await;
         page.write("textbox", "Title", "Choir").await;
         page.write("textbox", "Where", "Storgata 1").await;
         page.write("textbox", "Note", "https://meet.jit.si/connectivity-test")
@@ -86,7 +90,7 @@ async fn an_event_is_made_changed_and_deleted_in_the_page() {
             .await;
         page.set("combobox", "Time zone of the event", "Europe/Oslo")
             .await;
-        page.set("combobox", "Color (paid)", "Fern").await;
+        page.set("combobox", "Color", "Fern").await;
         page.click("button", "Save").await;
         let when = "Thu 11 March 2027, 18:00 to 20:00";
         page.see("button", &s.button("Practice", when)).await;
@@ -125,9 +129,8 @@ async fn repeats_are_made_changed_and_deleted_in_the_page() {
         page.see("checkbox", s.name()).await;
         on(&page, "2027-03-02").await;
         page.click("button", "New event").await;
-        let calendar = format!("{}: {}", s.account.name, s.name());
-        page.set("combobox", "Account and calendar", &calendar)
-            .await;
+        let calendar = in_account(s, s.name());
+        page.set("combobox", "Calendar", &calendar).await;
         page.write("textbox", "Title", "Run").await;
         page.set("InputTime", "Start time", "07:00").await;
         page.set("InputTime", "End time", "08:00").await;
@@ -286,7 +289,7 @@ async fn an_event_goes_to_another_calendar_in_the_page() {
             on(&page, "2027-03-05").await;
             let there = async || s.between(&other.id, "2027-03-01", "2027-03-31").await;
             let dinner = s.button("Dinner", "Fri 5 March 2027, 19:00 to 21:00");
-            let to = format!("{}: {}", s.account.name, other.name);
+            let to = in_account(s, &other.name);
             page.click("button", &dinner).await;
             page.click("button", "Copy or move").await;
             page.see("dialog", "Copy or move").await;
@@ -391,7 +394,7 @@ async fn calendars_are_managed_in_the_page() {
 
             // The account's own choice comes back.
             let before = all.iter().find(|one| one.is_default).expect("is there");
-            page.click("switch", &format!("New events go to {second}"))
+            page.click("switch", &format!("For new events in {second}"))
                 .await;
             page.read("New events go there now.").await;
             let now = s.calendar_now(&made.id).await.expect("is there");

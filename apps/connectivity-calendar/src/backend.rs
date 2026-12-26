@@ -11,6 +11,12 @@ use crate::{Hub, Problem};
 pub struct Backend(Arc<OnceCell<Arc<Hub>>>);
 
 impl Backend {
+    /// One that is connected already.
+    #[cfg(test)]
+    pub(crate) fn with(hub: Hub) -> Self {
+        Self(Arc::new(OnceCell::new_with(Some(Arc::new(hub)))))
+    }
+
     /// Connects to Connectivity, the first time.
     pub async fn hub(&self) -> Result<Arc<Hub>, Problem> {
         let hub = self

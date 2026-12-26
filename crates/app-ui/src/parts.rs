@@ -212,7 +212,7 @@ pub fn Button(
     let last_used = try_consume_context::<LastUsed>();
     let title = hint.clone().or_else(|| icon_only.then(|| label.clone()));
     let name = match about {
-        Some(about) => Some(format!("{label} {about}")),
+        Some(about) => Some(full_name(&label, Some(&about))),
         None => icon_only.then(|| label.clone()),
     };
     rsx! {
@@ -276,6 +276,9 @@ pub fn LinkButton(
 pub fn Switch(
     /// What it turns on.
     label: String,
+    /// What it is for, as with a [`Button`].
+    #[props(default)]
+    about: Option<String>,
     /// Whether it's on.
     on: bool,
     /// Called with what the user wants.
@@ -290,6 +293,7 @@ pub fn Switch(
     #[props(default)]
     children: Element,
 ) -> Element {
+    let name = full_name(&label, about.as_deref());
     rsx! {
         div { class: "line",
             if let Some(icon) = icon {
@@ -307,7 +311,7 @@ pub fn Switch(
                 r#type: "button",
                 role: "switch",
                 "aria-checked": if on { "true" } else { "false" },
-                "aria-label": "{label}",
+                "aria-label": "{name}",
                 onclick: move |_| onchange.call(!on),
                 span { "aria-hidden": "true",
                     if on { "On" } else { "Off" }
@@ -567,8 +571,11 @@ pub fn Search(
 /// One of a few choices.
 #[component]
 pub fn Choice(
-    /// Its name. It also makes the control's ID, so it's unique on a page.
+    /// Its name.
     label: String,
+    /// What it is for, as with a [`Button`].
+    #[props(default)]
+    about: Option<String>,
     /// The choices, as (value, words).
     options: Vec<(String, String)>,
     /// The value chosen now.
@@ -577,6 +584,7 @@ pub fn Choice(
     onchange: EventHandler<String>,
 ) -> Element {
     let id = use_control_id();
+    let name = about.map(|about| full_name(&label, Some(&about)));
     rsx! {
         div { class: "line",
             label { class: "what", r#for: "{id}", "{label}" }
@@ -584,6 +592,7 @@ pub fn Choice(
                 class: "input",
                 style: "width: auto; max-width: 60%",
                 id: "{id}",
+                "aria-label": name,
                 onchange: move |event| onchange.call(event.value()),
                 for (value , words) in options {
                     option { key: "{value}", value: "{value}", selected: value == chosen, "{words}" }
@@ -591,6 +600,11 @@ pub fn Choice(
             }
         }
     }
+}
+
+/// A control's name for screen readers: its label, and what it is for.
+fn full_name(label: &str, about: Option<&str>) -> String {
+    about.map_or_else(|| label.to_owned(), |about| format!("{label} {about}"))
 }
 
 /// An ID that ties a control to its label. Two controls can have the same

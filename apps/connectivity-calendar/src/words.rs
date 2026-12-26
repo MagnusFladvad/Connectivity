@@ -2,6 +2,7 @@
 
 use std::fmt::Write;
 
+use accounts_client::AccountInfo;
 use calendar_data::{Alert, Answer, By, Ends, Event, Every, Moment, Person, Repeat, Tz};
 use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, Weekday};
 
@@ -286,6 +287,30 @@ pub fn heading(view: View, day: NaiveDate, starts: Weekday) -> String {
             format!("{from} to {}", last.format("%-d %B %Y"))
         }
     }
+}
+
+/// An account in one line: its service, and what the user calls it.
+#[must_use]
+pub fn account(account: &AccountInfo) -> String {
+    format!("{} ({})", account.service.name(), account.name)
+}
+
+/// What is under an account's name: its service, and its address if the name
+/// is another.
+#[must_use]
+pub fn service(account: &AccountInfo) -> String {
+    let service = account.service.name();
+    if account.name == account.email {
+        service.to_owned()
+    } else {
+        format!("{service}, {}", account.email)
+    }
+}
+
+/// Where a calendar is, in one line. Two accounts can both have a "Personal".
+#[must_use]
+pub fn calendar_in(calendar: &Calendar, of: &AccountInfo) -> String {
+    format!("{}, in {}", calendar.name, account(of))
 }
 
 #[cfg(test)]

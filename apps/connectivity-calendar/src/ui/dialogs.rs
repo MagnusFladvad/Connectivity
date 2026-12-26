@@ -547,14 +547,14 @@ fn DeleteCalendar(account: AccountInfo, calendar: Calendar) -> Element {
                 }
             },
             if is_own {
-                p { "{calendar.name} in {account.name} is deleted with all its events. It can't be restored." }
+                p { "{words::calendar_in(&calendar, &account)}, is deleted with all its events. It can't be restored." }
                 Check {
                     label: "Delete it with all its events",
                     checked: sure(),
                     onchange: move |ticked| sure.set(ticked),
                 }
             } else {
-                p { "{calendar.name} disappears from {account.name}. The calendar itself stays where it is." }
+                p { "{calendar.name} disappears from {words::account(&account)}. The calendar itself stays where it is." }
             }
         }
     }
@@ -626,7 +626,7 @@ fn Import(account: AccountInfo, calendar: Calendar) -> Element {
                     }
                 }
             } else {
-                p { "The events go to {calendar.name}, in {account.name}." }
+                p { "The events go to {words::calendar_in(&calendar, &account)}." }
                 div { class: "field",
                     label { r#for: FILE, "Calendar file (.ics)" }
                     input { class: "input", id: FILE, r#type: "file", accept: ".ics,text/calendar" }

@@ -52,7 +52,7 @@ pub struct Fields {
     /// allowed
     #[arg(long = "alert")]
     pub alerts: Option<Vec<String>>,
-    /// A color of its own, as Fern, or none. Proton needs a paid plan for it
+    /// A color of its own, as Fern, or none. Some services need a paid plan for it
     #[arg(long)]
     pub color: Option<String>,
 }

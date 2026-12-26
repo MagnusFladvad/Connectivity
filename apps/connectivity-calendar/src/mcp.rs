@@ -78,7 +78,7 @@ fn fields(more: Value) -> Value {
             "description": "How many times it takes place" },
         "alerts": alerts("Such as 15m, 2h or 1d before; for whole days 1d@09:00. email: in front \
             sends an email. [\"usual\"] for the calendar's own, [\"none\"] for none"),
-        "color": text("A color of its own, such as Fern, or none. Proton needs a paid plan for it"),
+        "color": text("A color of its own, such as Fern, or none. Some services need a paid plan for it"),
     });
     if let (Value::Object(all), Value::Object(more)) = (&mut all, more) {
         all.extend(more);

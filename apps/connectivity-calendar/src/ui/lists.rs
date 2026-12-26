@@ -50,7 +50,7 @@ fn List(
                                         },
                                         strong { "{words::title(&shown.entry.event)}" }
                                         span { class: "quiet", "{words::when(&shown.entry.event, zone)}" }
-                                        span { class: "quiet", "{shown.calendar.name}, in {shown.account.name}" }
+                                        span { class: "quiet", "{words::calendar_in(&shown.calendar, &shown.account)}" }
                                     }
                                 }
                             }
