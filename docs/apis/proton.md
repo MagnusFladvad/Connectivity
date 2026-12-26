@@ -55,7 +55,7 @@ The [Drive SDK guidelines](https://github.com/ProtonDriveApps/sdk#usage-guidelin
 
 ### Sign-in with the password
 
-No app of ours does this. It is being tried on the test account, because the sign-in in the browser gives a session that may only read Drive. Nothing here is Tested yet. The steps are from [go-proton-api](https://github.com/ProtonMail/go-proton-api), which Proton Mail Bridge signs in with (Read 2026-12-26):
+The sign-in in the browser gives a session that may only read Drive, so Mail and Calendar need this one. No app of ours uses it yet. The steps are from [go-proton-api](https://github.com/ProtonMail/go-proton-api), which Proton Mail Bridge signs in with (Read 2026-12-26):
 
 1. POST `auth/v4/info` with `Username`. The answer has `Version`, `Modulus` (signed by Proton), `ServerEphemeral`, `Salt` and `SRPSession`.
 2. The app works out a proof of the password (SRP). The password itself is never sent.
@@ -64,7 +64,21 @@ No app of ours does this. It is being tried on the test account, because the sig
 
 If Proton asks whether a person is there (code `9001`), `Details` has `HumanVerificationMethods` and `HumanVerificationToken`. Bridge shows the user `https://verify.proton.me/?methods=…&token=…`, and then sends steps 1 to 3 again, with the token in `x-pm-human-verification-token` and the methods in `x-pm-human-verification-token-type`.
 
-Bridge names itself in `x-pm-appversion`, and that name is not ours to use. We send `Other`, and our own name in `User-Agent`. How to run the test: [Testing](../testing.md#a-sign-in-with-the-password).
+Bridge names itself in `x-pm-appversion`, and that name is not ours to use. We send `Other`, and our own name in `User-Agent`, to `https://mail-api.proton.me/`.
+
+Tested 2026-12-26, one sign-in on the test account (free, no second step at sign-in, one password):
+
+| Step | Answer |
+| --- | --- |
+| Sign-in | Code `9001` with the method `captcha`. After the user answered it on Proton's page, the same steps with its token gave a session |
+| `Scope` | `full locked self payments keys parent user loggedin nondelinquent mail vpn calendar drive docs pass verified settings wallet lumo meet` |
+| `calendar/v1/user-settings`, `mail/v4/messages/count` | Answered. The browser's session is refused both |
+| `core/v4/keys/salts` | Answered, and the password opens the keys |
+| DELETE `auth/v4` | Answered |
+
+This session may do nearly everything in the account, so it needs more care than the browser's. Not tested: an account with a second step or a second password, a wrong password, and how long the session lasts.
+
+How to run the test: [Testing](../testing.md#a-sign-in-with-the-password).
 
 ### Pacing
 
