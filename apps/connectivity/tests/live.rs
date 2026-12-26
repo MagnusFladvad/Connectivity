@@ -154,7 +154,7 @@ async fn the_page_pauses_checks_and_resumes() {
     )
     .await;
     let page = Page::open(site.link(), Scheme::Light).await;
-    page.click("button", &account.info.name).await;
+    page.click("button", &account.info.title()).await;
     page.see("heading", &account.info.name).await;
     page.click("button", "Refresh").await;
     page.click("button", "Pause").await;

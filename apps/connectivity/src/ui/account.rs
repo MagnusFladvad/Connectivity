@@ -6,9 +6,9 @@ use app_ui::parts::{Button, Card, Icon, Line, LinkButton, Look, Progress, Switch
 use app_ui::{Platform, use_platform};
 use dioxus::prelude::*;
 
-use super::home::picture;
+use super::home::{at, picture};
 use super::{Page, Question, Shared};
-use crate::words;
+use crate::{services, words};
 
 fn storage(account: &AccountInfo) -> String {
     format!(
@@ -58,7 +58,7 @@ pub fn AccountPage(id: AccountId) -> Element {
                 }
                 Button { label: "Sign out", look: Look::Danger, onclick: ask(Question::SignOut) }
             }
-            p { class: "quiet", "{account.email}. {words::state(account.service, account.state)}" }
+            p { class: "quiet", "{at(&account)}. {words::state(account.service, account.state)}" }
             Standing { account: account.clone() }
             div { class: "cards",
                 div { class: "stack",
@@ -95,11 +95,11 @@ pub fn AccountPage(id: AccountId) -> Element {
                             all: account.profile.max_space,
                         }
                     }
-                    Card { title: "On the Proton page",
-                        p { "Password, two-factor authentication, sessions, recovery, plan, preferences and import are changed at Proton." }
+                    Card { title: "Changed at {account.service.name()}",
+                        p { "{services::settings_there(account.service)}" }
                         p { class: "quiet", "Check on that page that it shows this account." }
                         div { class: "buttons",
-                            LinkButton { label: "Open Proton in browser", href: account.service.website() }
+                            LinkButton { label: "Open {account.service.name()} in browser", href: account.service.website() }
                         }
                     }
                 }
@@ -118,16 +118,16 @@ fn ThisSignIn(account: AccountInfo) -> Element {
     } else {
         format!("Sign in for {missing}")
     };
-    let id = account.id.clone();
+    let page = Page::again(&account);
     rsx! {
         Card { title: "This sign-in",
             Line { label: "Signed in", value: words::time(account.signed_in_at) }
             Line { label: "Password", value: "Not saved" }
             if !missing.is_empty() {
-                p { "This sign-in on the Proton page is for Drive only. Sign in with your password to use {missing} too." }
+                p { "This sign-in does not cover {missing}. Sign in with your password to use them." }
             }
             div { class: "buttons",
-                Button { label, onclick: move |()| shared.go(Page::SignIn(Some(id.clone()), Way::Password)) }
+                Button { label, onclick: move |()| shared.go(page.clone()) }
             }
         }
     }
@@ -139,6 +139,7 @@ fn Standing(account: AccountInfo) -> Element {
     let shared = Shared::use_it();
     let id = account.id.clone();
     let service = account.service.name();
+    let page = Page::again(&account);
     match account.state {
         State::Active => {
             let Some(until) = account.waiting_until else {
@@ -157,7 +158,7 @@ fn Standing(account: AccountInfo) -> Element {
                     Button {
                         label: "Sign in",
                         look: Look::Primary,
-                        onclick: move |()| shared.go(Page::SignIn(Some(id.clone()), Way::Password)),
+                        onclick: move |()| shared.go(page.clone()),
                     }
                 }
             }
@@ -200,7 +201,7 @@ fn AppsCard(account: AccountInfo) -> Element {
     let on_the_desktop = use_platform() == Platform::Desktop;
     rsx! {
         Card { title: "Apps that may use this account",
-            for &app in App::USERS {
+            for app in account.service.apps(Way::Password) {
                 Switch {
                     key: "{app:?}",
                     label: app.name(),

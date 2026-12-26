@@ -55,7 +55,7 @@ async fn one_sign_in_with_the_password_is_for_every_app() {
     let page = setup.open(Scheme::Light).await;
     page.see("heading", "No accounts yet").await;
     page.check("no accounts").await;
-    page.click("button", "Add a Proton account").await;
+    page.click("button", "Add your first account").await;
     page.see("heading", "Sign in to Proton").await;
     page.read("Once, for Mail, Calendar and Drive.").await;
     page.check("before typing the password").await;
@@ -106,7 +106,7 @@ async fn signing_in_on_the_proton_page_takes_consent() {
 async fn the_start_page_shows_apps_and_accounts_and_finds_them() {
     let folder = tempfile::tempdir().expect("a folder");
     TestService::add_account(folder.path(), "someone@example.org").await;
-    let ways = [Way::ProtonPage];
+    let ways = [Way::ServicePage];
     TestService::add_account_with(folder.path(), "other@example.org", &ways).await;
     let setup = Setup::over(folder).await;
     let page = setup.open(Scheme::Light).await;
@@ -115,6 +115,8 @@ async fn the_start_page_shows_apps_and_accounts_and_finds_them() {
         page.see("heading", app).await;
     }
     page.read("Only an app shows what is in it.").await;
+    // The service is always beside the address.
+    page.see("button", "someone@example.org (Proton)").await;
     page.check("the start page").await;
     let dark = setup.open(Scheme::Dark).await;
     dark.see("heading", "Your accounts").await;
@@ -128,6 +130,9 @@ async fn the_start_page_shows_apps_and_accounts_and_finds_them() {
     page.gone("heading", "someone@example.org").await;
     page.gone("heading", "Drive").await;
     page.see("heading", "other@example.org").await;
+    page.write("searchbox", "Search apps and accounts", "proton")
+        .await;
+    page.see("heading", "someone@example.org").await;
     page.write("searchbox", "Search apps and accounts", "nothing")
         .await;
     page.read("No app or account has that in its name.").await;
@@ -139,7 +144,7 @@ async fn the_start_page_shows_apps_and_accounts_and_finds_them() {
 #[tokio::test]
 async fn an_account_shows_which_sign_in_it_lacks() {
     let folder = tempfile::tempdir().expect("a folder");
-    let ways = [Way::ProtonPage];
+    let ways = [Way::ServicePage];
     TestService::add_account_with(folder.path(), "someone@example.org", &ways).await;
     let setup = Setup::over(folder).await;
     let page = setup.open(Scheme::Light).await;

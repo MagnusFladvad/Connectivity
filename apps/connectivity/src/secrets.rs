@@ -14,7 +14,7 @@ use crate::files;
 /// What a Proton account needs between runs. Never the password.
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Secret {
-    /// The session from the Proton page, with its refresh token.
+    /// The session from its page, with its refresh token.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     session: Option<Session>,
     /// The session made with the password, with its refresh token.
@@ -38,7 +38,7 @@ impl Secret {
     /// The session made in one way.
     pub fn session(&self, way: Way) -> Option<&Session> {
         match way {
-            Way::ProtonPage => self.session.as_ref(),
+            Way::ServicePage => self.session.as_ref(),
             Way::Password => self.password_session.as_ref(),
         }
     }
@@ -46,7 +46,7 @@ impl Secret {
     /// Replaces or forgets the session made in one way.
     pub fn set_session(&mut self, way: Way, session: Option<Session>) {
         match way {
-            Way::ProtonPage => self.session = session,
+            Way::ServicePage => self.session = session,
             Way::Password => self.password_session = session,
         }
     }
@@ -168,13 +168,13 @@ mod tests {
             "key_passphrases":{}}"#;
         let mut secret: Secret = serde_json::from_str(stored).expect("is read");
         let uid = |secret: &Secret, way| secret.session(way).map(|s| s.uid.clone());
-        assert_eq!(uid(&secret, Way::ProtonPage).as_deref(), Some("one"));
+        assert_eq!(uid(&secret, Way::ServicePage).as_deref(), Some("one"));
         assert_eq!(uid(&secret, Way::Password), None);
 
         secret.set_session(Way::Password, Some(session("two")));
         let stored = serde_json::to_vec(&secret).expect("is written");
         let secret: Secret = serde_json::from_slice(&stored).expect("is read");
-        assert_eq!(uid(&secret, Way::ProtonPage).as_deref(), Some("one"));
+        assert_eq!(uid(&secret, Way::ServicePage).as_deref(), Some("one"));
         assert_eq!(uid(&secret, Way::Password).as_deref(), Some("two"));
     }
 }

@@ -1,26 +1,46 @@
 //! Words the window, the command line and the MCP server share.
 
 use account_guard::{Event, EventKind, State};
-use accounts_client::{AccountInfo, App, Service, names};
+use accounts_client::{AccountInfo, Service, Way, names};
 pub use app_ui::words::{size, time};
 
-/// What signing in on the Proton page means. Shown before every such sign-in.
-pub const FULL_ACCESS: &str = "Signing in gives Connectivity full access to this Proton account. \
-    Proton has no smaller access for apps like these.";
+use crate::services;
+
+/// What signing in on the service's page means. Shown before every such
+/// sign-in.
+#[must_use]
+pub fn full_access(service: Service) -> String {
+    format!(
+        "Signing in gives Connectivity full access to this {} account. {}",
+        service.name(),
+        services::access(service)
+    )
+}
 
 /// What signing in with the password means. Shown before every such sign-in.
-pub const PASSWORD_ACCESS: &str = "This gives Connectivity full access to the account, also to \
-    its settings. Proton gets a proof of your password, not the password itself. The password is \
-    not saved, and it is forgotten when the sign-in ends.";
+#[must_use]
+pub fn password_access(service: Service) -> String {
+    format!(
+        "This gives Connectivity full access to the account, also to its settings. {} The \
+         password is not saved, and it is forgotten when the sign-in ends.",
+        services::password_use(service)
+    )
+}
 
-/// After a sign-out that Proton didn't confirm.
-pub const SESSION_LEFT_OPEN: &str = "The account is gone from this computer, but Proton did not \
-    confirm that the session ended. You can end it on Proton's page, under Security.";
+/// After a sign-out that the service didn't confirm.
+#[must_use]
+pub fn session_left_open(service: Service) -> String {
+    let service = service.name();
+    format!(
+        "The account is gone from this computer, but {service} did not confirm that the session \
+         ended. You can end it on the {service} page."
+    )
+}
 
 /// What stops an account, for the user to know beforehand.
 pub const WHAT_PAUSES: &[&str] = &[
-    "Proton blocks calls, asks for a human check or restricts the account.",
-    "Proton asks for fewer calls several times in a row.",
+    "The service blocks calls, asks for a human check or restricts the account.",
+    "The service asks for fewer calls several times in a row.",
     "Several refusals in a row that Connectivity does not know.",
 ];
 
@@ -40,10 +60,11 @@ pub fn state(service: Service, state: State) -> String {
     }
 }
 
-/// The apps that an account isn't signed in for; empty if there are none.
+/// The apps that an account could be signed in for and isn't; empty if there are
+/// none.
 #[must_use]
 pub fn not_signed_in_for(account: &AccountInfo) -> String {
-    let apps = App::USERS.iter().copied();
+    let apps = account.service.apps(Way::Password);
     names(apps.filter(|&app| !account.is_signed_in_for(app)))
 }
 

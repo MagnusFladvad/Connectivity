@@ -2,7 +2,7 @@
 //! can't sign in for the user, sign out or resume a paused account: those need
 //! the user, who has to look at the account in the browser first.
 
-use accounts_client::{AccountId, AccountInfo, Accounts, App, Service};
+use accounts_client::{AccountId, AccountInfo, Accounts, App};
 use app_mcp::{Kind, Tool, Tools};
 use async_trait::async_trait;
 use serde_json::{Value, json};
@@ -136,9 +136,15 @@ async fn run(tool: &str, arguments: &Value) -> Result<Value, String> {
                 .history(&account)
                 .await
                 .map_err(|f| f.to_string())?;
+            let listed = accounts.list().await.map_err(|f| f.to_string())?;
+            let service = listed
+                .iter()
+                .find(|listed| listed.id == account)
+                .ok_or("The account is gone.")?
+                .service;
             let lines: Vec<String> = events
                 .iter()
-                .map(|event| words::event(Service::Proton, event))
+                .map(|event| words::event(service, event))
                 .collect();
             return Ok(json!({ "history": lines }));
         }

@@ -179,12 +179,17 @@ impl Accounts {
     /// it needs.
     pub async fn sign_in_with_password(
         &self,
+        service: Service,
         address: &str,
         password: Typed,
     ) -> Result<String, Failure> {
         let address = address.to_owned();
-        self.ask(Request::SignInWithPassword { address, password })
-            .await
+        self.ask(Request::SignInWithPassword {
+            service,
+            address,
+            password,
+        })
+        .await
     }
 
     /// Gives a sign-in what it waits for.
