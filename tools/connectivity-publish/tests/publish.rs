@@ -205,7 +205,7 @@ async fn pacman_installs_only_what_the_key_signed() {
 
     // The dropped app can't be installed by name, but its file is still there.
     let listed = String::from_utf8(pacman(&["-Slq"]).stdout).expect("text");
-    assert_eq!(listed, "connectivity-accounts\nconnectivity-drive\n");
+    assert_eq!(listed, "connectivity\nconnectivity-drive\n");
     let old = "x86_64/connectivity-old-5-1-x86_64.pkg.tar.zst";
     assert!(live.join(old).exists());
 

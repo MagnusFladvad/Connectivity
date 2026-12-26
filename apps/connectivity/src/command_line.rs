@@ -221,15 +221,14 @@ pub async fn run(arguments: Arguments) -> Outcome {
             println!("The account works again.");
         }
         Command::History { account } => {
-            let id = find(&account).await?;
-            let listed = accounts.list().await?;
-            let found = listed.iter().find(|listed| listed.id == id);
-            let service = found.ok_or(Failure::Gone)?.service;
-            for event in accounts.history(&id).await? {
-                println!("{}", words::event(service, &event));
+            let account = find(&account).await?;
+            for event in accounts.history(&account.id).await? {
+                println!("{}", words::event(account.service, &event));
             }
         }
-        Command::Name { account, name } => accounts.set_name(&find(&account).await?, &name).await?,
+        Command::Name { account, name } => {
+            accounts.set_name(&find(&account).await?.id, &name).await?;
+        }
         Command::Access {
             account,
             app,
@@ -237,7 +236,7 @@ pub async fn run(arguments: Arguments) -> Outcome {
         } => {
             let allowed = matches!(allowed, Switch::On);
             accounts
-                .set_access(&find(&account).await?, app.into(), allowed)
+                .set_access(&find(&account).await?.id, app.into(), allowed)
                 .await?;
         }
         Command::Default { app, account } => {
@@ -247,11 +246,11 @@ pub async fn run(arguments: Arguments) -> Outcome {
         }
         Command::Combined { account, shown } => {
             let on = matches!(shown, Switch::On);
-            accounts.set_combined(&find(&account).await?, on).await?;
+            accounts.set_combined(&find(&account).await?.id, on).await?;
         }
         Command::Notify { account, told } => {
             let on = matches!(told, Switch::On);
-            accounts.set_notify(&find(&account).await?, on).await?;
+            accounts.set_notify(&find(&account).await?.id, on).await?;
         }
         // Done above, without the service.
         Command::Service | Command::Mcp | Command::Web { .. } | Command::PackageFiles { .. } => {}
