@@ -12,6 +12,7 @@ publish = false
 account-guard.workspace = true
 base64.workspace = true
 bytes.workspace = true
+proton-crypto.workspace = true
 reqwest.workspace = true
 rustls.workspace = true
 rustls-webpki.workspace = true

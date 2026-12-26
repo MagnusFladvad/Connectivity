@@ -347,7 +347,12 @@ fn Row(here: Here, in_trash: bool, several_accounts: bool) -> Element {
     if several_accounts {
         about = format!("{}. {about}", here.account.name);
     }
-    let day = words::day(item.deleted.unwrap_or(item.changed));
+    // The day that the list goes by.
+    let day = words::day(match item.deleted {
+        Some(deleted) => deleted,
+        None if *shared.page.read() == Page::Recent => item.touched,
+        None => item.changed,
+    });
     let name = item.name.clone();
     let icon = icon(item);
     rsx! {
@@ -485,5 +490,33 @@ fn SavedLinkLine(account: AccountInfo, link: SavedLink) -> Element {
                 p { class: "quiet", "Password: {password}" }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::item;
+
+    #[test]
+    fn a_thumbnail_is_shown_only_as_a_picture() {
+        let png = data_url(b"\x89PNG").expect("a picture");
+        assert_eq!(png, "data:image/png;base64,iVBORw==");
+        assert!(data_url(b"\xff\xd8\xff").is_some_and(|url| url.starts_with("data:image/jpeg")));
+        assert!(data_url(b"RIFF").is_some_and(|url| url.starts_with("data:image/webp")));
+        assert_eq!(data_url(b"<svg onload=x>"), None);
+        assert_eq!(data_url(b""), None);
+    }
+
+    #[test]
+    fn items_say_what_they_are() {
+        let mut file = item("a.txt", Kind::File);
+        assert_eq!(about(&file), "1 byte");
+        file.size = None;
+        file.shared = true;
+        assert_eq!(about(&file), "File. Shared");
+        assert_eq!(about(&item("a", Kind::Folder)), "Folder");
+        assert_eq!(about(&item("a", Kind::Document)), "Document");
+        assert_eq!(about(&item("a", Kind::Spreadsheet)), "Spreadsheet");
     }
 }

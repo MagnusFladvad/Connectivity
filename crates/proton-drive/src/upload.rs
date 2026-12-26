@@ -198,8 +198,12 @@ impl Drive {
             };
             let created = self
                 .freeing_own_draft(parent, &file.hash, || {
-                    self.api()
-                        .upload_small_file(self.volume_id(), &metadata, small.block.clone())
+                    self.api().upload_small_file(
+                        self.volume_id(),
+                        &metadata,
+                        small.block.clone(),
+                        None,
+                    )
                 })
                 .await?;
             let revision = small.revision(created.revision_id, email);
@@ -350,11 +354,12 @@ impl Drive {
         Fut: Future<Output = Result<T, ApiError>>,
     {
         match create().await.map_err(DriveError::from_api) {
-            Err(DriveError::NameTaken { existing }) => {
+            // Proton names the draft that is in the way, or only a taken name.
+            Err(taken @ (DriveError::NameTaken { .. } | DriveError::VersionInProgress)) => {
                 if self.remove_own_draft(parent, hash).await? {
                     create().await.map_err(DriveError::from_api)
                 } else {
-                    Err(DriveError::NameTaken { existing })
+                    Err(taken)
                 }
             }
             other => other,

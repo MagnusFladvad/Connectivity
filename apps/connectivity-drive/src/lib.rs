@@ -11,6 +11,8 @@ pub mod preview;
 mod problem;
 mod proton;
 mod service;
+#[cfg(test)]
+mod testing;
 mod transfers;
 pub mod ui;
 pub mod web;

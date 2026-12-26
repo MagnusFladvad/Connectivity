@@ -408,8 +408,9 @@ struct Permissions {
 struct Empty {}
 
 /// The kinds of shared things Drive shows: folders (1), files (2) and documents
-/// (5 and 6). Photos and albums belong to the Photos app.
-const SHARE_TARGETS: [u8; 4] = [1, 2, 5, 6];
+/// (5). Photos and albums belong to the Photos app. Proton refuses the whole
+/// question if it names a kind above 5.
+const SHARE_TARGETS: [u8; 3] = [1, 2, 5];
 
 /// Who an invitation went to: they are two lists at Proton.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -704,6 +705,25 @@ impl ApiClient {
             .get::<Items<_>>("drive/v2/shared-bookmarks")
             .await?
             .items)
+    }
+
+    /// `POST drive/v2/urls/{token}/bookmark`: saves a public link. `password`
+    /// is its whole password, encrypted to the address key.
+    pub async fn save_link(
+        &self,
+        token: &str,
+        password: &str,
+        address: &AddressId,
+        address_key: &str,
+    ) -> Result<(), ApiError> {
+        let body = serde_json::json!({ "BookmarkShareURL": {
+            "EncryptedUrlPassword": password,
+            "AddressID": address,
+            "AddressKeyID": address_key,
+        } });
+        let path = format!("drive/v2/urls/{token}/bookmark");
+        let _: Empty = self.post(&path, &body).await?;
+        Ok(())
     }
 
     /// `DELETE drive/v2/urls/{token}/bookmark`: forgets a saved link.

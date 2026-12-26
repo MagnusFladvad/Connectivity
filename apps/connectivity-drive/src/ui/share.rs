@@ -195,7 +195,7 @@ fn PersonLine(here: Here, person: Person) -> Element {
             },
         }
         div { class: "heading",
-            p { class: "quiet", "This person {state}." }
+            p { class: "quiet", "Status: {state}." }
             div { class: "buttons",
                 if person.access == Access::CanBeLetIn {
                     Button {

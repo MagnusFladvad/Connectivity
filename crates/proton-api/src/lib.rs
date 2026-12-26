@@ -34,7 +34,10 @@ pub use changes::{
     CopyLink, CreateFolder, MOVE_BATCH, MoveItem, MoveMultiple, RenameLink, TRASH_BATCH,
 };
 pub use client::{ApiClient, ApiClientConfig, PROTON};
-pub use computers::{Computer, ComputerSystem, Share, ShareMembership};
+pub use computers::{
+    Computer, ComputerSystem, NewComputer, NewComputerFolder, NewComputerShare, Share,
+    ShareMembership,
+};
 pub use download::{BLOCKS_PAGE, BlockLocation, RevisionBlocks, Thumbnail};
 pub use error::{ApiError, LinkResult};
 pub use events::{EventType, VolumeEvent, VolumeEvents};

@@ -11,7 +11,7 @@
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use chromiumoxide::browser::{Browser, BrowserConfig};
 use chromiumoxide::cdp::browser_protocol::accessibility::{AxNode, QueryAxTreeParams};
@@ -28,15 +28,17 @@ use chromiumoxide::cdp::browser_protocol::input::{
 use chromiumoxide::cdp::browser_protocol::page::{
     CaptureScreenshotFormat, CaptureScreenshotParams,
 };
-use chromiumoxide::cdp::js_protocol::runtime::CallFunctionOnParams;
+use chromiumoxide::cdp::js_protocol::runtime::{CallArgument, CallFunctionOnParams};
+use chromiumoxide::error::CdpError;
 use chromiumoxide::layout::Point;
 use futures_util::StreamExt;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, Command};
 
 /// How long something may take to appear. Longer than the calls to a service
-/// that can't be reached are tried.
-const PATIENCE: Duration = Duration::from_secs(25);
+/// that can't be reached are tried, and than Proton takes to bring back an older
+/// version of a file.
+const PATIENCE: Duration = Duration::from_mins(1);
 
 /// An app's own program, serving its web page.
 pub struct Site {
@@ -244,6 +246,22 @@ impl Page {
         self.ask("document.body.innerText").await
     }
 
+    /// Waits until a script is true. For what has no role, such as a picture
+    /// that has loaded.
+    ///
+    /// # Panics
+    ///
+    /// If it stays false.
+    pub async fn until(&self, what: &str, script: &str) {
+        let script = format!("String(Boolean({script}))");
+        let seen = tokio::time::timeout(PATIENCE, async {
+            while self.ask(&script).await != "true" {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        });
+        assert!(seen.await.is_ok(), "not in time: {what}");
+    }
+
     async fn ask(&self, script: &str) -> String {
         self.tab
             .evaluate(script)
@@ -283,19 +301,18 @@ impl Page {
     ///
     /// If it isn't there or has no place on the screen.
     pub async fn click(&self, role: &str, name: &str) {
-        let node = self.find(role, name).await;
-        let scroll = ScrollIntoViewIfNeededParams::builder().backend_node_id(node);
-        self.tab
-            .execute(scroll.build())
-            .await
-            .expect("it can be scrolled to");
-        let place = GetBoxModelParams::builder().backend_node_id(node).build();
-        let place = self.tab.execute(place).await.expect("it has a place");
-        let corners = place.result.model.border.inner().clone();
-        let point = Point {
-            x: f64::midpoint(corners[0], corners[4]),
-            y: f64::midpoint(corners[1], corners[5]),
-        };
+        let point = self.while_it_is_redrawn(role, name, async |node| {
+            let scroll = ScrollIntoViewIfNeededParams::builder().backend_node_id(node);
+            self.tab.execute(scroll.build()).await?;
+            let place = GetBoxModelParams::builder().backend_node_id(node).build();
+            let place = self.tab.execute(place).await?;
+            let corners = place.result.model.border.inner().clone();
+            Ok(Point {
+                x: f64::midpoint(corners[0], corners[4]),
+                y: f64::midpoint(corners[1], corners[5]),
+            })
+        });
+        let point = point.await;
         self.tab.click(point).await.expect("it can be clicked");
     }
 
@@ -305,11 +322,33 @@ impl Page {
     ///
     /// If it isn't there or can't have the focus.
     pub async fn focus(&self, role: &str, name: &str) {
-        let node = self.find(role, name).await;
-        self.tab
-            .execute(FocusParams::builder().backend_node_id(node).build())
-            .await
-            .expect("it takes the focus");
+        self.while_it_is_redrawn(role, name, async |node| {
+            let focus = FocusParams::builder().backend_node_id(node).build();
+            self.tab.execute(focus).await.map(|_| ())
+        })
+        .await;
+    }
+
+    /// Finds something and does something with it, again if that fails: the
+    /// page may have put a new one in its place in the meantime.
+    async fn while_it_is_redrawn<T>(
+        &self,
+        role: &str,
+        name: &str,
+        act: impl AsyncFn(BackendNodeId) -> Result<T, CdpError>,
+    ) -> T {
+        let start = Instant::now();
+        loop {
+            let node = self.find(role, name).await;
+            match act(node).await {
+                Ok(done) => return done,
+                Err(error) => assert!(
+                    start.elapsed() < PATIENCE,
+                    "{role} \"{name}\" can't be used: {error}"
+                ),
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
     }
 
     /// Replaces the text in a field.
@@ -327,6 +366,42 @@ impl Page {
             .execute(InsertTextParams::new(text))
             .await
             .expect("the text is written");
+    }
+
+    /// Sets a field that isn't typed into: an entry of a list, by its words, or
+    /// a day as 2026-12-31.
+    ///
+    /// # Panics
+    ///
+    /// If there is no such field or entry.
+    pub async fn set(&self, role: &str, name: &str, value: &str) {
+        const SET: &str = "function(value) {
+            if (this.options) {
+                const entry = [...this.options].find((one) => one.text.trim() === value);
+                if (!entry) { return false; }
+                this.value = entry.value;
+            } else {
+                this.value = value;
+            }
+            for (const kind of ['input', 'change']) {
+                this.dispatchEvent(new Event(kind, { bubbles: true }));
+            }
+            return true;
+        }";
+        let node = self.find(role, name).await;
+        let object = ResolveNodeParams::builder().backend_node_id(node).build();
+        let object = self.tab.execute(object).await.expect("it is there");
+        let id = object.result.object.object_id.clone().expect("it is there");
+        let call = CallFunctionOnParams::builder()
+            .function_declaration(SET)
+            .object_id(id)
+            .argument(CallArgument::builder().value(value).build())
+            .return_by_value(true)
+            .build()
+            .expect("the call is whole");
+        let set = self.tab.execute(call).await.expect("it is set");
+        let set = set.result.result.value.clone();
+        assert_eq!(set, Some(true.into()), "\"{name}\" has no {value}");
     }
 
     /// Chooses a file in the file field with this ID, as the browser's own

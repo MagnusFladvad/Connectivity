@@ -5076,6 +5076,7 @@ dependencies = [
  "account-guard",
  "base64 0.22.1",
  "bytes",
+ "proton-crypto",
  "reqwest 0.12.28",
  "rustls",
  "rustls-webpki",
@@ -5127,14 +5128,17 @@ dependencies = [
 name = "proton-drive"
 version = "0.1.0-alpha"
 dependencies = [
+ "accounts-client",
  "base64 0.22.1",
  "bytes",
+ "chrono",
  "futures-util",
  "hex",
  "proton-api",
  "proton-auth",
  "proton-crypto",
  "proton-testkit",
+ "rand 0.9.5",
  "sha1",
  "thiserror 2.0.24",
  "tokio",
@@ -5187,11 +5191,15 @@ name = "proton-testkit"
 version = "0.1.0-alpha"
 dependencies = [
  "accounts-client",
+ "base64 0.22.1",
  "futures-util",
+ "hex",
  "proton-api",
  "proton-auth",
+ "proton-crypto",
  "proton-drive",
  "rand 0.9.5",
+ "sha1",
 ]
 
 [[package]]

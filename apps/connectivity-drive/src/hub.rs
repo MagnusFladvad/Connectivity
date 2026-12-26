@@ -252,7 +252,7 @@ impl Hub {
             .await?;
         let found = &mut together.found;
         match view {
-            View::Recent => found.sort_by_key(|(_, item)| std::cmp::Reverse(item.changed)),
+            View::Recent => found.sort_by_key(|(_, item)| std::cmp::Reverse(item.touched)),
             View::Deleted => found.sort_by_key(|(_, item)| std::cmp::Reverse(item.deleted)),
             View::SharedByMe | View::SharedWithMe => {
                 found.sort_by_key(|(_, item)| item.name.to_lowercase());

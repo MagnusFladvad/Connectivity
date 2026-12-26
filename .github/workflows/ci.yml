@@ -37,7 +37,7 @@ jobs:
       - name: Packages
         run: |
           pacman-key --init && pacman-key --populate archlinux
-          pacman -Syu --noconfirm --needed git rustup chromium dbus gnome-keyring gtk3 webkit2gtk-4.1 xdotool
+          pacman -Syu --noconfirm --needed git rustup chromium dbus gnome-keyring gtk3 webkit2gtk-4.1 xdotool xorg-server-xvfb
           rustup toolchain install stable --profile minimal -c clippy,rustfmt
           rustup default stable
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

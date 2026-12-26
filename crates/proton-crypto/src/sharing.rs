@@ -8,14 +8,14 @@
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use proton_rpgp::{
-    AsPublicKeyRef, DEFAULT_PROFILE, DataEncoding, Decryptor, EncryptedMessage, Encryptor,
-    KeyGenerator, LockedPrivateKey, PrivateKey, PublicKey, SessionKey, SignatureContext, Signer,
-    VerificationContext, Verifier,
+    AsPublicKeyRef, DEFAULT_PROFILE, DataEncoding, Decryptor, EncryptedMessage, LockedPrivateKey,
+    PrivateKey, PublicKey, SessionKey, SignatureContext, VerificationContext, Verifier,
 };
 use rand::Rng;
 use rand::distr::Alphanumeric;
 
 use crate::caught::{caught, caught_or, panicked};
+use crate::clock;
 use crate::node::{KEY_EMAIL, KEY_NAME, encrypt_passphrase_to, random_passphrase, utf8};
 use crate::{CryptoError, Secret, Verification, key_passphrase};
 
@@ -83,14 +83,14 @@ fn unbase64(value: &str, what: &'static str) -> Result<Vec<u8>, CryptoError> {
 }
 
 fn packet_for(session_key: &SessionKey, key: &PublicKey) -> Result<Vec<u8>, CryptoError> {
-    Encryptor::new(DEFAULT_PROFILE.clone())
+    clock::encryptor(DEFAULT_PROFILE.clone())
         .with_encryption_key(key)
         .encrypt_session_key(session_key)
         .map_err(|e| CryptoError::encrypt("encrypt a session key", e))
 }
 
 fn sign_for(data: &[u8], signer: &PrivateKey, context: &str) -> Result<String, CryptoError> {
-    Signer::new(DEFAULT_PROFILE.clone())
+    clock::signer(DEFAULT_PROFILE.clone())
         .with_signing_key(signer)
         .with_signature_context(signature_context(context))
         .sign_detached(data, DataEncoding::Unarmored)
@@ -124,7 +124,7 @@ pub fn generate_share(
     address_key: &PrivateKey,
 ) -> Result<NewShare, CryptoError> {
     let passphrase = random_passphrase();
-    let key = KeyGenerator::new(DEFAULT_PROFILE.clone())
+    let key = clock::key_generator(DEFAULT_PROFILE.clone())
         .with_user_id(KEY_NAME, KEY_EMAIL)
         .generate()
         .map_err(|e| CryptoError::encrypt("generate a share key", e))?;
@@ -136,7 +136,7 @@ pub fn generate_share(
         )
         .map_err(|e| CryptoError::encrypt("lock the share key", e))?;
     let recipients = [node_key.as_public_key(), address_key.as_public_key()];
-    let session_key = Encryptor::new(DEFAULT_PROFILE.clone())
+    let session_key = clock::encryptor(DEFAULT_PROFILE.clone())
         .with_encryption_keys(recipients)
         .generate_session_key()
         .map_err(|e| CryptoError::encrypt("make a share session key", e))?;
@@ -273,24 +273,34 @@ pub fn lock_link(
 ) -> Result<LinkLock, CryptoError> {
     let salt = BASE64.encode(rand::random::<[u8; 16]>());
     let passphrase = key_passphrase(password, &salt)?;
-    let share_key_packet = Encryptor::new(DEFAULT_PROFILE.clone())
+    let share_key_packet = clock::encryptor(DEFAULT_PROFILE.clone())
         .with_passphrase(passphrase.as_bytes())
         .encrypt_session_key(session_key)
         .map_err(|e| CryptoError::encrypt("lock a link", e))?;
-    let armored_password = Encryptor::new(DEFAULT_PROFILE.clone())
-        .with_encryption_key(address_key.as_public_key())
-        .encrypt(password.as_bytes())
-        .and_then(|message| message.armor())
-        .map_err(|e| CryptoError::encrypt("encrypt a link's password", e))?;
     let verifier = proton_srp::SRPAuth::generate_verifier_with_pgp(password, None, modulus)
         .map_err(|e| CryptoError::encrypt("make a link's verifier", e))?;
     Ok(LinkLock {
-        armored_password: utf8(armored_password, "link password")?,
+        armored_password: encrypt_link_password(password, address_key)?,
         share_key_packet: BASE64.encode(share_key_packet),
         share_password_salt: salt,
         verifier: BASE64.encode(verifier.verifier),
         verifier_salt: BASE64.encode(verifier.salt),
     })
+}
+
+/// Encrypts the whole password of a public link to an address key, so that the
+/// account can show the link again.
+pub fn encrypt_link_password(
+    password: &str,
+    address_key: &PrivateKey,
+) -> Result<String, CryptoError> {
+    let failed = |e| CryptoError::encrypt("encrypt a link's password", e);
+    let armored = clock::encryptor(DEFAULT_PROFILE.clone())
+        .with_encryption_key(address_key.as_public_key())
+        .encrypt(password.as_bytes())
+        .and_then(|message| message.armor())
+        .map_err(failed)?;
+    utf8(armored, "link password")
 }
 
 /// Reads a public link's whole password back with the owner's address keys.

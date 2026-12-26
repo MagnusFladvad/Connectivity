@@ -723,3 +723,69 @@ impl Tools for DriveTools {
         result.map_err(|problem| problem.to_string())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::item;
+    use crate::{Access, Computer, Kind};
+
+    #[test]
+    fn a_link_works_until_the_end_of_its_last_day() {
+        let end = end_of_day("2026-12-31").expect("a day");
+        assert_eq!(app_ui::words::time(end), "2026-12-31 23:59");
+        for bad in ["", "soon", "2026-02-30", "31.12.2026", "2026-12-31 10:00"] {
+            let problem = end_of_day(bad).expect_err("refused").to_string();
+            assert_eq!(problem, format!("{bad} is not a day such as 2026-12-31."));
+        }
+    }
+
+    #[test]
+    fn people_are_found_by_address_in_any_case() {
+        let ada = Person {
+            id: "1".to_owned(),
+            email: "Ada@example.org".to_owned(),
+            role: Role::View,
+            access: Access::Has,
+        };
+        let found = person(vec![ada.clone()], "ada@EXAMPLE.org");
+        assert_eq!(found, Ok(ada.clone()));
+        assert!(person(vec![ada], "ada").is_err(), "only the whole address");
+    }
+
+    #[test]
+    fn a_computer_needs_a_name_of_its_own() {
+        let named = |id: &str, name: &str| Computer {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            folder: ItemId::new("my", id),
+            synced: None,
+        };
+        let all = || vec![named("1", "Desk"), named("2", "Lap"), named("3", "Lap")];
+        assert_eq!(computer(all(), "Desk"), Ok("1".to_owned()));
+        let two = computer(all(), "Lap").expect_err("refused").to_string();
+        assert_eq!(two, "Several computers are called Lap.");
+        let none = computer(all(), "desk").expect_err("refused").to_string();
+        assert_eq!(none, "There is no computer desk.");
+    }
+
+    #[test]
+    fn folders_come_first_then_names() {
+        let mut items = [
+            item("b", Kind::File),
+            item("C", Kind::Folder),
+            item("A", Kind::File),
+        ];
+        in_order(&mut items);
+        assert_eq!(items.map(|item| item.name), ["C", "A", "b"]);
+    }
+
+    #[test]
+    fn a_long_listing_is_cut_and_says_so() {
+        let answer = shortened(json!({ "items": vec![0; MOST_ITEMS + 1] }));
+        assert_eq!(answer["items"].as_array().map(Vec::len), Some(MOST_ITEMS));
+        assert_eq!(answer["note"], "These are the first 500 of 501 items.");
+        let whole = shortened(json!({ "items": vec![0; MOST_ITEMS] }));
+        assert_eq!(whole["note"], Value::Null);
+    }
+}

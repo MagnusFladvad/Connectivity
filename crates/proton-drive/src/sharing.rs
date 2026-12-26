@@ -640,7 +640,7 @@ impl Drive {
     pub async fn received_invitations(&self) -> Result<Vec<ReceivedInvitation>, DriveError> {
         let mut received = Vec::new();
         for id in self.api().received_invitations().await? {
-            match self.read_invitation(&id).await {
+            match self.received_invitation(&id).await {
                 Ok(invitation) => received.push(invitation),
                 Err(DriveError::Api(error)) if !matches!(error, ApiError::Api { .. }) => {
                     return Err(error.into());
@@ -651,7 +651,9 @@ impl Drive {
         Ok(received)
     }
 
-    async fn read_invitation(&self, id: &str) -> Result<ReceivedInvitation, DriveError> {
+    /// One invitation to this account. Calls: 1, plus one if the inviter was
+    /// not met before.
+    pub async fn received_invitation(&self, id: &str) -> Result<ReceivedInvitation, DriveError> {
         let received = self.api().received_invitation(id).await?;
         let invitation = &received.invitation;
         self.book()

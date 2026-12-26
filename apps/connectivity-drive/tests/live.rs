@@ -7,17 +7,13 @@
 
 mod common;
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use accounts_client::{Accounts, App};
-use app_mcp::Tools;
-use common::{Live, content, live, names};
-use connectivity_drive::mcp::DriveTools;
+use common::{content, live, names, new_word, soon};
 use connectivity_drive::{
-    Access, Hub, IfTaken, Invite, Job, Kind, LinkSettings, Problem, Role, Status, View,
+    Hub, IfTaken, ItemId, Job, Kind, LinkSettings, Problem, Role, Status, View,
 };
-use serde_json::{Value, json};
 
 #[tokio::test]
 #[ignore = "calls Proton, on the test account"]
@@ -72,8 +68,7 @@ async fn files_are_named_moved_copied_and_deleted() {
 #[ignore = "calls Proton, on the test account"]
 async fn search_finds_and_keeps_up() {
     live(async |s| {
-        // Words that nothing else in the account has.
-        let word = format!("w{:08x}", rand::random::<u32>());
+        let word = new_word();
         let deep = s
             .files
             .create_folder(&s.folder.id, "Deep")
@@ -93,12 +88,10 @@ async fn search_finds_and_keeps_up() {
             .rename(&file.id, &format!("New {word}.txt"))
             .await
             .expect("renames");
-        for _ in 0..20 {
-            if find(&s.hub, format!("new {word}")).await.len() == 1 {
-                break;
-            }
-            tokio::time::sleep(Duration::from_secs(2)).await;
-        }
+        soon("the new name is found", async || {
+            find(&s.hub, format!("new {word}")).await.len() == 1
+        })
+        .await;
         assert_eq!(
             find(&s.hub, word.clone()).await,
             [format!("New {word}.txt")]
@@ -115,7 +108,7 @@ async fn search_finds_and_keeps_up() {
         assert!(
             recent
                 .windows(2)
-                .all(|two| two[0].changed >= two[1].changed)
+                .all(|two| two[0].touched >= two[1].touched)
         );
     })
     .await;
@@ -178,79 +171,176 @@ fn chrono_now() -> u64 {
     now.expect("after 1970").as_secs()
 }
 
-/// Sends one email to someone who agreed to get it.
 #[tokio::test]
 #[ignore = "calls Proton, on the test account"]
-async fn someone_is_invited_and_removed() {
-    let Ok(friend) = std::env::var("CONNECTIVITY_TEST_FRIEND") else {
-        eprintln!("NOT TESTED: CONNECTIVITY_TEST_FRIEND names nobody to invite");
-        return;
-    };
+async fn what_the_account_has_can_be_read() {
     live(async |s| {
-        let trip = s
-            .files
-            .create_folder(&s.folder.id, "Trip")
-            .await
-            .expect("makes");
-        let invite = Invite {
-            email: friend.clone(),
-            role: Role::View,
-            message: Some("This is a test of Connectivity.".to_owned()),
-            names_item: false,
-        };
-        s.files.invite(&trip.id, &invite).await.expect("invites");
-        let twice = s.files.invite(&trip.id, &invite).await;
-        assert!(matches!(twice, Err(Problem::AlreadyInvited(_))));
-        let person = s
-            .files
-            .sharing(&trip.id)
-            .await
-            .expect("asks")
-            .people
-            .remove(0);
-        assert_eq!((person.role, person.access), (Role::View, Access::Invited));
-        s.files
-            .set_role(&trip.id, &person, Role::Edit)
-            .await
-            .expect("changes");
-        let person = s
-            .files
-            .sharing(&trip.id)
-            .await
-            .expect("asks")
-            .people
-            .remove(0);
-        assert_eq!(person.role, Role::Edit);
-        s.files
-            .remove_person(&trip.id, &person)
-            .await
-            .expect("removes");
-        assert!(
-            s.files
-                .sharing(&trip.id)
-                .await
-                .expect("asks")
-                .people
-                .is_empty()
-        );
-        s.files.stop_sharing(&trip.id).await.expect("stops");
+        let storage = s.files.storage().await.expect("asks");
+        assert!(storage.files <= storage.used && storage.used <= storage.total);
+        let shared = s.files.shared_with_me().await;
+        shared.expect("lists what others share");
+        s.files.invitations().await.expect("lists invitations");
+        // What another program needs to show an item.
+        let item = s.files.item(&s.folder.id).await.expect("asks");
+        let page = s.files.web_page(&item).expect("a page");
+        let start = page.strip_prefix("https://drive.proton.me/");
+        assert!(start.expect("Proton's").contains("/folder/"));
     })
     .await;
 }
 
 #[tokio::test]
 #[ignore = "calls Proton, on the test account"]
-async fn what_the_account_has_can_be_read() {
+async fn what_cannot_be_done_says_why() {
     live(async |s| {
-        let storage = s.files.storage().await.expect("asks");
-        assert!(storage.used <= storage.total && storage.total > 0);
-        s.files.computers().await.expect("lists computers");
+        let (f, top) = (&s.files, &s.folder.id);
+        let folder = s.make("Folder").await.id;
+        let inside = f.create_folder(&folder, "Inside").await.expect("makes").id;
+        let file = s.file(top, "a.txt", "a").await.id;
+        let other = s.file(top, "b.txt", "b").await.id;
+        let too_long = "x".repeat(256);
+        for bad in ["", "  ", "a/b", &too_long] {
+            assert_eq!(f.create_folder(top, bad).await, Err(Problem::BadName));
+            assert_eq!(f.rename(&file, bad).await, Err(Problem::BadName));
+            assert_eq!(f.copy_file(&file, top, bad).await, Err(Problem::BadName));
+            assert_eq!(
+                f.upload(top, bad, content("a")).await,
+                Err(Problem::BadName)
+            );
+        }
+
+        let taken = |id: &ItemId| Problem::NameTaken {
+            existing: Some(id.clone()),
+        };
+        assert_eq!(f.rename(&other, "a.txt").await, Err(taken(&file)));
+        assert_eq!(f.copy_file(&other, top, "a.txt").await, Err(taken(&file)));
+        assert_eq!(
+            f.upload(top, "a.txt", content("x")).await,
+            Err(taken(&file))
+        );
+        s.file(&folder, "a.txt", "in the way").await;
+        let one = std::slice::from_ref(&file);
+        let moved = f.move_to(one, &folder).await.expect("asks").remove(0);
+        assert!(
+            matches!(moved.1, Err(Problem::NameTaken { .. })),
+            "{moved:?}"
+        );
+
+        // The top folder, and a folder inside itself.
+        let my_files = f.top();
+        let all = std::slice::from_ref(&my_files);
+        assert_eq!(f.trash(all).await, Err(Problem::TopFolder));
+        assert_eq!(f.rename(&my_files, "x").await, Err(Problem::TopFolder));
+        for target in [&folder, &inside] {
+            let moved = f.move_to(std::slice::from_ref(&folder), target).await;
+            let why = moved.expect_err("refused").to_string();
+            assert_eq!(why, "A folder can't be moved into itself.");
+        }
+
+        // A folder where a file belongs, and the other way round.
+        let version = f.upload_version(&folder, content("x")).await;
+        assert_eq!(version, Err(Problem::NotAFile));
+        let read = f.download(&folder, None, &mut Vec::new()).await;
+        assert_eq!(read, Err(Problem::NotAFile));
+        assert_eq!(f.list(&file).await, Err(Problem::NotAFolder));
+        let copied = f.copy_file(&folder, top, "copy").await;
+        assert_eq!(copied, Err(Problem::NotAFile));
+        let read = f
+            .download(&file, Some("no such version"), &mut Vec::new())
+            .await;
+        assert_eq!(read, Err(Problem::Gone));
+        assert_eq!(f.leave(&folder).await, Err(Problem::Gone));
+        assert_eq!(s.text(&file).await, "a", "nothing of this changed it");
+        assert_eq!(f.search("  ").await, Ok(Vec::new()));
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "calls Proton, on the test account"]
+async fn versions_and_thumbnails_are_read() {
+    live(async |s| {
+        let file = s.file(&s.folder.id, "a.txt", "first").await;
+        let second = s.files.upload_version(&file.id, content("second")).await;
+        second.expect("uploads");
+        let versions = s.files.versions(&file.id).await.expect("lists");
+        assert_eq!((versions.len(), versions[0].current), (2, true));
+        let old = &versions[1];
+        assert_eq!((old.current, old.size), (false, Some(5)));
+        let mut read = Vec::new();
+        let done = s.files.download(&file.id, Some(&old.id), &mut read).await;
+        done.expect("downloads");
+        assert_eq!(read, b"first");
         s.files
-            .shared_with_me()
+            .restore_version(&file.id, &old.id)
             .await
-            .expect("lists what others share");
-        s.files.invitations().await.expect("lists invitations");
-        s.files.saved_links().await.expect("lists saved links");
+            .expect("restores");
+        assert_eq!(s.text(&file.id).await, "first");
+
+        assert_eq!(s.files.thumbnail(&file.id).await, Ok(None));
+        s.picture("dot.png").await;
+        let listed = s.files.list(&s.folder.id).await.expect("lists");
+        let dot = listed.iter().find(|item| item.name == "dot.png");
+        let dot = dot.expect("is there");
+        assert!(dot.has_thumbnail && !file.has_thumbnail);
+        let small = s.files.thumbnail(&dot.id).await.expect("reads");
+        assert_eq!(small.as_deref(), Some(common::DOT));
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "calls Proton, on the test account"]
+async fn a_computer_is_renamed_and_removed() {
+    live(async |s| {
+        let name = format!("Connectivity test {}", new_word());
+        s.maker
+            .with_computer(&name, async |id| {
+                let find = async || {
+                    let listed = s.files.computers().await.expect("lists");
+                    listed.into_iter().find(|computer| computer.id == id)
+                };
+                let computer = find().await.expect("is there");
+                assert_eq!(computer.name, name);
+                assert!(s.names(&computer.folder).await.is_empty());
+                let new = format!("{name} renamed");
+                s.files.rename_computer(id, &new).await.expect("renames");
+                assert_eq!(find().await.expect("is there").name, new);
+                assert_eq!(s.files.rename_computer(id, "").await, Err(Problem::BadName));
+                s.files.remove_computer(id).await.expect("removes");
+                assert_eq!(find().await, None);
+                assert_eq!(s.files.remove_computer(id).await, Err(Problem::Gone));
+            })
+            .await;
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "calls Proton, on the test account"]
+async fn a_saved_link_is_listed_and_forgotten() {
+    live(async |s| {
+        let settings = LinkSettings {
+            role: Role::View,
+            password: Some("a test word".to_owned()),
+            ends: None,
+        };
+        let link = s.files.set_link(&s.folder.id, &settings).await;
+        let link = link.expect("makes a link");
+        let id = s.maker.save_link(&link.url, "a test word").await;
+        let find = async || {
+            let listed = s.files.saved_links().await.expect("lists");
+            listed.into_iter().find(|saved| saved.id == id)
+        };
+        let saved = find().await.expect("is listed");
+        assert_eq!(
+            (saved.name.as_str(), saved.is_folder),
+            (s.folder.name.as_str(), true)
+        );
+        assert_eq!(saved.url, link.url);
+        assert_eq!(saved.password.as_deref(), Some("a test word"));
+        s.files.remove_saved_link(&id).await.expect("forgets");
+        assert_eq!(find().await, None);
     })
     .await;
 }
@@ -375,135 +465,42 @@ async fn a_folder_is_copied_in_the_account() {
         // Into itself, which ends all the same.
         assert_eq!(copy.await.status, Status::Done);
         assert_eq!(s.names(&from.id).await, ["From", "a.txt"]);
-    })
-    .await;
-}
 
-/// Calls a tool as an assistant does, through the protocol.
-async fn ask(tools: &DriveTools, tool: &str, arguments: Value) -> Result<Value, String> {
-    let line = json!({
-        "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-        "params": { "name": tool, "arguments": arguments },
-    });
-    let answer = app_mcp::answer(tools as &dyn Tools, &line.to_string()).await;
-    let answer = answer.expect("answers");
-    let result = &answer["result"];
-    let text = result["content"][0]["text"].as_str().expect("text");
-    if result["isError"] == true {
-        return Err(text.to_owned());
-    }
-    Ok(serde_json::from_str(text).expect("JSON"))
-}
-
-async fn does(tools: &DriveTools, tool: &str, arguments: Value) -> Value {
-    let answer = ask(tools, tool, arguments).await;
-    answer.unwrap_or_else(|problem| panic!("{tool}: {problem}"))
-}
-
-#[tokio::test]
-#[ignore = "calls Proton, on the test account"]
-async fn an_assistant_works_with_files() {
-    live(async |s: &Live| {
-        let a = &DriveTools::new(Arc::clone(&s.hub));
-        let (top, inside) = (s.path(""), s.path("/Letters"));
-        does(
-            a,
-            "create_folder",
-            json!({ "folder": top, "name": "Letters" }),
-        )
-        .await;
-        let here = s.write("a.txt", b"Dear all");
-        does(a, "upload", json!({ "from": here, "folder": inside })).await;
-        let read = does(
-            a,
-            "read_text_file",
-            json!({ "item": s.path("/Letters/a.txt") }),
-        )
-        .await;
-        assert_eq!(read["text"], "Dear all");
-        let listed = does(a, "list_folder", json!({ "folder": inside })).await;
-        let id = listed["items"][0]["id"].clone();
-        does(a, "rename", json!({ "item": id, "name": "b.txt" })).await;
-        does(a, "move", json!({ "items": [id], "folder": top })).await;
-        does(a, "copy", json!({ "item": id, "folder": inside })).await;
-        let link = json!({ "item": id, "role": "view" });
-        let link = does(a, "set_link", link).await;
-        let sharing = does(a, "get_sharing", json!({ "item": id })).await;
-        assert_eq!(sharing["link"]["url"], link["url"]);
-        does(a, "stop_sharing", json!({ "item": id })).await;
-        let early = ask(a, "delete_forever", json!({ "items": [id] })).await;
-        assert_eq!(early.expect_err("refused"), "b.txt is not in the trash.");
-        does(a, "trash", json!({ "items": [id] })).await;
-        does(a, "restore", json!({ "items": [id] })).await;
-        does(a, "trash", json!({ "items": [id] })).await;
-        does(a, "delete_forever", json!({ "items": [id] })).await;
-
-        s.files
-            .upload_version(&letters_file(s).await, content("two"))
-            .await
-            .expect("uploads");
-        let item = s.path("/Letters/b.txt");
-        let versions = does(a, "list_versions", json!({ "item": item })).await;
-        let old = versions["versions"][1]["version"].clone();
-        does(
-            a,
-            "restore_version",
-            json!({ "item": item, "version": old }),
-        )
-        .await;
-        does(a, "get_storage", json!({})).await;
-    })
-    .await;
-}
-
-async fn letters_file(s: &Live) -> connectivity_drive::ItemId {
-    let place = s.hub.place(&s.path("/Letters/b.txt")).await;
-    place.expect("is there").item.id
-}
-
-#[tokio::test]
-#[ignore = "calls Proton, on the test account"]
-async fn the_terminal_works_with_files() {
-    live(async |s: &Live| {
-        let run = async |arguments: Vec<String>| {
-            let program = env!("CARGO_BIN_EXE_connectivity-drive");
-            let output = tokio::process::Command::new(program)
-                .args(&arguments)
-                .current_dir(s.local.path())
-                .env("XDG_DATA_HOME", s.local.path().join("data"))
-                .stdin(std::process::Stdio::null())
-                .output()
-                .await
-                .expect("runs");
-            let errors = String::from_utf8_lossy(&output.stderr);
-            assert!(output.status.success(), "{}: {errors}", arguments[0]);
-            String::from_utf8(output.stdout).expect("text")
+        // A file, with every answer to a name that is taken.
+        let to = s.make("To").await.id;
+        let new = s.file(&s.folder.id, "b.txt", "new").await;
+        let old = s.file(&to, "b.txt", "old").await;
+        let copy = async |folder: &ItemId, if_taken: IfTaken, then_trash: bool| {
+            let job = Job::Copy {
+                account: s.account.id.clone(),
+                item: new.clone(),
+                to: s.account.id.clone(),
+                folder: folder.clone(),
+                if_taken,
+                then_trash,
+            };
+            s.run(job).await.status
         };
-        let words = |words: &[&str]| words.iter().map(|&word| word.to_owned()).collect();
-        s.write("a.txt", b"hello");
-        run(words(&["mkdir", &s.path("/Letters")])).await;
-        run(words(&["put", "a.txt", "--to", &s.path("/Letters")])).await;
-        let listed = run(words(&["ls", &s.path("/Letters")])).await;
-        assert!(listed.contains("5 bytes  a.txt"), "{listed}");
-        run(words(&["cp", &s.path("/Letters/a.txt"), &s.path("")])).await;
-        run(words(&["rename", &s.path("/a.txt"), "b.txt"])).await;
-        run(words(&["mv", &s.path("/b.txt"), &s.path("/Letters")])).await;
-        run(words(&["get", &s.path("/Letters"), "--to", "."])).await;
-        let got = std::fs::read_to_string(s.local.path().join("Letters/b.txt"));
-        assert_eq!(got.expect("is there"), "hello");
-        let url = run(words(&["link", &s.path("/Letters")])).await;
+        let asked = copy(&to, IfTaken::Ask, true).await;
         assert!(
-            run(words(&["sharing", &s.path("/Letters")]))
-                .await
-                .contains(url.trim())
+            matches!(asked, Status::Failed(Problem::NameTaken { .. })),
+            "{asked:?}"
         );
-        run(words(&["unshare", &s.path("/Letters"), "--all"])).await;
-        run(words(&["rm", &s.path("/Letters/b.txt")])).await;
-        assert!(
-            run(words(&["ls", &s.path("/Letters")]))
-                .await
-                .contains("a.txt")
+        assert_eq!(copy(&to, IfTaken::Skip, false).await, Status::Done);
+        assert_eq!(s.text(&old.id).await, "old");
+        assert_eq!(copy(&to, IfTaken::KeepBoth, false).await, Status::Done);
+        assert_eq!(s.names(&to).await, ["b (2).txt", "b.txt"]);
+        assert_eq!(copy(&to, IfTaken::Replace, false).await, Status::Done);
+        assert_eq!(s.text(&old.id).await, "new");
+        // Beside the original it always gets a number.
+        assert_eq!(copy(&s.folder.id, IfTaken::Ask, false).await, Status::Done);
+        assert_eq!(
+            s.names(&s.folder.id).await,
+            ["From", "To", "b (2).txt", "b.txt"]
         );
+        // The original goes only once the copy is there.
+        assert_eq!(copy(&from.id, IfTaken::Ask, true).await, Status::Done);
+        assert_eq!(s.names(&s.folder.id).await, ["From", "To", "b (2).txt"]);
     })
     .await;
 }
