@@ -20,7 +20,7 @@ use connectivity_calendar::{
     written_calendar,
 };
 use futures_util::FutureExt;
-use proton_testkit::{TestAccount, test_calendar};
+use proton_testkit::{TestAccount, test_calendar, with_second_calendar};
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
 
@@ -45,7 +45,7 @@ pub struct Live {
 /// Runs a test in a calendar of the tests, which the next one empties.
 pub async fn live(test: impl AsyncFnOnce(&Live)) {
     let account = TestAccount::alone(App::Calendar).await;
-    let id = CalendarId(test_calendar(&account, None).await.as_str().to_owned());
+    let id = CalendarId(test_calendar(&account).await.as_str().to_owned());
     let TestAccount { accounts, info } = account;
     let local = tempfile::tempdir().expect("a folder");
     let settings = Settings {
@@ -80,15 +80,17 @@ async fn find(service: &dyn CalendarService, id: &CalendarId) -> Option<Calendar
 }
 
 impl Live {
-    /// Runs a part of a test with a second calendar of the tests.
+    /// Runs a part of a test with a second calendar.
     pub async fn with_another(&self, part: impl AsyncFnOnce(&Calendar)) {
         let account = TestAccount::alone(App::Calendar).await;
         let this = proton_calendar::CalendarId::new(&*self.calendar.id.0);
-        let id = test_calendar(&account, Some(&this)).await;
-        self.service.refresh().await.expect("sees it");
-        let id = CalendarId(id.as_str().to_owned());
-        let other = self.calendar_now(&id).await.expect("is there");
-        part(&other).await;
+        with_second_calendar(&account, &this, async |id| {
+            self.service.refresh().await.expect("sees it");
+            let id = CalendarId(id.as_str().to_owned());
+            let other = self.calendar_now(&id).await.expect("is there");
+            part(&other).await;
+        })
+        .await;
     }
 
     /// Runs a part of a test that may make calendars with these words in their

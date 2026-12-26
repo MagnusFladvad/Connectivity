@@ -14,7 +14,7 @@ use chrono::{Duration, NaiveDate, NaiveDateTime};
 use proton_calendar::{
     CalendarDetails, CalendarError, CalendarEventId, CalendarId, Calendars, Defaults, Found, Kind,
 };
-use proton_testkit::{TestAccount, in_test_calendar, test_calendar};
+use proton_testkit::{TestAccount, in_test_calendar, with_second_calendar};
 
 const ZONE: Tz = Tz::Europe__Oslo;
 
@@ -261,7 +261,16 @@ async fn every_kind_of_repeat_is_taken() {
             match calendars.create(id, event.clone()).await {
                 Ok(made) => {
                     let read = reader().await.event(id, &made).await.expect("reads");
-                    assert_eq!(read.event.repeat, event.repeat);
+                    let read = read.event.repeat.expect("it repeats");
+                    // Proton keeps the end as the same moment in UTC.
+                    let ends = match (read.ends, ends) {
+                        (Ends::Until(one), Ends::Until(other)) => {
+                            assert_eq!(one.instant(ZONE), other.instant(ZONE));
+                            ends
+                        }
+                        (read, _) => read,
+                    };
+                    assert_eq!(Some(Repeat { ends, ..read }), event.repeat);
                 }
                 Err(error) => refused.push(format!("{rule} {ends:?}: {error}")),
             }
@@ -474,27 +483,29 @@ async fn a_repeat_moved_far_away_leaves_its_old_place() {
 async fn events_move_to_another_calendar() {
     in_test_calendar(async |calendars, from| {
         let account = TestAccount::find(App::Calendar).await;
-        let to = test_calendar(&account, Some(from)).await;
-        calendars.refresh().await.expect("sees the second calendar");
-        let once = calendars.create(from, dinner()).await.expect("makes");
-        let series = calendars.create(from, weekly(Ends::After(3))).await;
-        let series = series.expect("makes");
-        let second = opened(calendars, from, "2030-01-17 18:00").await;
-        let mut alone = second.event.clone();
-        alone.title = "Alone".to_owned();
-        calendars
-            .change(from, &series, second.event.start, alone, Scope::This)
-            .await
-            .expect("changes");
-        for event in [once, series] {
-            let moved = calendars.move_to(from, &event, &to).await;
-            let moved = moved.expect("moves");
-            reader().await.event(&to, &moved).await.expect("is there");
-        }
-        assert!(stored(from).await.is_empty());
-        let arrived = stored(&to).await;
-        let titles: Vec<&str> = arrived.iter().map(|one| one.event.title.as_str()).collect();
-        assert_eq!(titles, ["Dinner", "Dinner", "Alone", "Dinner"]);
+        with_second_calendar(&account, from, async |to| {
+            calendars.refresh().await.expect("sees the second calendar");
+            let once = calendars.create(from, dinner()).await.expect("makes");
+            let series = calendars.create(from, weekly(Ends::After(3))).await;
+            let series = series.expect("makes");
+            let second = opened(calendars, from, "2030-01-17 18:00").await;
+            let mut alone = second.event.clone();
+            alone.title = "Alone".to_owned();
+            calendars
+                .change(from, &series, second.event.start, alone, Scope::This)
+                .await
+                .expect("changes");
+            for event in [once, series] {
+                let moved = calendars.move_to(from, &event, to).await;
+                let moved = moved.expect("moves");
+                reader().await.event(to, &moved).await.expect("is there");
+            }
+            assert!(stored(from).await.is_empty());
+            let arrived = stored(to).await;
+            let titles: Vec<&str> = arrived.iter().map(|one| one.event.title.as_str()).collect();
+            assert_eq!(titles, ["Dinner", "Dinner", "Alone", "Dinner"]);
+        })
+        .await;
     })
     .await;
 }

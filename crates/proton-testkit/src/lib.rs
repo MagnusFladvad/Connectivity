@@ -21,7 +21,9 @@ use proton_api::{ApiClient, LinkId};
 use proton_auth::AccountKeys;
 use proton_drive::{Drive, DriveError};
 
-pub use calendar::{in_test_calendar, is_test_calendar, new_test_calendar, test_calendar};
+pub use calendar::{
+    in_test_calendar, is_test_calendar, new_test_calendar, test_calendar, with_second_calendar,
+};
 pub use made::Maker;
 pub use receiver::{Received, Receiver, receiver_address};
 
