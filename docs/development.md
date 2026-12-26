@@ -1,6 +1,9 @@
 # Development practices
 
-- Sketch GUI changes first, in light and dark.
+- Build only what is asked for.
+- Test each assumption before building on it.
+- Sketch GUI changes first, in light and dark, and show the sketches early.
+- Ask few questions, in plain words, and clear them once they are answered.
 - Test everything against the real services and document it. API docs come from those tests.
 - On real accounts, back up first, and change only items the tests created.
 - Keep passwords, tokens and personal data out of the repository.
