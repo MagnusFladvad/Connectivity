@@ -16,7 +16,6 @@ app-mcp.workspace = true
 app-ui.workspace = true
 async-trait.workspace = true
 axum.workspace = true
-chrono.workspace = true
 clap.workspace = true
 dioxus.workspace = true
 nix.workspace = true

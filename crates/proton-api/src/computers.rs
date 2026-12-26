@@ -1,8 +1,8 @@
 //! Computers that sync folders to the drive ("devices"), and their shares.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
-use crate::{ApiClient, ApiError, LinkId, ShareId, VolumeId};
+use crate::{AddressId, ApiClient, ApiError, LinkId, ShareId, VolumeId};
 
 /// The system a computer runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,8 +61,79 @@ pub struct Share {
     pub passphrase_signature: String,
     /// The address the passphrase is encrypted to, if the account owns it.
     #[serde(rename = "AddressID")]
-    pub address_id: Option<crate::AddressId>,
+    pub address_id: Option<AddressId>,
+    /// This account's memberships of it.
+    #[serde(default)]
+    pub memberships: Vec<ShareMembership>,
 }
+
+/// This account's membership of a share.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct ShareMembership {
+    /// The membership.
+    #[serde(rename = "MemberID")]
+    pub member_id: String,
+}
+
+/// A computer to add: its share, and the folder for its synced folders.
+#[derive(Clone, Debug)]
+pub struct NewComputer {
+    /// The share's half.
+    pub share: NewComputerShare,
+    /// The folder's half.
+    pub folder: NewComputerFolder,
+}
+
+/// The share of a [`NewComputer`].
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct NewComputerShare {
+    /// The address that signs.
+    #[serde(rename = "AddressID")]
+    pub address_id: AddressId,
+    /// Its key.
+    #[serde(rename = "AddressKeyID")]
+    pub address_key_id: String,
+    /// Armored share key.
+    pub key: String,
+    /// Its passphrase, encrypted to the address key.
+    pub passphrase: String,
+    /// Signature over the passphrase.
+    pub passphrase_signature: String,
+}
+
+/// The top folder of a [`NewComputer`].
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct NewComputerFolder {
+    /// The computer's name, encrypted to the share key.
+    pub name: String,
+    /// Armored node key.
+    pub node_key: String,
+    /// Its passphrase, encrypted to the share key.
+    pub node_passphrase: String,
+    /// Signature over the passphrase.
+    pub node_passphrase_signature: String,
+    /// The key for its children's name hashes.
+    pub node_hash_key: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct MadeDevice {
+    #[serde(rename = "DeviceID")]
+    device_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct MadeComputer {
+    device: MadeDevice,
+}
+
+#[derive(Deserialize)]
+struct Empty {}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
@@ -121,6 +192,32 @@ impl ApiClient {
                 old_name: share.name.filter(|name| !name.is_empty()),
             })
             .collect())
+    }
+
+    /// `POST drive/devices`: adds a Linux computer. Returns its ID.
+    pub async fn create_computer(&self, computer: &NewComputer) -> Result<String, ApiError> {
+        let body = serde_json::json!({
+            "Device": { "Type": 3, "SyncState": 0 },
+            "Share": computer.share,
+            "Link": computer.folder,
+        });
+        let made: MadeComputer = self.post("drive/devices", &body).await?;
+        Ok(made.device.device_id)
+    }
+
+    /// `PUT drive/devices/{id}`: clears the unencrypted name an older app gave
+    /// a computer. Its name is the encrypted name of its root folder.
+    pub async fn clear_old_computer_name(&self, id: &str) -> Result<(), ApiError> {
+        let body = serde_json::json!({ "Share": { "Name": "" } });
+        let _: Empty = self.put(&format!("drive/devices/{id}"), &body).await?;
+        Ok(())
+    }
+
+    /// `DELETE drive/devices/{id}`: removes a computer and what it synced from
+    /// the drive. The files on the computer itself stay.
+    pub async fn remove_computer(&self, id: &str) -> Result<(), ApiError> {
+        let _: Empty = self.delete(&format!("drive/devices/{id}")).await?;
+        Ok(())
     }
 
     /// `GET drive/shares/{share}`: a share and its locked key.

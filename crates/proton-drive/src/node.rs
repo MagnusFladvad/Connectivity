@@ -2,7 +2,7 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use proton_api::{LinkId, LinkState, RevisionId};
+use proton_api::{LinkId, LinkState, RevisionId, Thumbnail};
 use proton_crypto::Verification;
 
 /// File or folder.
@@ -33,6 +33,8 @@ pub struct Revision {
     pub signature_email: Option<String>,
     /// Whether the attributes' signature checked out.
     pub attributes_verified: Verification,
+    /// Small pictures of the content, made by Proton's apps.
+    pub thumbnails: Vec<Thumbnail>,
 }
 
 /// A decrypted file or folder.
@@ -64,6 +66,8 @@ pub struct Node {
     pub trash_time: Option<i64>,
     /// The current version, for files.
     pub revision: Option<Revision>,
+    /// Whether it is shared by link or with people.
+    pub shared: bool,
 }
 
 impl Node {
@@ -95,6 +99,7 @@ impl Node {
             modify_time: now,
             trash_time: None,
             revision,
+            shared: false,
         }
     }
 

@@ -94,6 +94,7 @@ impl SmallUpload {
             encrypted_size: self.block.as_ref().map_or(0, |b| len64(b.len())),
             signature_email: Some(signature_email.to_owned()),
             attributes_verified: Verification::Valid,
+            thumbnails: Vec::new(),
         }
     }
 }
@@ -197,8 +198,12 @@ impl Drive {
             };
             let created = self
                 .freeing_own_draft(parent, &file.hash, || {
-                    self.api()
-                        .upload_small_file(self.volume_id(), &metadata, small.block.clone())
+                    self.api().upload_small_file(
+                        self.volume_id(),
+                        &metadata,
+                        small.block.clone(),
+                        None,
+                    )
                 })
                 .await?;
             let revision = small.revision(created.revision_id, email);
@@ -560,6 +565,7 @@ impl Drive {
             encrypted_size: totals.encrypted_size,
             signature_email: Some(self.signer().email.clone()),
             attributes_verified: Verification::Valid,
+            thumbnails: Vec::new(),
         })
     }
 }

@@ -5,7 +5,7 @@ use std::fmt::Write;
 use serde::{Deserialize, Serialize};
 
 use crate::error::LinkResponse;
-use crate::{ApiClient, ApiError, LinkId, RevisionId, VolumeId};
+use crate::{ApiClient, ApiError, LinkId, RevisionId, Role, ShareId, Thumbnail, VolumeId};
 
 /// Most links per details call (Proton's JS SDK, `API_NODES_BATCH_SIZE`).
 pub const DETAILS_BATCH: usize = 100;
@@ -137,6 +137,9 @@ pub struct ActiveRevision {
     pub xattr: Option<String>,
     /// Who uploaded it.
     pub signature_email: Option<String>,
+    /// The thumbnails Proton's apps made.
+    #[serde(default)]
+    pub thumbnails: Vec<Thumbnail>,
 }
 
 /// File-only fields (`FileDto`).
@@ -166,6 +169,28 @@ pub struct FolderDetails {
     pub xattr: Option<String>,
 }
 
+/// How a link is shared.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct LinkSharing {
+    /// Its share.
+    #[serde(rename = "ShareID")]
+    pub share_id: ShareId,
+    /// Its public link, if it has one.
+    #[serde(rename = "ShareURLID", default)]
+    pub share_url_id: Option<String>,
+}
+
+/// This account's access to a link someone shares with it.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct LinkMembership {
+    /// What this account may do.
+    pub permissions: Role,
+    /// Who invited it.
+    pub inviter_email: Option<String>,
+}
+
 /// Everything Proton returns about one link (`FileDetailsDto` /
 /// `FolderDetailsDto`).
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -177,6 +202,12 @@ pub struct LinkDetails {
     pub file: Option<FileDetails>,
     /// Set for folders.
     pub folder: Option<FolderDetails>,
+    /// Set for shared links.
+    #[serde(default)]
+    pub sharing: Option<LinkSharing>,
+    /// Set for links shared with this account.
+    #[serde(default)]
+    pub membership: Option<LinkMembership>,
 }
 
 /// A page of a folder's children.

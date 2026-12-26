@@ -94,7 +94,7 @@ pub fn PasswordPage(again: Option<AccountId>) -> Element {
                                 TextField {
                                     label: "Password",
                                     value: password(),
-                                    hidden: true,
+                                    kind: "password",
                                     oninput: move |text| password.set(text),
                                     onenter: start,
                                 }
@@ -151,7 +151,7 @@ pub fn PasswordPage(again: Option<AccountId>) -> Element {
                                 title: "Second password",
                                 text: "This account has a second password, which opens your mail and calendars.",
                                 label: "Second password",
-                                hidden: true,
+                                kind: "password",
                                 error: wrong.then(|| "That password did not open them. Try again.".to_owned()),
                                 onanswer: answer,
                                 oncancel: cancel,
@@ -194,7 +194,7 @@ fn Ask(
     title: String,
     text: String,
     label: String,
-    #[props(default)] hidden: bool,
+    #[props(default = "text")] kind: &'static str,
     error: Option<String>,
     onanswer: EventHandler<String>,
     oncancel: EventHandler<()>,
@@ -211,7 +211,7 @@ fn Ask(
             TextField {
                 label,
                 value: typed(),
-                hidden,
+                kind,
                 focus: true,
                 error,
                 oninput: move |text| typed.set(text),

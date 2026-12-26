@@ -29,6 +29,9 @@ pub enum DriveError {
     /// up. Tried again later; never a reason to rename anything.
     #[error("an unfinished upload is in the way, perhaps from another device")]
     VersionInProgress,
+    /// Proton agreed to bring back an older version, but hasn't done it yet.
+    #[error("Proton is still restoring the version, which can take a few minutes")]
+    StillRestoring,
     /// The item changed on Proton since it was read; read it again first.
     /// (Proton's code 2000 also covers other unmet requirements, so its own
     /// message is kept.)
@@ -58,6 +61,12 @@ pub enum DriveError {
     /// The root folder can't be renamed or moved.
     #[error("the root folder can't be renamed or moved")]
     IsRoot,
+    /// Only items in one's own drive can have a public link.
+    #[error("only your own files can have a public link")]
+    NotOwner,
+    /// The person has access or an invitation already.
+    #[error("{0} was invited already")]
+    AlreadyInvited(String),
     /// A folder can't go into itself or a folder inside it.
     #[error("a folder can't be moved into itself")]
     IntoItself,

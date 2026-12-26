@@ -2,7 +2,7 @@
 
 use account_guard::{Event, EventKind, State};
 use accounts_client::Service;
-use chrono::{DateTime, Local};
+pub use app_ui::words::{size, time};
 
 /// What signing in means. Shown before every sign-in.
 pub const FULL_ACCESS: &str = "Signing in gives Connectivity full access to this Proton account. \
@@ -23,20 +23,6 @@ pub const WHAT_PAUSES: &[&str] = &[
     "Proton asks for fewer calls several times in a row.",
     "Several refusals in a row that Connectivity does not know.",
 ];
-
-/// A time as the user reads it, in their time zone.
-#[must_use]
-pub fn time(unix: u64) -> String {
-    i64::try_from(unix)
-        .ok()
-        .and_then(|seconds| DateTime::from_timestamp(seconds, 0))
-        .map(|time| {
-            time.with_timezone(&Local)
-                .format("%Y-%m-%d %H:%M")
-                .to_string()
-        })
-        .unwrap_or_default()
-}
 
 /// An account's state in a few words.
 #[must_use]
@@ -100,24 +86,6 @@ pub fn event_details(event: &Event) -> String {
     details.join(", ")
 }
 
-/// A size in the units people know.
-#[must_use]
-pub fn size(bytes: u64) -> String {
-    const UNITS: [&str; 5] = ["bytes", "KB", "MB", "GB", "TB"];
-    #[expect(clippy::cast_precision_loss, reason = "one decimal is shown")]
-    let mut amount = bytes as f64;
-    let mut unit = 0;
-    while amount >= 1000.0 && unit < UNITS.len() - 1 {
-        amount /= 1000.0;
-        unit += 1;
-    }
-    if unit == 0 {
-        format!("{bytes} bytes")
-    } else {
-        format!("{amount:.1} {}", UNITS[unit])
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use account_guard::Reason;
@@ -139,13 +107,5 @@ mod tests {
         );
         assert!(line.contains("Paused. Proton wants to check that you are a person."));
         assert!(line.ends_with("(core/v4/users, HTTP 422, code 9001)"));
-    }
-
-    #[test]
-    fn sizes_are_readable() {
-        assert_eq!(size(0), "0 bytes");
-        assert_eq!(size(999), "999 bytes");
-        assert_eq!(size(1_500_000_000), "1.5 GB");
-        assert_eq!(size(u64::MAX), "18446744.1 TB");
     }
 }

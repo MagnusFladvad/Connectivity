@@ -3,7 +3,7 @@
 use serde::Deserialize;
 
 use crate::client::{Auth, Body};
-use crate::{ActiveRevision, ApiClient, ApiError, LinkId, RevisionId, VolumeId};
+use crate::{ActiveRevision, ApiClient, ApiError, LinkId, RevisionId, Thumbnail, VolumeId};
 
 /// The state Proton gives the version a file has now.
 const ACTIVE: u8 = 1;
@@ -31,6 +31,8 @@ struct Listed {
     #[serde(rename = "XAttr")]
     xattr: Option<String>,
     signature_email: Option<String>,
+    #[serde(default)]
+    thumbnails: Vec<Thumbnail>,
 }
 
 #[derive(Deserialize)]
@@ -65,6 +67,7 @@ impl ApiClient {
                     manifest_signature: version.manifest_signature,
                     xattr: version.xattr,
                     signature_email: version.signature_email,
+                    thumbnails: version.thumbnails,
                 },
             })
             .collect())
