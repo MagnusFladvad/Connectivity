@@ -8,7 +8,7 @@
 
 - **Files:** open, preview, upload and download files and folders, make folders, rename, move, copy, and see checksums.
 - **Several accounts:** search, recent, shared and deleted files of all accounts together. Copy or move to another account; Drive says first what stays behind. When one account fails, the others go on.
-- **Share:** invite people to view or edit, make a link with a password and an end date, answer invitations, and leave what others share.
+- **Share:** invite people to view or edit, make a link with a password and an end date, answer invitations, and leave what others share. Proton does not tell you when someone declines: they stay "invited" until you remove them.
 - **Older versions:** see, download and restore them. How long Proton keeps them depends on the plan.
 - **Trash:** put back or delete for good. "Empty the trash" deletes only the items it showed you.
 - **Computers:** open, rename or remove the computers that Proton's own app syncs.
