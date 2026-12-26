@@ -86,6 +86,12 @@ impl ApiError {
         }
     }
 
+    /// Whether Proton wants the password again first.
+    #[must_use]
+    pub fn needs_password(&self) -> bool {
+        self.code() == Some(code::PASSWORD_NEEDED)
+    }
+
     /// Whether the item doesn't exist (code 2501 or HTTP 404).
     #[must_use]
     pub fn is_not_found(&self) -> bool {

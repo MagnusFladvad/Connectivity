@@ -5,7 +5,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use calendar_data::{Event, Moment, Scope, Tz};
 use chrono::NaiveDate;
-use proton_api::{ApiClient, ApiError, code};
+use proton_api::{ApiClient, ApiError};
 use proton_auth::AccountKeys;
 use proton_calendar as theirs;
 use proton_calendar::{CalendarError, Calendars};
@@ -269,10 +269,7 @@ impl From<ApiError> for Problem {
             ApiError::LoginRequired => Self::Account(sentence(&error)),
             // Deleting a calendar, more than about a minute after signing in
             // (docs/apis/proton.md).
-            ApiError::Api {
-                code: code::PASSWORD_NEEDED,
-                ..
-            } => Self::Other(
+            _ if error.needs_password() => Self::Other(
                 "Proton wants your password again for this, and Calendar can't ask for it yet. \
                  You can do it on Proton's website."
                     .to_owned(),
@@ -291,7 +288,7 @@ mod tests {
     fn a_missing_password_is_explained() {
         let refused = ApiError::Api {
             status: 403,
-            code: code::PASSWORD_NEEDED,
+            code: 9101,
             message: "x".to_owned(),
             details: None,
         };
