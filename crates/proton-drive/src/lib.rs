@@ -14,6 +14,7 @@ mod drive;
 mod error;
 mod mime;
 mod node;
+mod read;
 mod sharing;
 mod thumbnails;
 mod upload;
@@ -27,6 +28,7 @@ pub use error::DriveError;
 pub use node::{Node, NodeType, Revision};
 pub use proton_api::{ComputerSystem, Role, SharedWithMe};
 pub use proton_crypto::Verification;
+pub use read::FileReader;
 pub use sharing::{
     Access, Letter, LinkSettings, Person, ReceivedInvitation, SavedLink, SharedLink, Sharing,
 };

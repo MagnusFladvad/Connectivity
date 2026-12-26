@@ -203,6 +203,7 @@ impl Hub {
         let listed = self.accounts().await?;
         let here = |id: &str| listed.iter().any(|a| a.id.0 == id);
         self.slots().retain(|id, _| here(&id.0));
+        crate::folders::Folders::of(self).forget_gone(|id| here(&id.0))?;
         let Ok(stored) = std::fs::read_dir(&self.folder) else {
             return Ok(());
         };

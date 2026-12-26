@@ -3,6 +3,7 @@
 
 use std::fmt;
 use std::str::FromStr;
+use std::sync::Arc;
 use std::time::SystemTime;
 
 use async_trait::async_trait;
@@ -271,6 +272,14 @@ pub struct Storage {
     pub total: u64,
 }
 
+/// A file that is open for reading, as it was when it was opened.
+#[async_trait]
+pub trait OpenFile: Send + Sync {
+    /// The bytes from `from` on: `length` of them, or fewer at the end of the
+    /// file. Nothing is kept on disk.
+    async fn read_at(&self, from: u64, length: usize) -> Result<Vec<u8>, Problem>;
+}
+
 /// What happened to each of several items.
 pub type Each = Vec<(ItemId, Result<(), Problem>)>;
 
@@ -327,6 +336,9 @@ pub trait DriveService: Send + Sync {
         version: Option<&str>,
         out: &mut (dyn AsyncWrite + Send + Unpin),
     ) -> Result<(), Problem>;
+
+    /// Opens a file, to read only the parts of it that are needed.
+    async fn open_file(&self, id: &ItemId) -> Result<Arc<dyn OpenFile>, Problem>;
 
     /// A small picture of a file, if it has one.
     async fn thumbnail(&self, id: &ItemId) -> Result<Option<Vec<u8>>, Problem>;

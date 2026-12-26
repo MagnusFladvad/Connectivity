@@ -3,6 +3,7 @@
 mod backend;
 pub mod described;
 pub mod files;
+pub mod folders;
 mod hub;
 pub mod mcp;
 mod place;

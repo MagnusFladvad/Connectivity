@@ -21,7 +21,9 @@ chrono.workspace = true
 clap.workspace = true
 dioxus = { workspace = true, features = ["document"] }
 dirs.workspace = true
+fuser.workspace = true
 futures-util.workspace = true
+nix = { workspace = true, features = ["fs", "signal"] }
 proton-api.workspace = true
 proton-auth.workspace = true
 proton-drive.workspace = true

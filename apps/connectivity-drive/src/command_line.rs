@@ -9,6 +9,7 @@ use accounts_client::AccountInfo;
 use app_ui::web::{Options, Web};
 use app_ui::words;
 use clap::{Args, Parser, Subcommand, ValueEnum};
+use connectivity_drive::folders::{self, Folders};
 use connectivity_drive::mcp::{self, DriveTools};
 use connectivity_drive::{
     Backend, Each, Hub, IfTaken, Invite, Item, Job, Kind, LinkSettings, Place, Problem, Role,
@@ -239,6 +240,9 @@ enum Command {
         #[arg(long)]
         public: Option<String>,
     },
+    /// Show the accounts chosen in Settings as folders. The window starts it
+    #[command(hide = true)]
+    Folders,
     /// Write the files a package needs
     #[command(hide = true)]
     PackageFiles {
@@ -357,6 +361,10 @@ pub async fn run(arguments: Arguments) -> Outcome {
         _ => {}
     }
     let hub = Arc::new(Hub::connect().await?);
+    if matches!(command, Command::Folders) {
+        let folders = Folders::of(&hub);
+        return Ok(folders::serve(hub, &folders).await?);
+    }
     let out = Out {
         json: arguments.json,
     };
