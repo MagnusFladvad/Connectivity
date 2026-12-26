@@ -98,7 +98,8 @@ button { cursor: pointer; }
 
 .page, .stack, .card, .field, .dialog { grid-template-columns: minmax(0, 1fr); }
 .page { padding: 1.25rem 1.35rem; display: grid; gap: 1rem; align-content: start; }
-.heading { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+/* What wraps goes to the right: a menu there opens to the left, and has room. */
+.heading { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .6rem; }
 .heading h2 { flex: 1 1 auto; overflow-wrap: anywhere; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; align-items: start; }
 .stack { display: grid; gap: 1rem; align-content: start; }
@@ -201,6 +202,10 @@ progress { width: 100%; height: .6rem; accent-color: var(--accent); }
   .side { border-right: 0; border-bottom: 1px solid var(--line); }
   .top { display: flex; flex-wrap: wrap; gap: .75rem; }
   .top .rest { display: contents; }
+  /* A menu is under its button still, but at the right of the bar, where it has room. */
+  .top { position: relative; }
+  .top .menu { position: static; }
+  .top .menu > ul { top: auto; right: .5rem; margin-top: .25rem; }
   .top .search { max-width: none; }
   .split { grid-template-columns: minmax(0, 1fr); height: auto; }
   .split > .list { border-right: 0; }
