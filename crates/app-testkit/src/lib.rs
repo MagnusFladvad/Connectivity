@@ -311,7 +311,24 @@ impl Page {
     ///
     /// If it isn't there or has no place on the screen.
     pub async fn click(&self, role: &str, name: &str) {
-        let point = self.while_it_is_redrawn(role, name, async |node| {
+        let start = Instant::now();
+        let mut point = self.middle(role, name).await;
+        loop {
+            // A page that is still changing would move it from under the click.
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            let now = self.middle(role, name).await;
+            if now == point {
+                break;
+            }
+            assert!(start.elapsed() < PATIENCE, "{role} \"{name}\" keeps moving");
+            point = now;
+        }
+        self.tab.click(point).await.expect("it can be clicked");
+    }
+
+    /// The middle of something, after scrolling to it.
+    async fn middle(&self, role: &str, name: &str) -> Point {
+        self.while_it_is_redrawn(role, name, async |node| {
             let scroll = ScrollIntoViewIfNeededParams::builder().backend_node_id(node);
             self.tab.execute(scroll.build()).await?;
             let place = GetBoxModelParams::builder().backend_node_id(node).build();
@@ -321,9 +338,8 @@ impl Page {
                 x: f64::midpoint(corners[0], corners[4]),
                 y: f64::midpoint(corners[1], corners[5]),
             })
-        });
-        let point = point.await;
-        self.tab.click(point).await.expect("it can be clicked");
+        })
+        .await
     }
 
     /// Moves the focus to something, as the Tab key would.

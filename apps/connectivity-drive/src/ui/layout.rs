@@ -68,6 +68,14 @@ async fn look(page: &Page, name: &str) {
     page.check(name).await;
 }
 
+/// True once the files are shown as a list or as a grid.
+fn shown_as(name: &str) -> String {
+    format!(
+        "[...document.querySelectorAll('[aria-label=\"Show as\"] [aria-pressed=true]')]\
+         .some((button) => button.innerText === '{name}')"
+    )
+}
+
 async fn walk(platform: Platform, scheme: Scheme) {
     let setup = start(platform).await;
     let page = Page::open(&setup.link, scheme).await;
@@ -76,12 +84,15 @@ async fn walk(platform: Platform, scheme: Scheme) {
     page.see("button", "budget.ods").await;
     look(&page, &name("files")).await;
     page.click("button", "Grid").await;
+    page.until("it is a grid", &shown_as("Grid")).await;
     look(&page, &name("grid")).await;
     page.click("button", "List").await;
+    page.until("it is a list", &shown_as("List")).await;
     page.click("button", "budget.ods").await;
     page.see("button", "Next file").await;
     look(&page, &name("file")).await;
     page.click("button", "More").await;
+    page.see("button", "Move to folder").await;
     look(&page, &name("more")).await;
     page.click("button", "Move to folder").await;
     page.see("dialog", "Move budget.ods").await;
