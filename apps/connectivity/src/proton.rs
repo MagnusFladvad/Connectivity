@@ -1,4 +1,4 @@
-//! A sign-in with the password, step by step. The password is only here, and is
+//! Proton's sign-in with the password, step by step. The password is only here, and is
 //! wiped when the sign-in ends. Proton gets each answer once: only the user
 //! tries again.
 

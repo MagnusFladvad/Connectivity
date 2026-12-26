@@ -39,7 +39,9 @@ async fn every_kind_of_problem_is_found() {
         <button style='width: 12px; height: 12px; padding: 0'>x</button>
         <input aria-label=Search placeholder=Search style='height: 40px'>
         <style>::placeholder { color: #ccc }</style>
-        <div style='width: 700px'>Wide</div>",
+        <div style='width: 700px'>Wide</div>
+        <div style='width: 200px; overflow-x: auto'><p style='width: 300px'>Hidden</p></div>
+        <p style='width: 1em; overflow-wrap: anywhere'>Narrow column</p>",
     )
     .await;
     for problem in [
@@ -51,7 +53,9 @@ async fn every_kind_of_problem_is_found() {
         "12 by 12 is too small",
         "contrast 2.32: <p",
         "contrast 1.61: <input",
-        "pixels wide in a window of 320",
+        "in a window of 320: the page is",
+        "100 pixels are beyond the side: <div",
+        "13 letters are on",
     ] {
         assert!(found.contains(problem), "\"{problem}\" is not in:\n{found}");
     }

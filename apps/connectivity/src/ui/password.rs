@@ -1,6 +1,6 @@
 //! Signing in with the password (sketch connectivity-2).
 
-use accounts_client::{AccountId, Accounts, Failure, SignInState, Typed, Way};
+use accounts_client::{AccountId, Accounts, Failure, Service, SignInState, Typed, Way, names};
 use app_ui::parts::{Button, Card, Check, LinkButton, Look, TextField, Weight};
 use dioxus::prelude::*;
 
@@ -18,7 +18,8 @@ enum Step {
 }
 
 #[component]
-pub fn PasswordPage(again: Option<AccountId>) -> Element {
+pub fn PasswordPage(again: Option<AccountId>, service: Service) -> Element {
+    let name = service.name();
     let shared = Shared::use_it();
     let account = again.as_ref().and_then(|id| shared.account(id));
     let known = account.as_ref().map(|account| account.email.clone());
@@ -37,7 +38,7 @@ pub fn PasswordPage(again: Option<AccountId>) -> Element {
         let typed = Typed(std::mem::take(&mut *password.write()));
         step.set(Step::Running(None, SignInState::Waiting));
         spawn(async move {
-            match follow(&client, &address.peek().clone(), typed, step).await {
+            match follow(&client, service, &address.peek().clone(), typed, step).await {
                 // Cancelled and started over meanwhile: this one has no say.
                 Ok(()) | Err(Failure::Gone) => {}
                 Err(failure) => {
@@ -70,17 +71,17 @@ pub fn PasswordPage(again: Option<AccountId>) -> Element {
         }
         step.set(Step::Form);
     };
-    let apps = Way::Password.app_names();
+    let apps = names(service.apps(Way::Password));
     let now = step();
     let at_rest = matches!(now, Step::Form | Step::Running(_, SignInState::Failed(_)));
     rsx! {
         div { class: "page",
-            h2 { "{title(account.as_ref(), Way::Password)}" }
+            h2 { "{title(account.as_ref(), service, Way::Password)}" }
             div { class: "cards",
                 div { class: "stack", "aria-live": "polite",
                     match now {
                         Step::Form => rsx! {
-                            Card { title: "Sign in to Proton", weight: Weight::Strong,
+                            Card { title: "Sign in to {name}", weight: Weight::Strong,
                                 p { class: "quiet", "Once, for {apps}." }
                                 if let Some(known) = known {
                                     p { "Address: " strong { "{known}" } }
@@ -98,7 +99,7 @@ pub fn PasswordPage(again: Option<AccountId>) -> Element {
                                     oninput: move |text| password.set(text),
                                     onenter: start,
                                 }
-                                p { class: "box", "{words::PASSWORD_ACCESS}" }
+                                p { class: "box", "{words::password_access(service)}" }
                                 Check {
                                     label: "I understand that this gives full access",
                                     checked: understood(),
@@ -117,7 +118,7 @@ pub fn PasswordPage(again: Option<AccountId>) -> Element {
                             }
                         },
                         Step::Running(_, SignInState::Waiting) => rsx! {
-                            Card { title: "Asking Proton…", weight: Weight::Strong,
+                            Card { title: "Asking {name}…", weight: Weight::Strong,
                                 p { "This takes a few seconds." }
                                 div { class: "buttons",
                                     Button { label: "Cancel", onclick: cancel }
@@ -125,10 +126,10 @@ pub fn PasswordPage(again: Option<AccountId>) -> Element {
                             }
                         },
                         Step::Running(_, SignInState::HumanCheck { url }) => rsx! {
-                            Card { title: "Proton wants to know that you are a person", weight: Weight::Strong,
-                                p { "Open the Proton page and solve the puzzle there. Then come back here and continue." }
+                            Card { title: "{name} wants to know that you are a person", weight: Weight::Strong,
+                                p { "Open the {name} page and solve the puzzle there. Then come back here and continue." }
                                 div { class: "buttons",
-                                    LinkButton { label: "Open the Proton page", look: Look::Primary, href: url }
+                                    LinkButton { label: "Open the {name} page", look: Look::Primary, href: url }
                                     Button { label: "I have done it", onclick: move |()| answer(String::new()) }
                                     Button { label: "Cancel", onclick: cancel }
                                 }
@@ -140,7 +141,7 @@ pub fn PasswordPage(again: Option<AccountId>) -> Element {
                                 title: "Second step",
                                 text: "Type the code from your authenticator app.",
                                 label: "Code",
-                                error: wrong.then(|| "Proton did not accept that code. Type a new one.".to_owned()),
+                                error: wrong.then(|| format!("{name} did not accept that code. Type a new one.")),
                                 onanswer: answer,
                                 oncancel: cancel,
                             }
@@ -160,7 +161,7 @@ pub fn PasswordPage(again: Option<AccountId>) -> Element {
                         Step::Running(_, SignInState::Done(id)) => rsx! {
                             Ready {
                                 id,
-                                onagain: move |()| shared.go(Page::SignIn(None, Way::Password)),
+                                onagain: move |()| shared.go(Page::add(service)),
                             }
                         },
                         Step::Running(_, SignInState::Failed(reason)) => rsx! {
@@ -176,7 +177,7 @@ pub fn PasswordPage(again: Option<AccountId>) -> Element {
                 }
                 div { class: "stack",
                     if at_rest {
-                        OtherWay { again, way: Way::ProtonPage }
+                        OtherWay { again, service, way: Way::ServicePage }
                     }
                 }
             }
@@ -224,11 +225,14 @@ fn Ask(
 /// Runs one sign-in, and shows what it waits for.
 async fn follow(
     client: &Accounts,
+    service: Service,
     address: &str,
     password: Typed,
     mut step: Signal<Step>,
 ) -> Result<(), Failure> {
-    let id = client.sign_in_with_password(address, password).await?;
+    let id = client
+        .sign_in_with_password(service, address, password)
+        .await?;
     step.set(Step::Running(Some(id.clone()), SignInState::Waiting));
     loop {
         let state = client.sign_in_state(&id).await?;

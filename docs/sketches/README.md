@@ -11,7 +11,7 @@ Google is in Mail only, as Gmail. Its calendar, contacts, tasks, notes, files an
 Every app can hold several accounts for each service. The sketches use two for each.
 
 - **See:** each app opens with everything from all accounts together. The sidebar lists every account, and a menu above the list narrows it to one. Drive opens the default account instead, because folders from different accounts do not mix well. It has combined views for recent, shared and deleted files.
-- **Tell apart:** each item carries its account's name, such as "Proton Work". The user can change the name in Connectivity.
+- **Tell apart:** each item carries its account's name and service, such as "jo@example.org (Proton)", or "Work (Proton)" once the user has named it. The user can change the name in Connectivity.
 - **Create:** a new message, event, contact, task, note, upload or album shows which account it goes to, and the user can change it. Connectivity holds the default for each app. A reply uses the address that received the mail.
 - **Move:** something can be copied or moved to another account. The app first says what would be lost, because the services differ.
 - **Settings:** they belong to one account at a time.
@@ -55,9 +55,11 @@ Connectivity is the app that opens the others, and the one place to sign in.
 
 ![Your apps and accounts, dark](dark/connectivity-1-home.png)
 
-### Sign in to Proton
+### Sign in
 
-One sign-in with the password covers Mail, Calendar and Drive. Proton lets apps into Mail and Calendar only that way. Drive gets a session of its own from it, which may do less.
+The page is the same for every service. Only what the service needs differs, and it is asked for only then. The sketch shows Proton.
+
+One sign-in with the password covers every app the service has something for. Proton lets apps into Mail and Calendar only that way. Drive gets a session of its own from it, which may do less.
 
 - The password is not saved. Connectivity sends Proton a proof of it, not the password.
 - Proton may ask for a check that a person is there, a code or a second password. They are drawn together here, but come one at a time.
@@ -65,9 +67,9 @@ One sign-in with the password covers Mail, Calendar and Drive. Proton lets apps 
 - An account with a security key signs in on Proton's own page in the browser. That sign-in is for Drive only.
 - Several Proton accounts are added one at a time.
 
-![Sign in to Proton, light](light/connectivity-2-sign-in.png)
+![Sign in, light](light/connectivity-2-sign-in.png)
 
-![Sign in to Proton, dark](dark/connectivity-2-sign-in.png)
+![Sign in, dark](dark/connectivity-2-sign-in.png)
 
 ### One account
 
@@ -75,48 +77,32 @@ One sign-in with the password covers Mail, Calendar and Drive. Proton lets apps 
 
 ![One account, dark](dark/connectivity-3-account.png)
 
-### Add an iCloud, Google or Microsoft account
+### Settings of an account
 
-For these services, Connectivity uses the login that is already in the user's browser. This works on desktop only.
+One page for every service, with only the rows that the service has. A label marks what not every service has. Until it is built, the account page opens the service's own page instead.
+
+![Settings of an account, light](light/connectivity-4-settings.png)
+
+![Settings of an account, dark](dark/connectivity-4-settings.png)
+
+### Use a login from your browser
+
+For iCloud, Google and Microsoft, Connectivity uses the login that is already in the user's browser. This works on desktop only. The sketch shows Microsoft.
 
 - When the browsers hold several accounts for a service, the user picks one or more of them.
 - When an account is missing, the user signs in to the service in the browser, and Connectivity looks again.
 - The login gives full access to the account, so the app asks the user to confirm. The other apps share it.
 - It is the same login as in the browser, so signing out in one place may also sign the user out in the other.
 
-![Add an iCloud, Google or Microsoft account, light](light/accounts-2b-browser-login.png)
+![Use a login from your browser, light](light/connectivity-5-browser-login.png)
 
-![Add an iCloud, Google or Microsoft account, dark](dark/accounts-2b-browser-login.png)
-
-### Proton security and recovery
-
-![Proton security and recovery, light](light/accounts-3-security.png)
-
-![Proton security and recovery, dark](dark/accounts-3-security.png)
-
-### Proton plan, preferences and import
-
-![Proton plan, preferences and import, light](light/accounts-4-proton-settings.png)
-
-![Proton plan, preferences and import, dark](dark/accounts-4-proton-settings.png)
-
-### iCloud settings
-
-![iCloud settings, light](light/accounts-5-icloud-settings.png)
-
-![iCloud settings, dark](dark/accounts-5-icloud-settings.png)
-
-### Google and Microsoft settings
-
-![Google and Microsoft settings, light](light/accounts-6-google-microsoft.png)
-
-![Google and Microsoft settings, dark](dark/accounts-6-google-microsoft.png)
+![Use a login from your browser, dark](dark/connectivity-5-browser-login.png)
 
 ### Default account for each app
 
-![Default account for each app, light](light/accounts-7-default-accounts.png)
+![Default account for each app, light](light/connectivity-6-default-accounts.png)
 
-![Default account for each app, dark](dark/accounts-7-default-accounts.png)
+![Default account for each app, dark](dark/connectivity-6-default-accounts.png)
 
 ### Account protection
 
@@ -127,9 +113,9 @@ A service can block an account when an app's calls look wrong to it. When there 
 - The account's data stays visible, and changes wait on the computer.
 - Only the user can resume the account. It never resumes by itself.
 
-![Account protection, light](light/accounts-8-protection.png)
+![Account protection, light](light/connectivity-7-protection.png)
 
-![Account protection, dark](dark/accounts-8-protection.png)
+![Account protection, dark](dark/connectivity-7-protection.png)
 
 ## Mail
 

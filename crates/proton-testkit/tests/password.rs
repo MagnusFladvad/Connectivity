@@ -1,6 +1,6 @@
-//! What a sign-in with the password may read, tried by a person: the test
+//! What the password gives, tried by a person: the test
 //! account's owner types its password at a hidden prompt. It is not kept,
-//! printed or sent (Proton gets a proof of it), and the session is ended.
+//! printed or sent (Proton gets a proof of it), and a session made here is ended.
 //!
 //! The limits: one sign-in per run, three a day, nothing is tried again, and
 //! the first unexpected answer ends it. If Proton asks whether a person is
@@ -16,7 +16,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use account_guard::{Answer, CallKind, Gate, Reason, Sign};
 use accounts_client::App;
 use proton_api::{ApiClient, ApiClientConfig, ApiError, PROTON_MAIL};
-use proton_auth::{AuthError, KeyPassphrases, SignedIn, sign_in_with_password, unlock_account};
+use proton_auth::{
+    AuthError, KeyPassphrases, SignedIn, confirm_password, sign_in_with_password, unlock_account,
+};
 use proton_testkit::TestAccount;
 use zeroize::Zeroizing;
 
@@ -139,11 +141,9 @@ async fn look(api: &ApiClient, signed_in: &SignedIn, password: &str) -> bool {
     all
 }
 
-#[tokio::test]
-#[ignore = "signs in to the real Proton, and a person types the password"]
-async fn a_password_sign_in_reads_mail_and_calendars() {
-    // Only an account that is the named test account gets this far.
-    let account = TestAccount::find(App::Drive).await;
+/// Asks the person for the password, and counts the try. Each proof of the
+/// password counts, not only sign-ins.
+fn ask_password() -> Zeroizing<String> {
     let password = rpassword::prompt_password("Password of the Proton TEST account (hidden): ")
         .map(Zeroizing::new)
         .expect("run this in a terminal");
@@ -156,6 +156,50 @@ async fn a_password_sign_in_reads_mail_and_calendars() {
         count_sign_in(&count_file(), now),
         "{A_DAY} sign-ins today already, so nothing was sent"
     );
+    password
+}
+
+/// Whether the session may do what needs the password again.
+async fn is_unlocked(api: &ApiClient, when: &str) -> bool {
+    match api.scopes().await {
+        Ok(scopes) => {
+            let unlocked = scopes.iter().any(|scope| scope == "locked");
+            println!("ANSWER {when}, has the scope locked: {unlocked}");
+            unlocked
+        }
+        Err(error) => panic!("ANSWER {when}, scopes: {}", told(&error.into())),
+    }
+}
+
+/// Deleting a calendar needs the scope `locked`, which a session loses soon.
+/// Uses the session that Connectivity gives to Calendar, so it signs in nowhere.
+#[tokio::test]
+#[ignore = "calls the real Proton, and a person types the password"]
+async fn the_password_again_unlocks_for_a_while() {
+    let account = TestAccount::find(App::Calendar).await;
+    let (api, _) = account.proton().await;
+    if is_unlocked(&api, "before").await {
+        api.give_back_locked().await.expect("gives it back");
+        assert!(!is_unlocked(&api, "after giving it back").await);
+    }
+    let password = ask_password();
+    if let Err(error) = confirm_password(&api, &account.info.email, &password).await {
+        panic!("ANSWER the password again: {}", told(&error));
+    }
+    let unlocked = is_unlocked(&api, "after the password").await;
+    if let Err(error) = api.give_back_locked().await {
+        println!("ANSWER giving it back: {}", told(&error.into()));
+    }
+    let left = is_unlocked(&api, "at the end").await;
+    assert!(unlocked && !left, "not as expected, see above");
+}
+
+#[tokio::test]
+#[ignore = "signs in to the real Proton, and a person types the password"]
+async fn a_password_sign_in_reads_mail_and_calendars() {
+    // Only an account that is the named test account gets this far.
+    let account = TestAccount::find(App::Drive).await;
+    let password = ask_password();
     let (api, signed_in) = match sign_in(&account.info.email, &password).await {
         Ok(session) => session,
         Err(error) => panic!("ANSWER sign-in: {}", told(&error)),

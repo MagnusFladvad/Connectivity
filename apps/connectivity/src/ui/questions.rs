@@ -1,6 +1,6 @@
 //! The dialogs.
 
-use accounts_client::{AccountId, Accounts};
+use accounts_client::{AccountId, AccountInfo, Accounts};
 use app_ui::parts::{Button, Check, Dialog, Look, TextField};
 use dioxus::prelude::*;
 
@@ -29,12 +29,15 @@ pub fn Questions(question: Question) -> Element {
     let name = |id: &AccountId| shared.account(id).map(|a| a.name).unwrap_or_default();
     match question {
         Question::SignOut(id) => rsx! {
-            SignOut { name: name(&id), ids: vec![id] }
+            SignOut {
+                name: name(&id),
+                accounts: shared.account(&id).into_iter().collect::<Vec<_>>(),
+            }
         },
         Question::SignOutOfAll => rsx! {
             SignOut {
                 name: "all accounts",
-                ids: shared.accounts.peek().iter().map(|a| a.id.clone()).collect::<Vec<_>>(),
+                accounts: shared.accounts.peek().clone(),
             }
         },
         Question::Rename(id) => rsx! {
@@ -57,22 +60,19 @@ pub fn Questions(question: Question) -> Element {
 }
 
 #[component]
-fn SignOut(name: String, ids: Vec<AccountId>) -> Element {
+fn SignOut(name: String, accounts: Vec<AccountInfo>) -> Element {
     let mut shared = Shared::use_it();
     let close = move |()| shared.question.set(None);
     let sign_out = move |()| {
         shared.question.set(None);
         shared.go(Page::Home);
-        let ids = ids.clone();
+        let accounts = accounts.clone();
         shared.act("Signed out.", async move |client: Accounts| {
-            let mut left_open = false;
-            for id in ids {
-                left_open |= !client.sign_out(&id).await?;
-            }
-            if left_open {
-                shared
-                    .problem
-                    .set(Some(words::SESSION_LEFT_OPEN.to_owned()));
+            for account in accounts {
+                if !client.sign_out(&account.id).await? {
+                    let left_open = words::session_left_open(account.service);
+                    shared.problem.set(Some(left_open));
+                }
             }
             Ok(())
         });
@@ -85,7 +85,7 @@ fn SignOut(name: String, ids: Vec<AccountId>) -> Element {
                 Button { label: "Cancel", onclick: close }
                 Button { label: "Sign out", look: Look::Danger, onclick: sign_out }
             },
-            p { "Every Connectivity app on this computer stops using it. Nothing at Proton is deleted, and you stay signed in in your browser." }
+            p { "Every Connectivity app on this computer stops using it. Nothing at the service is deleted, and you stay signed in in your browser." }
         }
     }
 }
@@ -153,7 +153,7 @@ fn Resume(id: AccountId, name: String) -> Element {
                     onclick: resume,
                 }
             },
-            p { "First open Proton in your browser and check that the account works and has no warnings." }
+            p { "First open the service in your browser and check that the account works and has no warnings." }
             p { "Connectivity then makes one small call. If it is refused, the account stays paused." }
             Check {
                 label: "I have checked the account in the browser",

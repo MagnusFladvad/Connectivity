@@ -29,21 +29,11 @@ pub async fn sign_in_with_password(
     password: &str,
     check: Option<&HumanCheck>,
 ) -> Result<SignedIn, AuthError> {
-    let question = api.password_question(username).await?;
-    let proof = PasswordProof::new(
-        username,
-        password,
-        PasswordQuestion {
-            version: question.version,
-            salt: &question.salt,
-            modulus: &question.modulus,
-            server_ephemeral: &question.server_ephemeral,
-        },
-    )?;
+    let (srp_session, proof) = prove(api, username, password).await?;
     let session = api
         .password_sign_in(
             username,
-            &question.srp_session,
+            &srp_session,
             proof.client_ephemeral(),
             proof.client_proof(),
             check,
@@ -67,6 +57,45 @@ pub async fn sign_in_with_password(
         refresh_token: session.refresh_token,
     }));
     Ok(signed_in)
+}
+
+/// Proves the password again on a session that has it, which gives the session
+/// the scope `locked` for a short time. Nothing is tried again.
+pub async fn confirm_password(
+    api: &ApiClient,
+    username: &str,
+    password: &str,
+) -> Result<(), AuthError> {
+    let (srp_session, proof) = prove(api, username, password).await?;
+    let server_proof = api
+        .password_again(&srp_session, proof.client_ephemeral(), proof.client_proof())
+        .await?;
+    if proof.proves_server(&server_proof) {
+        Ok(())
+    } else {
+        Err(AuthError::NotProton)
+    }
+}
+
+/// Asks Proton's question, and works out the proof for it. Returns also which
+/// exchange it belongs to.
+async fn prove(
+    api: &ApiClient,
+    username: &str,
+    password: &str,
+) -> Result<(String, PasswordProof), AuthError> {
+    let question = api.password_question(username).await?;
+    let proof = PasswordProof::new(
+        username,
+        password,
+        PasswordQuestion {
+            version: question.version,
+            salt: &question.salt,
+            modulus: &question.modulus,
+            server_ephemeral: &question.server_ephemeral,
+        },
+    )?;
+    Ok((question.srp_session, proof))
 }
 
 impl KeyPassphrases {

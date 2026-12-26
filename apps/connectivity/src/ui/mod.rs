@@ -1,4 +1,4 @@
-//! The window, which is also the web page (docs/sketches, connectivity-1 to -3, accounts-7 and -8).
+//! The window, which is also the web page (docs/sketches, connectivity-1 to -3, -6 and -7).
 
 #![allow(
     unused_qualifications,
@@ -16,16 +16,15 @@ use account_guard::State;
 use accounts_client::{AccountId, AccountInfo, Accounts, App, Failure, Service, Way};
 use app_ui::Program;
 use app_ui::parts::{
-    Announcement, Button, Card, Frame, Icon, LinkButton, Look, Search, SideEntry, Weight,
+    Announcement, Button, Card, Frame, Icon, Look, Menu, MenuEntry, Search, SideEntry, Weight,
 };
 use dioxus::prelude::*;
 
 use self::account::AccountPage;
 use self::defaults::Defaults;
 use self::home::Home;
-use self::password::PasswordPage;
 use self::questions::{Question, Questions};
-use self::sign_in::SignInPage;
+use self::sign_in::SignIn;
 
 /// The app, for a window or a browser.
 #[must_use]
@@ -40,10 +39,24 @@ enum Page {
     Home,
     /// One account.
     Account(AccountId),
-    /// Signing in to an account; to one that is there already, if named.
-    SignIn(Option<AccountId>, Way),
+    /// Signing in to an account, at a service and in one way; to one that is
+    /// there already, if named.
+    SignIn(Option<AccountId>, Service, Way),
     /// Defaults and order.
     Defaults,
+}
+
+impl Page {
+    /// Adding an account at a service.
+    fn add(service: Service) -> Self {
+        Self::SignIn(None, service, service.ways()[0])
+    }
+
+    /// Signing in to an account again, or for more apps.
+    fn again(account: &AccountInfo) -> Self {
+        let service = account.service;
+        Self::SignIn(Some(account.id.clone()), service, service.ways()[0])
+    }
 }
 
 /// What every part of the window shares.
@@ -148,13 +161,16 @@ fn Root() -> Element {
     let mut wanted = use_signal(String::new);
     let page = (shared.page)();
     let accounts = (shared.accounts)();
+    let mut services: Vec<Service> = accounts.iter().map(|a| a.service).collect();
+    services.sort_by_key(|service| service.name());
+    services.dedup();
 
     let actions = rsx! {
         Button {
             label: "Add account",
             look: Look::Primary,
             icon: Icon::Add,
-            onclick: move |()| shared.go(Page::SignIn(None, Way::Password)),
+            onclick: move |()| shared.go(Page::add(Service::ALL[0])),
         }
         Button {
             label: "Refresh",
@@ -163,7 +179,13 @@ fn Root() -> Element {
             icon_only: true,
             onclick: move |()| refresh(shared),
         }
-        LinkButton { label: "Open Proton in browser", href: Service::Proton.website() }
+        if !services.is_empty() {
+            Menu { label: "Open in browser",
+                for service in services {
+                    MenuEntry { key: "{service:?}", label: service.name(), href: service.website() }
+                }
+            }
+        }
     };
     let side = rsx! {
         ul {
@@ -184,7 +206,7 @@ fn Root() -> Element {
                 for account in accounts.iter().cloned() {
                     SideEntry {
                         key: "{account.id}",
-                        label: account.name.clone(),
+                        label: account.title(),
                         icon: if account.state == State::Active { Icon::Person } else { Icon::Warning },
                         current: page == Page::Account(account.id.clone()),
                         onclick: move |()| shared.go(Page::Account(account.id.clone())),
@@ -225,11 +247,8 @@ fn Root() -> Element {
                 Page::Account(id) => rsx! {
                     AccountPage { key: "{id}", id }
                 },
-                Page::SignIn(again, Way::ProtonPage) => rsx! {
-                    SignInPage { key: "{again:?}", again }
-                },
-                Page::SignIn(again, Way::Password) => rsx! {
-                    PasswordPage { key: "{again:?}", again }
+                Page::SignIn(again, service, way) => rsx! {
+                    SignIn { key: "{again:?} {service:?} {way:?}", again, service, way }
                 },
                 Page::Defaults => rsx! {
                     Defaults {}
