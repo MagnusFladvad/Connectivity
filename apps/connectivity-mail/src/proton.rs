@@ -371,12 +371,16 @@ fn settings(now: &MailSettings) -> Vec<Setting> {
             "Save new contacts automatically",
             now.auto_save_contacts,
         ),
-        switch(
-            "footer",
-            Group::Writing,
-            "Proton footer",
-            now.proton_line != 0,
-        ),
+        // On a free plan it is on, and stays on.
+        Setting {
+            paid: true,
+            ..switch(
+                "footer",
+                Group::Writing,
+                "Proton footer",
+                now.proton_line != 0,
+            )
+        },
         switch(
             "sign",
             Group::Encryption,

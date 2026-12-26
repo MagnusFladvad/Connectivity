@@ -30,7 +30,7 @@
 - Search in the text of mails. Proton can't read them, so it searches only subjects, names and addresses.
 - Settings for keys, domains, forwarding and automatic replies. They open on Proton's page.
 
-Proton needs a paid plan for snoozing, sending later and some settings.
+Proton needs a paid plan for snoozing, sending later, emptying spam and trash after 30 days, and turning off the Proton footer.
 
 ## Four ways to use it
 

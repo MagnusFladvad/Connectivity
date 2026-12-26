@@ -415,16 +415,24 @@ async fn contacts_are_saved_and_their_keys_trusted() {
 #[ignore = "calls Proton, on the test account"]
 async fn every_setting_can_be_changed() {
     live(async |s| {
+        // All are tried before the test fails, so that one run shows them all.
+        let mut refused = Vec::new();
         for before in s.mail.settings().await.expect("lists") {
             for (value, _) in &before.values {
                 let changed = s.mail.change_setting(before.id, value).await;
                 if before.paid && !note(before.id, &changed) {
                     continue;
                 }
-                changed.unwrap_or_else(|problem| panic!("{}: {problem}", before.id));
+                if let Err(problem) = changed {
+                    refused.push(format!("{} to {value}: {problem}", before.id));
+                    continue;
+                }
                 let now = s.fresh().await.settings().await.expect("lists");
                 let now = now.into_iter().find(|now| now.id == before.id);
-                assert_eq!(now.expect("is there").value, *value, "{}", before.id);
+                let now = now.expect("is there").value;
+                if now != *value {
+                    refused.push(format!("{} to {value}: it is {now}", before.id));
+                }
             }
             if !before.paid {
                 let back = s.mail.change_setting(before.id, &before.value).await;
@@ -445,6 +453,7 @@ async fn every_setting_can_be_changed() {
         assert!(own.signature.contains("<b>Hilsen</b>"));
         let draft = desk::new_draft(&*s.mail, None, Some(true)).await;
         assert!(draft.expect("starts").text.contains("Hilsen"));
+        assert!(refused.is_empty(), "{refused:#?}");
     })
     .await;
 }
