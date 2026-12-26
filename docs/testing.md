@@ -26,6 +26,7 @@ These send nothing to Proton. They need Chromium or Chrome for the pages, found 
 | Connectivity's window | It opens the other apps, with a made-up one |
 | A service from before an update | It is recognized by its deleted file |
 | Drive's and Mail's windows | They open, on a screen nobody sees (`xvfb-run` and `xdotool`) |
+| Links in a window | A click opens the page through the desktop: a real window on the same kind of screen, and a stand-in for `xdg-open` that notes the address |
 | Safe HTML, answers, forwards, addresses, dates and filters in Mail | With made-up mails, in `connectivity-mail` and `proton-mail` |
 | That nothing in Drive or Mail is forgotten | `coverage.rs` fails if a command, tool, operation or control appears in no test. What is left out is listed there with the reason |
 
