@@ -36,6 +36,11 @@ impl KeyPassphrases {
         )
     }
 
+    /// The passphrases of these keys, by ID.
+    pub(crate) fn of(passphrases: impl IntoIterator<Item = (String, Secret)>) -> Self {
+        Self(passphrases.into_iter().collect())
+    }
+
     /// Number of passphrases.
     #[must_use]
     pub fn len(&self) -> usize {

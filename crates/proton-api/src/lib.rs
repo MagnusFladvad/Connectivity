@@ -28,12 +28,17 @@ mod thumbnails;
 mod upload;
 mod versions;
 
-pub use account::{Address, AddressKey, ProductSpace, PublicAddressKey, Space, User, UserKey};
-pub use auth::{ForkedSession, SessionFork, encode_uri_component};
+pub use account::{
+    Address, AddressKey, KeySalt, ProductSpace, PublicAddressKey, Space, User, UserKey,
+};
+pub use auth::{
+    ForkedSession, HumanCheck, PasswordQuestion, PasswordSession, SecondStep, SessionFork,
+    encode_uri_component,
+};
 pub use changes::{
     CopyLink, CreateFolder, MOVE_BATCH, MoveItem, MoveMultiple, RenameLink, TRASH_BATCH,
 };
-pub use client::{ApiClient, ApiClientConfig, PROTON};
+pub use client::{ApiClient, ApiClientConfig, PROTON, PROTON_MAIL};
 pub use computers::{
     Computer, ComputerSystem, NewComputer, NewComputerFolder, NewComputerShare, Share,
     ShareMembership,

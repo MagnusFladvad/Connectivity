@@ -64,6 +64,16 @@ cargo test --workspace -- --ignored --test-threads=1
 
 The receiver may be someone's real account. It only answers these invitations and reads what the test shares, by its ID. Nothing else in it is listed, and nothing is written to it.
 
+### A sign-in with the password
+
+`crates/proton-testkit/tests/password.rs` finds out what a sign-in with the password may read (see [Proton](apis/proton.md#sign-in-with-the-password)). It needs a person at a terminal, so it is run by name:
+
+```bash
+cargo test -p proton-testkit --test password -- --ignored --nocapture
+```
+
+It asks for the test account's password at a hidden prompt, and does not keep, print or send it. If Proton wants to know that you are a person, it shows the address of Proton's page for that, and waits. It signs in once per run, at most three times a day, tries nothing again, and signs out at the end.
+
 Never use another account, and never cause a block on purpose ([account protection](apis/account-protection.md)).
 
 CI never runs these tests, because it has no account to sign in with. They run only by hand, so a green pull request says nothing about them.
