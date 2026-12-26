@@ -1,5 +1,5 @@
 [package]
-name = "connectivity-accounts"
+name = "connectivity"
 description = "The one place to sign in: accounts for every Connectivity app"
 version.workspace = true
 edition.workspace = true

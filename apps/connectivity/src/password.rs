@@ -92,7 +92,7 @@ async fn finish(
         if !signed_in.second_step.takes_code() {
             return Err(Failure::Service(
                 "The second step of this account is a security key, which works only on the \
-                 Proton page. Mail and Calendar can't use this account yet."
+                 Proton page. That sign-in is for Drive only."
                     .to_owned(),
             ));
         }

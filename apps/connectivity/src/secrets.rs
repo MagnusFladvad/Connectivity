@@ -71,7 +71,9 @@ pub enum Secrets {
     Files(PathBuf),
 }
 
-/// What marks our items in the keyring.
+/// What marks our items in the keyring. `connectivity-accounts` is the app's
+/// name from before it could open the other apps; it stays, so that an update
+/// finds the sign-ins that are there.
 fn attributes(account: &AccountId) -> [(&'static str, &str); 2] {
     [
         ("application", "connectivity-accounts"),

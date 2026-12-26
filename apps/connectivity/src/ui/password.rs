@@ -1,4 +1,4 @@
-//! Signing in with the password (sketch accounts-2c).
+//! Signing in with the password (sketch connectivity-2).
 
 use accounts_client::{AccountId, Accounts, Failure, SignInState, Typed, Way};
 use app_ui::parts::{Button, Card, Check, LinkButton, Look, TextField, Weight};
@@ -80,8 +80,8 @@ pub fn PasswordPage(again: Option<AccountId>) -> Element {
                 div { class: "stack", "aria-live": "polite",
                     match now {
                         Step::Form => rsx! {
-                            Card { title: "Sign in with your password", weight: Weight::Strong,
-                                p { "Proton lets {apps} in only after a sign-in with your password, typed here. {Way::ProtonPage.app_names()} does not need this." }
+                            Card { title: "Sign in to Proton", weight: Weight::Strong,
+                                p { class: "quiet", "Once, for {apps}." }
                                 if let Some(known) = known {
                                     p { "Address: " strong { "{known}" } }
                                 } else {
@@ -112,7 +112,7 @@ pub fn PasswordPage(again: Option<AccountId>) -> Element {
                                         hint: (!ready).then(|| "First fill in the fields and tick that you understand.".to_owned()),
                                         onclick: start,
                                     }
-                                    Button { label: "Cancel", onclick: move |()| shared.go(Page::All(None)) }
+                                    Button { label: "Cancel", onclick: move |()| shared.go(Page::Home) }
                                 }
                             }
                         },
@@ -149,7 +149,7 @@ pub fn PasswordPage(again: Option<AccountId>) -> Element {
                             Ask {
                                 key: "password {wrong}",
                                 title: "Second password",
-                                text: "This account has a second password, which opens your mail and calendars.",
+                                text: "This account has a second password, which opens what is encrypted.",
                                 label: "Second password",
                                 kind: "password",
                                 error: wrong.then(|| "That password did not open them. Try again.".to_owned()),
@@ -160,7 +160,6 @@ pub fn PasswordPage(again: Option<AccountId>) -> Element {
                         Step::Running(_, SignInState::Done(id)) => rsx! {
                             Ready {
                                 id,
-                                way: Way::Password,
                                 onagain: move |()| shared.go(Page::SignIn(None, Way::Password)),
                             }
                         },
@@ -178,9 +177,6 @@ pub fn PasswordPage(again: Option<AccountId>) -> Element {
                 div { class: "stack",
                     if at_rest {
                         OtherWay { again, way: Way::ProtonPage }
-                    }
-                    Card { title: "Security keys",
-                        p { "A security key works only on the Proton page. An account whose only second step is a security key can't be used in {apps} yet." }
                     }
                 }
             }

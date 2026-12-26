@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use crate::words;
 
-/// The tools of Accounts.
+/// The tools of Connectivity.
 pub struct AccountTools;
 
 fn account_argument() -> Value {
@@ -44,17 +44,17 @@ fn argument<T: serde::de::DeserializeOwned>(arguments: &Value, name: &str) -> Re
 #[async_trait]
 impl Tools for AccountTools {
     fn name(&self) -> &'static str {
-        "connectivity-accounts"
+        "connectivity"
     }
 
     fn title(&self) -> &'static str {
-        "Connectivity Accounts"
+        "Connectivity"
     }
 
     fn instructions(&self) -> &'static str {
         "The accounts the user signed in to for the Connectivity apps. An account that is not \
          usable is paused to protect it, or needs a new sign-in: tell the user, who resumes it or \
-         signs in in the Accounts app. Never try to work around a pause."
+         signs in in Connectivity. Never try to work around a pause."
     }
 
     fn list(&self) -> Vec<Tool> {

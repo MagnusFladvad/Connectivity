@@ -3,7 +3,7 @@
 
 use accounts_client::Way;
 use app_testkit::{Page, Scheme, Site};
-use connectivity_accounts::TestService;
+use connectivity::TestService;
 use tokio::process::Command;
 
 struct Setup {
@@ -24,7 +24,7 @@ impl Setup {
     async fn over(folder: tempfile::TempDir) -> Self {
         let service = TestService::start(folder.path());
         let site = Site::start(
-            Command::new(env!("CARGO_BIN_EXE_connectivity-accounts"))
+            Command::new(env!("CARGO_BIN_EXE_connectivity"))
                 .args(["web", "--address", "127.0.0.1:0"])
                 .env("CONNECTIVITY_ACCOUNTS_SOCKET", service.socket())
                 .env("XDG_DATA_HOME", folder.path()),
@@ -42,37 +42,22 @@ impl Setup {
     }
 }
 
+/// The account's own page.
+async fn manage(page: &Page) {
+    page.click("button", "Manage someone@example.org").await;
+    page.see("heading", "someone@example.org").await;
+    page.see("heading", "This sign-in").await;
+}
+
 #[tokio::test]
-async fn signing_in_takes_consent() {
+async fn one_sign_in_with_the_password_is_for_every_app() {
     let setup = Setup::new(false).await;
     let page = setup.open(Scheme::Light).await;
     page.see("heading", "No accounts yet").await;
     page.check("no accounts").await;
-
     page.click("button", "Add a Proton account").await;
-    page.see("heading", "Add a Proton account").await;
-    page.check("before signing in").await;
-    page.click("button", "Continue to Proton").await;
-    assert!(
-        !page.has("heading", "Waiting for Proton").await,
-        "nothing starts without consent"
-    );
-    page.click("checkbox", "I understand that this gives full access")
-        .await;
-    page.click("button", "Continue to Proton").await;
-    // Nothing answers here: the page says so, and the user can try again.
-    page.see("heading", "Sign-in did not finish").await;
-    page.check("a failed sign-in").await;
-}
-
-#[tokio::test]
-async fn signing_in_with_the_password() {
-    let setup = Setup::new(false).await;
-    let page = setup.open(Scheme::Dark).await;
-    page.click("button", "Add a Proton account").await;
-    page.see("heading", "For Mail and Calendar").await;
-    page.click("button", "Sign in with your password").await;
-    page.see("heading", "Sign in with your password").await;
+    page.see("heading", "Sign in to Proton").await;
+    page.read("Once, for Mail, Calendar and Drive.").await;
     page.check("before typing the password").await;
     page.write("textbox", "Address", "someone@example.org")
         .await;
@@ -90,9 +75,65 @@ async fn signing_in_with_the_password() {
     page.check("a failed sign-in with the password").await;
     page.click("button", "Try again").await;
     page.see("textbox", "Password").await;
-    // The other way is one click away.
-    page.click("button", "Sign in on the Proton page").await;
-    page.see("button", "Continue to Proton").await;
+}
+
+#[tokio::test]
+async fn signing_in_on_the_proton_page_takes_consent() {
+    let setup = Setup::new(false).await;
+    let page = setup.open(Scheme::Dark).await;
+    page.click("button", "Add account").await;
+    page.see("heading", "Sign in another way").await;
+    page.check("the sign-in, dark").await;
+    page.click("button", "Use the Proton page").await;
+    page.see("heading", "Sign in on the Proton page").await;
+    page.check("before signing in on the Proton page").await;
+    page.click("button", "Continue to Proton").await;
+    assert!(
+        !page.has("heading", "Waiting for Proton").await,
+        "nothing starts without consent"
+    );
+    page.click("checkbox", "I understand that this gives full access")
+        .await;
+    page.click("button", "Continue to Proton").await;
+    // Nothing answers here: the page says so, and the user can try again.
+    page.see("heading", "Sign-in did not finish").await;
+    page.check("a failed sign-in").await;
+    page.click("button", "Use your password").await;
+    page.see("textbox", "Password").await;
+}
+
+#[tokio::test]
+async fn the_start_page_shows_apps_and_accounts_and_finds_them() {
+    let folder = tempfile::tempdir().expect("a folder");
+    TestService::add_account(folder.path(), "someone@example.org").await;
+    let ways = [Way::ProtonPage];
+    TestService::add_account_with(folder.path(), "other@example.org", &ways).await;
+    let setup = Setup::over(folder).await;
+    let page = setup.open(Scheme::Light).await;
+    page.see("heading", "Your accounts").await;
+    for app in ["Mail", "Calendar", "Drive"] {
+        page.see("heading", app).await;
+    }
+    page.read("Only an app shows what is in it.").await;
+    page.check("the start page").await;
+    let dark = setup.open(Scheme::Dark).await;
+    dark.see("heading", "Your accounts").await;
+    dark.check("the start page, dark").await;
+    // One column, on a narrow window or with large text.
+    dark.resize(360, 800).await;
+    dark.check("the start page, narrow").await;
+
+    page.write("searchbox", "Search apps and accounts", "OTHER")
+        .await;
+    page.gone("heading", "someone@example.org").await;
+    page.gone("heading", "Drive").await;
+    page.see("heading", "other@example.org").await;
+    page.write("searchbox", "Search apps and accounts", "nothing")
+        .await;
+    page.read("No app or account has that in its name.").await;
+    page.write("searchbox", "Search apps and accounts", "cal")
+        .await;
+    page.see("heading", "Calendar").await;
 }
 
 #[tokio::test]
@@ -102,8 +143,8 @@ async fn an_account_shows_which_sign_in_it_lacks() {
     TestService::add_account_with(folder.path(), "someone@example.org", &ways).await;
     let setup = Setup::over(folder).await;
     let page = setup.open(Scheme::Light).await;
-    page.see("button", "Sign in again for Drive").await;
-    page.check("one sign-in").await;
+    manage(&page).await;
+    page.check("an account for Drive only").await;
     page.click("button", "Sign in for Mail and Calendar").await;
     page.see(
         "heading",
@@ -120,6 +161,7 @@ async fn an_account_shows_which_sign_in_it_lacks() {
 async fn an_account_can_be_renamed_with_the_keyboard() {
     let setup = Setup::new(true).await;
     let page = setup.open(Scheme::Light).await;
+    manage(&page).await;
     page.focus("button", "Change name").await;
     page.press("Enter").await;
     page.see("dialog", "Name in the apps").await;
@@ -141,7 +183,8 @@ async fn an_account_can_be_renamed_with_the_keyboard() {
 async fn a_paused_account_says_why_and_resumes_only_after_a_check() {
     let setup = Setup::new(true).await;
     let page = setup.open(Scheme::Dark).await;
-    page.click("button", "Pause now").await;
+    manage(&page).await;
+    page.click("button", "Pause").await;
     page.see("heading", "This account is paused").await;
     page.read("You paused the account.").await;
     page.check("paused").await;
@@ -166,23 +209,32 @@ async fn a_paused_account_says_why_and_resumes_only_after_a_check() {
 async fn choices_are_kept_and_signing_out_is_asked_first() {
     let setup = Setup::new(true).await;
     let page = setup.open(Scheme::Dark).await;
-    page.check("the overview").await;
-    page.focus("switch", "Show in combined views").await;
+    manage(&page).await;
+    page.check("an account").await;
+    page.focus("switch", "Show together with other accounts")
+        .await;
     page.press("Space").await;
     page.click("button", "Default accounts").await;
     page.see("heading", "Default accounts").await;
     page.check("default accounts").await;
 
     let again = setup.open(Scheme::Light).await;
-    again.see("switch", "Show in combined views").await;
+    manage(&again).await;
+    again
+        .see("switch", "Show together with other accounts")
+        .await;
     assert_eq!(
         again
-            .attribute("switch", "Show in combined views", "aria-checked")
+            .attribute(
+                "switch",
+                "Show together with other accounts",
+                "aria-checked"
+            )
             .await
             .as_deref(),
         Some("false")
     );
-    again.check("the overview").await;
+    again.check("an account, light").await;
 
     again.click("button", "Sign out").await;
     again.see("button", "Cancel").await;
@@ -190,13 +242,13 @@ async fn choices_are_kept_and_signing_out_is_asked_first() {
     again.click("button", "Cancel").await;
     again.see("button", "Change name").await;
     // Signing out of a paused account sends nothing, so it is done at once.
-    again.click("button", "Pause now").await;
+    again.click("button", "Pause").await;
     again.see("heading", "This account is paused").await;
     again.click("button", "Sign out").await;
     again.see("button", "Cancel").await;
     again.click("button", "Sign out").await;
     // Both pages follow.
     again.see("heading", "No accounts yet").await;
-    page.click("button", "All accounts 0").await;
+    page.click("button", "Home").await;
     page.see("heading", "No accounts yet").await;
 }

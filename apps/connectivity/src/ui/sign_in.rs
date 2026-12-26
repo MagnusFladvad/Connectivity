@@ -4,12 +4,13 @@
 use std::time::Duration;
 
 use accounts_client::{
-    AccountId, AccountInfo, Accounts, Failure, Service, SignIn, SignInState, Way,
+    AccountId, AccountInfo, Accounts, App, Failure, Service, SignIn, SignInState, Way, names,
 };
 use app_ui::parts::{Button, Card, Check, LinkButton, Look, Weight};
 use app_ui::{Platform, use_platform};
 use dioxus::prelude::*;
 
+use super::home::{picture, used_in};
 use super::{Page, Shared};
 use crate::words;
 
@@ -95,7 +96,7 @@ pub fn SignInPage(again: Option<AccountId>) -> Element {
                                         hint: if understood() { None } else { Some("First tick that you understand.".to_owned()) },
                                         onclick: start,
                                     }
-                                    Button { label: "Cancel", onclick: move |()| shared.go(Page::All(None)) }
+                                    Button { label: "Cancel", onclick: move |()| shared.go(Page::Home) }
                                 }
                             }
                         },
@@ -121,7 +122,6 @@ pub fn SignInPage(again: Option<AccountId>) -> Element {
                             rsx! {
                                 Ready {
                                     id,
-                                    way: Way::ProtonPage,
                                     onagain: move |()| {
                                         understood.set(false);
                                         step.set(Step::Read);
@@ -160,10 +160,14 @@ pub fn SignInPage(again: Option<AccountId>) -> Element {
 pub(super) fn title(account: Option<&AccountInfo>, way: Way) -> String {
     match account {
         None => "Add a Proton account".to_owned(),
-        Some(account) if account.ways.contains(&way) => {
-            format!("Sign in to {} again", account.name)
+        Some(account) => {
+            let new = names(way.apps().filter(|&app| !account.is_signed_in_for(app)));
+            if new.is_empty() {
+                format!("Sign in to {} again", account.name)
+            } else {
+                format!("Sign in to {} for {new}", account.name)
+            }
         }
-        Some(account) => format!("Sign in to {} for {}", account.name, way.app_names()),
     }
 }
 
@@ -171,18 +175,19 @@ pub(super) fn title(account: Option<&AccountInfo>, way: Way) -> String {
 #[component]
 pub(super) fn OtherWay(again: Option<AccountId>, way: Way) -> Element {
     let shared = Shared::use_it();
-    let text = match way {
-        Way::ProtonPage => "This is done on the Proton page in your browser.",
-        Way::Password => {
-            "Proton lets these apps in only after a sign-in with your password, typed here."
-        }
-    };
-    let label = match way {
-        Way::ProtonPage => "Sign in on the Proton page",
-        Way::Password => "Sign in with your password",
+    let (text, label) = match way {
+        Way::ProtonPage => (
+            "A security key works only on the Proton page in your browser. That sign-in is for \
+             Drive only.",
+            "Use the Proton page",
+        ),
+        Way::Password => (
+            "Type your password here to sign in once for every app.",
+            "Use your password",
+        ),
     };
     rsx! {
-        Card { title: "For {way.app_names()}",
+        Card { title: "Sign in another way",
             p { "{text}" }
             div { class: "buttons",
                 Button { label, onclick: move |()| shared.go(Page::SignIn(again.clone(), way)) }
@@ -193,32 +198,37 @@ pub(super) fn OtherWay(again: Option<AccountId>, way: Way) -> Element {
 
 /// The end of a sign-in that worked.
 #[component]
-pub(super) fn Ready(id: AccountId, way: Way, onagain: EventHandler<()>) -> Element {
+pub(super) fn Ready(id: AccountId, onagain: EventHandler<()>) -> Element {
     let shared = Shared::use_it();
-    let account = shared.account(&id);
-    let email = account
-        .as_ref()
-        .map(|a| a.email.clone())
-        .unwrap_or_default();
-    let missing = Way::ALL
-        .iter()
-        .copied()
-        .find(|way| account.as_ref().is_some_and(|a| !a.ways.contains(way)));
-    let chosen = id.clone();
+    let on_the_desktop = use_platform() == Platform::Desktop;
+    let Some(account) = shared.account(&id) else {
+        // The list comes a moment later.
+        return rsx! {};
+    };
+    let apps: Vec<App> = used_in(&account)
+        .filter(|app| on_the_desktop && app.find().is_some())
+        .collect();
+    let covered = names(used_in(&account));
     rsx! {
-        Card { title: "The account is ready for {way.app_names()}", weight: Weight::Strong,
-            p { "{email}. Only Connectivity uses this session, so signing out here does not sign you out in your browser." }
-            div { class: "buttons",
-                Button {
-                    label: "Choose apps",
-                    look: Look::Primary,
-                    onclick: move |()| shared.go(Page::All(Some(chosen.clone()))),
+        Card { title: "{account.name} is ready", weight: Weight::Strong,
+            p { "{account.email} is signed in for {covered}." }
+            if !apps.is_empty() {
+                div { class: "buttons",
+                    for (at , app) in apps.into_iter().enumerate() {
+                        Button {
+                            key: "{app:?}",
+                            label: "Open {app.name()}",
+                            icon: picture(app),
+                            look: if at == 0 { Look::Primary } else { Look::Plain },
+                            onclick: move |()| shared.open(app),
+                        }
+                    }
                 }
-                Button { label: "Add another Proton account", onclick: move |()| onagain.call(()) }
             }
-        }
-        if let Some(way) = missing {
-            OtherWay { again: id, way }
+            div { class: "buttons",
+                Button { label: "Choose apps", onclick: move |()| shared.go(Page::Account(id.clone())) }
+                Button { label: "Add another account", onclick: move |()| onagain.call(()) }
+            }
         }
     }
 }

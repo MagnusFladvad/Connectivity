@@ -53,10 +53,11 @@ tail -n 4 /etc/pacman.conf
 echo '== The second command'
 bash -c "${commands[1]}" </dev/null
 
-echo '== The one package brings the apps'
+echo '== The one package is an app, and brings the others'
 pacman -Qi connectivity
-mapfile -t apps < <(LC_ALL=C pacman -Qi connectivity | sed -n 's/^Depends On *: //p' | grep -o '[^ ]*')
+mapfile -t apps < <(LC_ALL=C pacman -Qi connectivity | sed -n 's/^Depends On *: //p' | grep -o 'connectivity-[^ ]*')
 [ ${#apps[@]} -gt 0 ]
+apps=(connectivity "${apps[@]}")
 
 for app in "${apps[@]}"; do
   echo "== $app"

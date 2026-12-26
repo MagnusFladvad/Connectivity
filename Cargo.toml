@@ -60,7 +60,7 @@ accounts-client = { path = "crates/accounts-client" }
 app-mcp = { path = "crates/app-mcp" }
 app-testkit = { path = "crates/app-testkit" }
 app-ui = { path = "crates/app-ui" }
-connectivity-accounts = { path = "apps/connectivity-accounts" }
+connectivity = { path = "apps/connectivity" }
 proton-api = { path = "crates/proton-api" }
 proton-auth = { path = "crates/proton-auth" }
 proton-crypto = { path = "crates/proton-crypto" }

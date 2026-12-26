@@ -194,7 +194,7 @@ impl ApiClient {
         *self.saver.lock().unwrap_or_else(PoisonError::into_inner) = Some(saver);
     }
 
-    /// Has someone else renew the session: apps ask the Accounts app, because a
+    /// Has someone else renew the session: apps ask Connectivity, because a
     /// refresh token works only once.
     pub fn set_renewer(&self, renewer: Arc<dyn Renewer>) {
         *self.renewer.lock().unwrap_or_else(PoisonError::into_inner) = Some(renewer);

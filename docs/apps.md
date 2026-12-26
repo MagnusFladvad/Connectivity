@@ -4,7 +4,7 @@ Each app is one package that services plug into.
 
 | App | Package |
 | --- | --- |
-| Accounts | `connectivity-accounts` |
+| Accounts | `connectivity` |
 | Mail | `connectivity-mail` |
 | Aliases | `connectivity-aliases` |
 | Calendar | `connectivity-calendar` |

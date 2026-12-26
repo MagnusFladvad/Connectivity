@@ -1,21 +1,14 @@
-//! The list of accounts, and one account (sketches accounts-1 and -8).
+//! One account (sketches connectivity-3 and accounts-8).
 
 use account_guard::State;
 use accounts_client::{AccountId, AccountInfo, Accounts, App, Way};
 use app_ui::parts::{Button, Card, Icon, Line, LinkButton, Look, Progress, Switch, Weight};
+use app_ui::{Platform, use_platform};
 use dioxus::prelude::*;
 
+use super::home::picture;
 use super::{Page, Question, Shared};
 use crate::words;
-
-/// An account's state, short enough for the list.
-fn short_state(state: State) -> &'static str {
-    match state {
-        State::Active => "Signed in",
-        State::SignIn => "Sign in again",
-        State::Paused { .. } => "Paused",
-    }
-}
 
 fn storage(account: &AccountInfo) -> String {
     format!(
@@ -25,93 +18,20 @@ fn storage(account: &AccountInfo) -> String {
     )
 }
 
-#[component]
-pub fn Overview(chosen: Option<AccountId>, wanted: String) -> Element {
-    let shared = Shared::use_it();
-    let accounts = (shared.accounts)();
-    if (shared.client)().is_none() {
-        return rsx! {
-            div { class: "page", role: "status", p { "Starting…" } }
-        };
-    }
-    if accounts.is_empty() {
-        return rsx! {
-            div { class: "page",
-                h2 { "Sign in once, for every app" }
-                Card { title: "No accounts yet", weight: Weight::Strong,
-                    p { "Add an account here, and the Connectivity apps on this computer can use it." }
-                    div { class: "buttons",
-                        Button {
-                            label: "Add a Proton account",
-                            look: Look::Primary,
-                            icon: Icon::Add,
-                            onclick: move |()| shared.go(Page::SignIn(None, Way::ProtonPage)),
-                        }
-                    }
-                }
-            }
-        };
-    }
-    let wanted = wanted.to_lowercase();
-    let found: Vec<AccountInfo> = accounts
-        .iter()
-        .filter(|a| {
-            a.name.to_lowercase().contains(&wanted) || a.email.to_lowercase().contains(&wanted)
-        })
-        .cloned()
-        .collect();
-    let shown = chosen
-        .and_then(|id| shared.account(&id))
-        .or_else(|| found.first().cloned());
-    let shown_id = shown.as_ref().map(|account| account.id.clone());
-    rsx! {
-        div { class: "split",
-            section { class: "list", "aria-label": "All accounts",
-                div { class: "bar",
-                    h2 { "All accounts" }
-                    if accounts.len() > 1 {
-                        Button { label: "Change order", onclick: move |()| shared.go(Page::Defaults) }
-                    }
-                }
-                if found.is_empty() {
-                    p { class: "page quiet", role: "status", "No account has that in its name or address." }
-                }
-                ul {
-                    for account in found {
-                        li { key: "{account.id}",
-                            button {
-                                class: "row",
-                                r#type: "button",
-                                "aria-current": if Some(&account.id) == shown_id.as_ref() { "true" },
-                                onclick: {
-                                    let id = account.id.clone();
-                                    move |_| shared.go(Page::All(Some(id.clone())))
-                                },
-                                strong { "{account.name}" }
-                                span { class: "quiet", "{short_state(account.state)}" }
-                                if account.name != account.email {
-                                    span { class: "quiet", "{account.email}" }
-                                    span {}
-                                }
-                                span { class: "quiet", "{storage(&account)}" }
-                            }
-                        }
-                    }
-                }
-            }
-            if let Some(account) = shown {
-                Account { key: "{account.id}", account }
-            }
-        }
-    }
-}
-
 /// Everything about one account.
 #[component]
-fn Account(account: AccountInfo) -> Element {
+pub fn AccountPage(id: AccountId) -> Element {
     let shared = Shared::use_it();
-    let id = account.id.clone();
-    let several = shared.accounts.read().len() > 1;
+    let Some(account) = shared.account(&id) else {
+        return rsx! {
+            div { class: "page",
+                h2 { "This account is not here any more" }
+                div { class: "buttons",
+                    Button { label: "Home", onclick: move |()| shared.go(Page::Home) }
+                }
+            }
+        };
+    };
     let ask = {
         let id = id.clone();
         move |question: fn(AccountId) -> Question| {
@@ -120,17 +40,23 @@ fn Account(account: AccountInfo) -> Element {
         }
     };
     rsx! {
-        section { class: "detail page", "aria-label": "{account.name}",
+        div { class: "page",
             div { class: "heading",
                 h2 { "{account.name}" }
-                Button { label: "Sign out", look: Look::Danger, onclick: ask(Question::SignOut) }
-                if several {
+                if !matches!(account.state, State::Paused { .. }) {
                     Button {
-                        label: "Sign out of all accounts",
-                        look: Look::Danger,
-                        onclick: move |()| shared.ask(Question::SignOutOfAll),
+                        label: "Pause",
+                        icon: Icon::Pause,
+                        onclick: {
+                            let id = id.clone();
+                            move |()| {
+                                let id = id.clone();
+                                shared.act("The account is paused.", async move |client: Accounts| client.pause(&id).await);
+                            }
+                        },
                     }
                 }
+                Button { label: "Sign out", look: Look::Danger, onclick: ask(Question::SignOut) }
             }
             p { class: "quiet", "{account.email}. {words::state(account.service, account.state)}" }
             Standing { account: account.clone() }
@@ -141,12 +67,11 @@ fn Account(account: AccountInfo) -> Element {
                 }
                 div { class: "stack",
                     Card { title: "In the apps",
-                        Line { label: "Name in the apps", value: account.name.clone(),
+                        Line { label: "Name", value: account.name.clone(),
                             Button { label: "Change name", icon: Icon::Edit, icon_only: true, look: Look::Bare, onclick: ask(Question::Rename) }
                         }
                         Switch {
-                            label: "Show in combined views",
-                            hint: "Views that show several accounts together",
+                            label: "Show together with other accounts",
                             on: account.in_combined,
                             onchange: {
                                 let id = id.clone();
@@ -157,6 +82,7 @@ fn Account(account: AccountInfo) -> Element {
                             },
                         }
                     }
+                    ThisSignIn { account: account.clone() }
                     Card { title: "Profile",
                         Line { label: "Address", value: account.email.clone() }
                         if !account.profile.display_name.is_empty() {
@@ -168,13 +94,6 @@ fn Account(account: AccountInfo) -> Element {
                             done: account.profile.used_space,
                             all: account.profile.max_space,
                         }
-                    }
-                    Card { title: "Sign-ins",
-                        for &way in Way::ALL {
-                            SignInLine { key: "{way:?}", account: account.clone(), way }
-                        }
-                        Line { label: "Last signed in", value: words::time(account.signed_in_at) }
-                        p { class: "quiet", "Only Connectivity uses these sessions." }
                     }
                     Card { title: "On the Proton page",
                         p { "Password, two-factor authentication, sessions, recovery, plan, preferences and import are changed at Proton." }
@@ -189,21 +108,27 @@ fn Account(account: AccountInfo) -> Element {
     }
 }
 
-/// Whether the account is signed in one way, and the button to do it.
+/// How the account is signed in, and doing it again.
 #[component]
-fn SignInLine(account: AccountInfo, way: Way) -> Element {
+fn ThisSignIn(account: AccountInfo) -> Element {
     let shared = Shared::use_it();
-    let id = account.id.clone();
-    let done = account.ways.contains(&way);
-    let label = if done {
-        format!("Sign in again for {}", way.app_names())
+    let missing = words::not_signed_in_for(&account);
+    let label = if missing.is_empty() {
+        "Sign in again".to_owned()
     } else {
-        format!("Sign in for {}", way.app_names())
+        format!("Sign in for {missing}")
     };
+    let id = account.id.clone();
     rsx! {
-        Line { label: way.app_names(), value: if done { way.text() } else { "Not signed in" } }
-        div { class: "buttons",
-            Button { label, onclick: move |()| shared.go(Page::SignIn(Some(id.clone()), way)) }
+        Card { title: "This sign-in",
+            Line { label: "Signed in", value: words::time(account.signed_in_at) }
+            Line { label: "Password", value: "Not saved" }
+            if !missing.is_empty() {
+                p { "This sign-in on the Proton page is for Drive only. Sign in with your password to use {missing} too." }
+            }
+            div { class: "buttons",
+                Button { label, onclick: move |()| shared.go(Page::SignIn(Some(id.clone()), Way::Password)) }
+            }
         }
     }
 }
@@ -214,7 +139,6 @@ fn Standing(account: AccountInfo) -> Element {
     let shared = Shared::use_it();
     let id = account.id.clone();
     let service = account.service.name();
-    let way = account.ways.first().copied().unwrap_or(Way::ProtonPage);
     match account.state {
         State::Active => {
             let Some(until) = account.waiting_until else {
@@ -233,7 +157,7 @@ fn Standing(account: AccountInfo) -> Element {
                     Button {
                         label: "Sign in",
                         look: Look::Primary,
-                        onclick: move |()| shared.go(Page::SignIn(Some(id.clone()), way)),
+                        onclick: move |()| shared.go(Page::SignIn(Some(id.clone()), Way::Password)),
                     }
                 }
             }
@@ -266,19 +190,21 @@ fn hint(account: &AccountInfo, app: App) -> String {
     if account.is_signed_in_for(app) {
         app.purpose().to_owned()
     } else {
-        format!("{}. Needs a sign-in, see Sign-ins", app.purpose())
+        "Needs a sign-in with your password".to_owned()
     }
 }
 
 #[component]
 fn AppsCard(account: AccountInfo) -> Element {
     let shared = Shared::use_it();
+    let on_the_desktop = use_platform() == Platform::Desktop;
     rsx! {
-        Card { title: "Apps that can use this account",
+        Card { title: "Apps that may use this account",
             for &app in App::USERS {
                 Switch {
                     key: "{app:?}",
                     label: app.name(),
+                    icon: picture(app),
                     hint: hint(&account, app),
                     on: account.apps.contains(&app),
                     onchange: {
@@ -288,9 +214,12 @@ fn AppsCard(account: AccountInfo) -> Element {
                             shared.act("Saved.", async move |client: Accounts| client.set_access(&id, app, on).await);
                         }
                     },
+                    if on_the_desktop && app.find().is_some() {
+                        Button { label: "Open", about: app.name(), onclick: move |()| shared.open(app) }
+                    }
                 }
             }
-            p { class: "quiet", "More apps appear here as they are made." }
+            p { class: "quiet", "Turning an app off does not sign you out." }
         }
     }
 }
@@ -299,8 +228,6 @@ fn AppsCard(account: AccountInfo) -> Element {
 fn ProtectionCard(account: AccountInfo) -> Element {
     let shared = Shared::use_it();
     let id = account.id.clone();
-    let paused = matches!(account.state, State::Paused { .. });
-    let pause = id.clone();
     let details = id.clone();
     rsx! {
         Card { title: "Protection against blocks",
@@ -319,16 +246,6 @@ fn ProtectionCard(account: AccountInfo) -> Element {
                 },
             }
             div { class: "buttons",
-                if !paused {
-                    Button {
-                        label: "Pause now",
-                        icon: Icon::Pause,
-                        onclick: move |()| {
-                            let id = pause.clone();
-                            shared.act("The account is paused.", async move |client: Accounts| client.pause(&id).await);
-                        },
-                    }
-                }
                 Button { label: "Show history", icon: Icon::Clock, onclick: move |()| shared.ask(Question::Details(details.clone())) }
             }
         }

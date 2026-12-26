@@ -4,7 +4,7 @@
 use std::process::Stdio;
 
 use accounts_client::Way;
-use connectivity_accounts::TestService;
+use connectivity::TestService;
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
@@ -25,7 +25,7 @@ impl Setup {
     }
 
     fn program(&self) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_connectivity-accounts"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_connectivity"));
         command
             .env("CONNECTIVITY_ACCOUNTS_SOCKET", self.service.socket())
             .env("XDG_DATA_HOME", self.folder.path())
@@ -140,7 +140,7 @@ async fn every_command_does_what_it_says() {
 
     setup.does(&["pause", "work"]).await;
     let shown = setup.does(&["list"]).await;
-    assert!(shown.contains("connectivity-accounts resume one@example.org"));
+    assert!(shown.contains("connectivity resume one@example.org"));
     assert!(
         setup
             .does(&["history", "work"])
@@ -176,10 +176,12 @@ async fn commands_say_what_is_wrong() {
     ] {
         setup.run(words).await.expect_err("not a command");
     }
-    let refused = setup.run(&["sign-in", "--no-browser"]).await;
+    let refused = setup
+        .run(&["sign-in", "--proton-page", "--no-browser"])
+        .await;
     assert!(!refused.expect_err("offline").is_empty());
     // The password is asked for only once there is an address.
-    let refused = setup.run(&["sign-in", "--password"]).await;
+    let refused = setup.run(&["sign-in"]).await;
     assert!(refused.expect_err("no address").contains("address"));
 }
 
@@ -248,7 +250,7 @@ async fn an_assistant_can_use_every_tool_but_never_resume() {
 #[tokio::test]
 async fn the_files_for_a_package_are_written() {
     let folder = tempfile::tempdir().expect("a folder");
-    let done = Command::new(env!("CARGO_BIN_EXE_connectivity-accounts"))
+    let done = Command::new(env!("CARGO_BIN_EXE_connectivity"))
         .arg("package-files")
         .arg(folder.path())
         .env_clear()
@@ -257,11 +259,11 @@ async fn the_files_for_a_package_are_written() {
         .expect("runs");
     assert!(done.success());
     let share = folder.path().join("usr/share");
-    let id = connectivity_accounts::APP_ID;
+    let id = connectivity::APP_ID;
     for file in [
         format!("applications/{id}.desktop"),
         format!("icons/hicolor/scalable/apps/{id}.svg"),
-        "licenses/connectivity-accounts/LICENSE".to_owned(),
+        "licenses/connectivity/LICENSE".to_owned(),
     ] {
         assert!(share.join(&file).is_file(), "{file}");
     }

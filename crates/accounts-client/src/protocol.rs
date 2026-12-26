@@ -32,7 +32,7 @@ pub enum Service {
 }
 
 impl Service {
-    /// Every service Accounts can sign in to.
+    /// Every service there is a sign-in for.
     pub const ALL: &'static [Self] = &[Self::Proton];
 
     /// Its name, for the user.
@@ -56,7 +56,7 @@ impl Service {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum App {
-    /// Accounts itself: the only one that may change accounts.
+    /// Connectivity itself: the only one that may change accounts.
     Accounts,
     /// Drive.
     Drive,
@@ -67,14 +67,14 @@ pub enum App {
 }
 
 impl App {
-    /// The apps that use accounts. Accounts manages them and isn't one.
-    pub const USERS: &'static [Self] = &[Self::Drive, Self::Mail, Self::Calendar];
+    /// The apps that use accounts. Connectivity manages them and isn't one.
+    pub const USERS: &'static [Self] = &[Self::Mail, Self::Calendar, Self::Drive];
 
     /// Its name, for the user.
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
-            Self::Accounts => "Accounts",
+            Self::Accounts => "Connectivity",
             Self::Drive => "Drive",
             Self::Mail => "Mail",
             Self::Calendar => "Calendar",
@@ -92,7 +92,19 @@ impl App {
         }
     }
 
-    /// The way of signing in whose session the app needs. Accounts takes any.
+    /// The app's program, which is also its package.
+    #[must_use]
+    pub fn program(self) -> &'static str {
+        match self {
+            Self::Accounts => "connectivity",
+            Self::Drive => "connectivity-drive",
+            Self::Mail => "connectivity-mail",
+            Self::Calendar => "connectivity-calendar",
+        }
+    }
+
+    /// The way of signing in whose session the app uses. Connectivity takes
+    /// any.
     #[must_use]
     pub fn way(self) -> Option<Way> {
         match self {
@@ -105,13 +117,14 @@ impl App {
 
 /// A way of signing in to Proton. Each gives a session of its own, because
 /// Proton lets them do different things (docs/apis/proton.md). An account can
-/// have one or both.
+/// have one or both. The one with the password covers every app: Drive's own
+/// session is made from it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Way {
     /// On Proton's own page in the browser. Such a session may only use Drive.
     ProtonPage,
-    /// With the password, typed in Accounts. Such a session may do nearly
+    /// With the password, typed in Connectivity. Such a session may do nearly
     /// everything.
     Password,
 }
@@ -120,18 +133,18 @@ impl Way {
     /// Both ways.
     pub const ALL: &'static [Self] = &[Self::ProtonPage, Self::Password];
 
-    /// The apps that need this way.
+    /// The apps the user is signed in for this way.
     pub fn apps(self) -> impl Iterator<Item = App> {
         App::USERS
             .iter()
             .copied()
-            .filter(move |app| app.way() == Some(self))
+            .filter(move |app| self == Self::Password || app.way() == Some(self))
     }
 
     /// The names of those apps, for the user.
     #[must_use]
     pub fn app_names(self) -> String {
-        self.apps().map(App::name).collect::<Vec<_>>().join(" and ")
+        names(self.apps())
     }
 
     /// Where or how the user signs in.
@@ -150,6 +163,17 @@ impl Way {
             Self::ProtonPage => ApiClientConfig::new(base_url),
             Self::Password => ApiClientConfig::for_password(base_url),
         }
+    }
+}
+
+/// The names of apps, for the user: "Mail, Calendar and Drive".
+#[must_use]
+pub fn names(apps: impl Iterator<Item = App>) -> String {
+    let mut names: Vec<&str> = apps.map(App::name).collect();
+    match (names.pop(), names.is_empty()) {
+        (None, _) => String::new(),
+        (Some(only), true) => only.to_owned(),
+        (Some(last), false) => format!("{} and {last}", names.join(", ")),
     }
 }
 
@@ -181,7 +205,8 @@ pub struct AccountInfo {
     pub email: String,
     /// The profile, as last seen.
     pub profile: Profile,
-    /// The ways it is signed in.
+    /// The ways it is signed in. A service from before an update doesn't say.
+    #[serde(default)]
     pub ways: Vec<Way>,
     /// When it was signed in to (Unix seconds).
     pub signed_in_at: u64,
@@ -206,10 +231,10 @@ impl AccountInfo {
         self.default_for.contains(&app)
     }
 
-    /// Whether the account is signed in the way that `app` needs.
+    /// Whether the account is signed in for `app`.
     #[must_use]
     pub fn is_signed_in_for(&self, app: App) -> bool {
-        app.way().is_none_or(|way| self.ways.contains(&way))
+        app == App::Accounts || self.ways.iter().any(|way| way.apps().any(|a| a == app))
     }
 }
 
@@ -323,7 +348,7 @@ pub struct Ask {
     pub request: Request,
 }
 
-/// What can be asked of the service. Unless noted, only Accounts may.
+/// What can be asked of the service. Unless noted, only Connectivity may.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Request {
@@ -429,13 +454,13 @@ pub enum Request {
 #[serde(rename_all = "snake_case")]
 pub enum Failure {
     /// No such account or sign-in.
-    #[error("The account is not in Accounts any more.")]
+    #[error("The account is not in Connectivity any more.")]
     Gone,
     /// The app may not do this.
-    #[error("This app may not do that. Accounts decides which apps may use an account.")]
+    #[error("This app may not do that. Connectivity decides which apps may use an account.")]
     NotAllowed,
     /// The account isn't signed in the way that this app needs.
-    #[error("{} needs a sign-in {}. Open Accounts to do that.", .0.name(), way_text(*.0))]
+    #[error("{} needs a sign-in {}. Open Connectivity to do that.", .0.name(), way_text(*.0))]
     NeedsSignIn(App),
     /// The account's protection said no.
     #[error("{0}")]
@@ -449,8 +474,8 @@ pub enum Failure {
     /// The request makes no sense.
     #[error("{0}")]
     Invalid(String),
-    /// The Accounts service can't be started or reached.
-    #[error("Accounts could not be started: {0}")]
+    /// The service can't be started or reached.
+    #[error("Connectivity could not be started: {0}")]
     Unreachable(String),
 }
 
@@ -497,4 +522,16 @@ pub async fn write_line(
     line.push(b'\n');
     to.write_all(&line).await?;
     to.flush().await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn apps_are_named_as_in_a_sentence() {
+        assert_eq!(names(std::iter::empty()), "");
+        assert_eq!(Way::ProtonPage.app_names(), "Drive");
+        assert_eq!(Way::Password.app_names(), "Mail, Calendar and Drive");
+    }
 }

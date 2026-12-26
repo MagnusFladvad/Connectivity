@@ -57,7 +57,7 @@ pub enum ApiError {
         status: u16,
     },
     /// There is no session, or it can't be renewed: the user must sign in again.
-    #[error("Proton ended the session. Sign in again in Accounts")]
+    #[error("Proton ended the session. Sign in again in Connectivity")]
     LoginRequired,
     /// The account's gate let nothing through: it is paused, or waits.
     #[error(transparent)]

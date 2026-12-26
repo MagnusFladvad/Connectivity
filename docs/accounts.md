@@ -1,6 +1,6 @@
 # Accounts
 
-`connectivity-accounts` is the one place to sign in. So far it has Proton, for Drive, Mail and Calendar. The pages follow the [sketches](sketches/README.md).
+`connectivity` is the one place to sign in. So far it has Proton, for Drive, Mail and Calendar. The pages follow the [sketches](sketches/README.md).
 
 ## What it does
 
@@ -24,7 +24,7 @@ Proton lets an app into Mail and Calendar only after a sign-in with the password
 | Where you type the password | On Proton's page in your browser | In Accounts |
 | Who sees it | Only Proton's page | Accounts, which sends Proton a proof of it, not the password. It is not saved, and is forgotten when the sign-in ends |
 | What the session may do | Drive, and what every app needs | Nearly everything in the account, its settings too |
-| In the terminal | `connectivity-accounts sign-in` | `connectivity-accounts sign-in --password` |
+| In the terminal | `connectivity sign-in` | `connectivity sign-in --password` |
 
 With the password, Proton may first ask you to show on its page that you are a person. Accounts opens that page and waits. It also asks for the code from your authenticator app, or for a second password, if the account has one. A security key works only on the Proton page, so an account with no other second step can't be used in Mail and Calendar yet.
 
@@ -37,9 +37,9 @@ When Proton ends one of the two sessions, only its apps stop, and the account's 
 | Way | How |
 | --- | --- |
 | Window | Open Connectivity Accounts from the application launcher |
-| Terminal | `connectivity-accounts --help` lists the commands |
-| Browser | `connectivity-accounts web` prints a link |
-| AI assistant (MCP) | Let the assistant run `connectivity-accounts mcp` |
+| Terminal | `connectivity --help` lists the commands |
+| Browser | `connectivity web` prints a link |
+| AI assistant (MCP) | Let the assistant run `connectivity mcp` |
 
 ### In a browser, or on your own server
 
@@ -48,7 +48,7 @@ The link holds a secret key. Whoever has it can use your accounts, so keep it pr
 It listens on your own computer only, unless you give another address. To reach it from another device, put a web server that adds HTTPS in front and name its address:
 
 ```bash
-connectivity-accounts web --public https://accounts.example.org
+connectivity web --public https://accounts.example.org
 ```
 
 ### With an AI assistant

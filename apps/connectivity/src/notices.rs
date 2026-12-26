@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use account_guard::{Event, EventKind};
-use accounts_client::Way;
+use accounts_client::{App, names};
 
 /// What the user is told. `None` for events that need no attention.
 #[must_use]
@@ -12,24 +12,24 @@ pub fn notice(name: &str, service: &str, event: &Event) -> Option<(String, Strin
     match event.kind {
         EventKind::Paused => Some((
             format!("{name} is paused"),
-            format!("{reason} No app uses it until you resume it in Accounts."),
+            format!("{reason} No app uses it until you resume it in Connectivity."),
         )),
         EventKind::SignIn => Some((
             format!("Sign in to {name} again"),
-            format!("{reason} Open Accounts to sign in."),
+            format!("{reason} Open Connectivity to sign in."),
         )),
         EventKind::Waiting | EventKind::Resumed | EventKind::SignedIn => None,
     }
 }
 
-/// What the user is told when one of an account's sessions ended. The other
-/// goes on.
+/// What the user is told when the session with the password ended, and Drive's
+/// own goes on.
 #[must_use]
-pub fn session_ended(name: &str, way: Way) -> (String, String) {
-    let apps = way.app_names();
+pub fn session_ended(name: &str) -> (String, String) {
+    let apps = names(App::USERS.iter().copied().filter(|&app| app != App::Drive));
     (
         format!("Sign in to {name} again for {apps}"),
-        "Proton ended the session. Open Accounts to sign in. The other apps go on.".to_owned(),
+        "Proton ended the session. Open Connectivity to sign in. Drive goes on.".to_owned(),
     )
 }
 
@@ -50,7 +50,7 @@ async fn send(title: &str, text: &str) -> zbus::Result<()> {
         Some("org.freedesktop.Notifications"),
         "Notify",
         &(
-            "Connectivity Accounts",
+            "Connectivity",
             0u32,
             crate::APP_ID,
             title,

@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use account_guard::{Answer, CallKind, EventKind, Reason, Refusal, Sign, State};
 use accounts_client::{AccountId, Accounts, App, Failure, Service, SignInState, Typed, Way};
-use connectivity_accounts::TestService;
+use connectivity::TestService;
 
 const ADDRESS: &str = "someone@example.org";
 
@@ -167,7 +167,7 @@ async fn an_app_without_its_kind_of_sign_in_is_told_which() {
     assert_eq!(failure, Failure::NeedsSignIn(App::Mail));
     assert_eq!(
         failure.to_string(),
-        "Mail needs a sign-in with your password. Open Accounts to do that."
+        "Mail needs a sign-in with your password. Open Connectivity to do that."
     );
 }
 
@@ -319,7 +319,7 @@ async fn settings_are_kept_and_watched() {
 #[tokio::test]
 async fn a_second_service_does_not_take_the_socket() {
     let setup = Setup::new().await;
-    let second = connectivity_accounts::Server::bind(setup.service.socket()).expect("looks");
+    let second = connectivity::Server::bind(setup.service.socket()).expect("looks");
     assert!(second.is_none());
     setup
         .as_app(App::Accounts)
@@ -354,16 +354,16 @@ async fn rubbish_on_the_socket_harms_nothing() {
 #[tokio::test]
 async fn an_unused_service_ends() {
     let folder = tempfile::tempdir().expect("a folder");
-    let hub = connectivity_accounts::Hub::open(connectivity_accounts::Config {
+    let hub = connectivity::Hub::open(connectivity::Config {
         folder: folder.path().to_owned(),
-        secrets: connectivity_accounts::Secrets::Files(folder.path().join("secrets")),
+        secrets: connectivity::Secrets::Files(folder.path().join("secrets")),
         proton: "http://127.0.0.1:9/".to_owned(),
         proton_mail: "http://127.0.0.1:9/".to_owned(),
         sign_in_poll: Duration::from_secs(1),
         notices: false,
     })
     .expect("opens");
-    let server = connectivity_accounts::Server::bind(&folder.path().join("a.sock"))
+    let server = connectivity::Server::bind(&folder.path().join("a.sock"))
         .expect("binds")
         .expect("is free");
     tokio::time::timeout(
@@ -380,9 +380,9 @@ async fn a_damaged_list_is_not_overwritten() {
     let folder = tempfile::tempdir().expect("a folder");
     let file = folder.path().join("accounts.json");
     std::fs::write(&file, "{ broken").expect("writes");
-    let opened = connectivity_accounts::Hub::open(connectivity_accounts::Config {
+    let opened = connectivity::Hub::open(connectivity::Config {
         folder: folder.path().to_owned(),
-        secrets: connectivity_accounts::Secrets::Files(folder.path().join("secrets")),
+        secrets: connectivity::Secrets::Files(folder.path().join("secrets")),
         proton: "http://127.0.0.1:9/".to_owned(),
         proton_mail: "http://127.0.0.1:9/".to_owned(),
         sign_in_poll: Duration::from_secs(1),

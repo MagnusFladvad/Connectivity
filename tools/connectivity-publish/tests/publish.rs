@@ -191,17 +191,14 @@ async fn pacman_installs_only_what_the_key_signed() {
         .trim_end_matches(':');
     pacman_key(&["--add", path(&public)]);
     pacman_key(&["--lsign-key", fingerprint]);
-    let installed = pacman(&["-Sy", "connectivity-accounts", "connectivity-drive"]);
+    let installed = pacman(&["-Sy", "connectivity", "connectivity-drive"]);
     assert!(
         installed.status.success(),
         "{}",
         String::from_utf8_lossy(&installed.stderr)
     );
     let versions = String::from_utf8(pacman(&["-Q"]).stdout).expect("text");
-    assert_eq!(
-        versions,
-        "connectivity-accounts 6-1\nconnectivity-drive 6-1\n"
-    );
+    assert_eq!(versions, "connectivity 6-1\nconnectivity-drive 6-1\n");
 
     // A package changed after it was signed is refused, by pacman and by us.
     let drive = "x86_64/connectivity-drive-6-1-x86_64.pkg.tar.zst";

@@ -1,4 +1,4 @@
-//! `connectivity-accounts`: the window, the background service, the command
+//! `connectivity`: the window, the background service, the command
 //! line, the web page and the MCP server.
 
 mod command_line;
@@ -13,13 +13,13 @@ fn main() -> ExitCode {
         .with_writer(std::io::stderr)
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_env("CONNECTIVITY_LOG")
-                .unwrap_or_else(|_| "warn,connectivity_accounts=info".into()),
+                .unwrap_or_else(|_| "warn,connectivity=info".into()),
         )
         .init();
     let arguments = command_line::Arguments::parse();
     if arguments.is_window() {
         // The window needs the main thread and brings its own runtime.
-        app_ui::desktop::run(&connectivity_accounts::ui::program());
+        app_ui::desktop::run(&connectivity::ui::program());
     }
     let runtime = match tokio::runtime::Runtime::new() {
         Ok(runtime) => runtime,

@@ -1,10 +1,10 @@
 //! Words the window, the command line and the MCP server share.
 
 use account_guard::{Event, EventKind, State};
-use accounts_client::Service;
+use accounts_client::{AccountInfo, App, Service, names};
 pub use app_ui::words::{size, time};
 
-/// What signing in means. Shown before every sign-in.
+/// What signing in on the Proton page means. Shown before every such sign-in.
 pub const FULL_ACCESS: &str = "Signing in gives Connectivity full access to this Proton account. \
     Proton has no smaller access for apps like these.";
 
@@ -38,6 +38,13 @@ pub fn state(service: Service, state: State) -> String {
             )
         }
     }
+}
+
+/// The apps that an account isn't signed in for; empty if there are none.
+#[must_use]
+pub fn not_signed_in_for(account: &AccountInfo) -> String {
+    let apps = App::USERS.iter().copied();
+    names(apps.filter(|&app| !account.is_signed_in_for(app)))
 }
 
 /// What happened, without the time.

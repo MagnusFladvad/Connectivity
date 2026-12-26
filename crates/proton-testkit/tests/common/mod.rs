@@ -1,4 +1,4 @@
-//! For sessions that are not in the Accounts app, which guards the others.
+//! For sessions that are not in the Connectivity app, which guards the others.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
