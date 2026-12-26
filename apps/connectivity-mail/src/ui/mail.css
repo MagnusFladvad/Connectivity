@@ -46,7 +46,12 @@
 .editor img { max-width: 100%; height: auto; }
 textarea.input { font: inherit; resize: vertical; }
 textarea.input:not(.editor) { color: inherit; }
-.format .menu > ul { right: auto; left: 0; }
+/* Menus stay inside the column they are in, wherever their button wraps to. */
+.list > .bar { position: relative; }
+.list > .bar .menu { position: static; }
+.list > .bar .menu > ul { top: auto; right: .5rem; margin-top: .25rem; }
+.format .menu > ul { right: auto; left: 0; min-width: 9rem; }
+.mail > .buttons > .menu { margin-inline-start: auto; }
 .format .button { min-height: 2rem; padding: .2rem .6rem; }
 .suggestions { border: 1px solid var(--edge); border-radius: 6px; }
 .stack > .suggestions { margin-top: -.7rem; }
