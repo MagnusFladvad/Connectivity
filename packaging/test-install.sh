@@ -120,7 +120,13 @@ if [ -n "$new" ]; then
   "guard": {"state": "paused", "reason": "blocked", "since": 1}
 }]}
 END
-  service() { readlink /proc/[0-9]*/exe | grep '^/usr/bin/connectivity' || true; }
+  # Only the services of this home: one from the tests above may still run.
+  service() {
+    local process
+    for process in $(grep -lzxF "HOME=$HOME" /proc/[0-9]*/environ 2>/dev/null); do
+      readlink "${process%/environ}/exe" | grep '^/usr/bin/connectivity' || true
+    done
+  }
   # The app was called connectivity-accounts before it opened the others.
   program=/usr/bin/connectivity
   [ -e $program ] || program=/usr/bin/connectivity-accounts
