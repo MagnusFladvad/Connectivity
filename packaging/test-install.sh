@@ -9,7 +9,6 @@ set -euo pipefail
 
 new=${1:-}
 readme=$(dirname "$0")/../README.md
-apps=(connectivity-accounts connectivity-drive)
 
 mkdir /tmp/work
 pacman-key --init
@@ -54,6 +53,11 @@ tail -n 4 /etc/pacman.conf
 echo '== The second command'
 bash -c "${commands[1]}" </dev/null
 
+echo '== The one package brings the apps'
+pacman -Qi connectivity
+mapfile -t apps < <(LC_ALL=C pacman -Qi connectivity | sed -n 's/^Depends On *: //p' | grep -o '[^ ]*')
+[ ${#apps[@]} -gt 0 ]
+
 for app in "${apps[@]}"; do
   echo "== $app"
   pacman -Qi "$app"
@@ -79,9 +83,10 @@ for app in "${apps[@]}"; do
   [[ $answer == *'"serverInfo"'* ]]
 done
 
-echo '== Removing them leaves nothing behind'
+echo '== Removing the one package removes the apps and leaves nothing behind'
 mapfile -t files < <(pacman -Qlq "${apps[@]}" | grep -v '/$')
-pacman -R --noconfirm "${apps[@]}"
+pacman -Rs --noconfirm connectivity
+if pacman -Q "${apps[@]}" 2>/dev/null; then echo 'Still installed.'; exit 1; fi
 for file in "${files[@]}"; do
   [ ! -e "$file" ] || { echo "Left behind: $file"; exit 1; }
 done
