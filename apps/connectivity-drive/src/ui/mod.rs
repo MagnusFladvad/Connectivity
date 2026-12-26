@@ -11,6 +11,8 @@
 
 mod detail;
 mod dialogs;
+#[cfg(test)]
+mod layout;
 mod listing;
 mod load;
 mod manage;

@@ -145,6 +145,17 @@ impl Hub {
         }
     }
 
+    /// Uses these files for an account, instead of opening it.
+    #[cfg(test)]
+    pub(crate) fn put(&self, account: &AccountId, files: Arc<dyn DriveService>) {
+        let slot = Slot {
+            files: Some(files),
+            failed: None,
+        };
+        self.slots()
+            .insert(account.clone(), Arc::new(Mutex::new(slot)));
+    }
+
     fn slots(&self) -> MutexGuard<'_, HashMap<AccountId, Arc<Mutex<Slot>>>> {
         self.open.lock().unwrap_or_else(PoisonError::into_inner)
     }
