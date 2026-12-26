@@ -61,5 +61,6 @@ GitHub also needs *Settings ▸ Pages ▸ Source* set to *GitHub Actions*.
 | pacman installs packages from a published site, refuses them before the key is trusted, and refuses a changed package. Old versions are dropped after five | `tools/connectivity-publish/tests/publish.rs` |
 | The recipe builds every package, and `namcap` finds no errors in them | CI, *Build the packages* |
 | The README's two commands run without questions on a clean Arch Linux and a clean CachyOS. `connectivity` brings every app. Each, itself included, opens its window and answers over MCP, and removing `connectivity` removes them all without leaving files | `packaging/test-install.sh`, run by CI before publishing, and again from the published repository after |
+| Updating from the published packages to the new ones works with `pacman -Syu`. It leaves no old package or file, a service that still runs is replaced, and a made-up account is listed as before | `packaging/test-install.sh`, run by CI before publishing |
 
 Not covered, because containers have no desktop: the launcher and icons in Plasma, KWallet, and signing in through the browser.
