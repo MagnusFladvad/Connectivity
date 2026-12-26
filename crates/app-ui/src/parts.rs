@@ -245,9 +245,8 @@ pub fn Button(
     }
 }
 
-/// Opens a link that was clicked. A window asks the desktop for that itself:
-/// Dioxus looks for the browser in its own way, which didn't find it on a real
-/// desktop. A browser follows the link.
+/// Opens a link that was clicked. A window asks the desktop for that, the same
+/// way as for a file. In a browser, the browser follows the link.
 fn follow(event: &MouseEvent, href: &str) {
     let is_page = ["https://", "http://", "mailto:"]
         .iter()
