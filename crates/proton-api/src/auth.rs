@@ -29,8 +29,10 @@ pub struct ForkedSession {
     /// Refresh token.
     #[serde(default)]
     pub refresh_token: Option<String>,
-    /// The key password, encrypted to the client's fork key (base64).
-    pub payload: String,
+    /// The key password, encrypted to the client's fork key (base64). Only if
+    /// the one who approved sent it.
+    #[serde(default)]
+    pub payload: Option<String>,
 }
 
 impl std::fmt::Debug for ForkedSession {
@@ -176,6 +178,24 @@ impl ApiClient {
             Err(ApiError::Api { status: 422, .. }) => Ok(None),
             Err(error) => Err(error),
         }
+    }
+
+    /// `POST auth/v4/sessions/forks`: approves a sign-in that another client
+    /// began, as Proton's page does. It gets a session of its own, which may
+    /// only do what Proton allows `client_id`, and which goes on when this one
+    /// ends.
+    pub async fn session_fork_approve(
+        &self,
+        user_code: &str,
+        client_id: &str,
+    ) -> Result<(), ApiError> {
+        let body = serde_json::json!({
+            "ChildClientID": client_id,
+            "Independent": 1,
+            "UserCode": user_code,
+        });
+        let _: Empty = self.post("auth/v4/sessions/forks", &body).await?;
+        Ok(())
     }
 
     /// `POST auth/v4/info`: asks what to prove the password with. Never retried.

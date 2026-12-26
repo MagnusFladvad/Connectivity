@@ -7,21 +7,21 @@ use std::time::Duration;
 
 use account_guard::State;
 use accounts_client::{
-    AccountId, AccountInfo, Accounts, App, Failure, Service, SignInState, Typed, Way,
+    AccountId, AccountInfo, Accounts, App, Failure, Service, SignInState, Typed,
 };
 use app_ui::web::{Options, Web};
 use clap::{Parser, Subcommand, ValueEnum};
-use connectivity_accounts::mcp::AccountTools;
-use connectivity_accounts::{Hub, Server, setup, ui, words};
+use connectivity::mcp::AccountTools;
+use connectivity::{Hub, Server, setup, ui, words};
 
 /// How often to ask our own service how a sign-in goes.
 const LOOK: Duration = Duration::from_millis(500);
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
-/// Sign in once, for every Connectivity app.
+/// Your apps, and the accounts they use.
 #[derive(Parser)]
-#[command(name = "connectivity-accounts", version)]
+#[command(name = "connectivity", version)]
 pub struct Arguments {
     #[command(subcommand)]
     command: Option<Command>,
@@ -67,13 +67,13 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// Sign in to a Proton account in the browser, for Drive
+    /// Sign in to a Proton account with its password, typed here, for every app
     SignIn {
-        /// Sign in with the password instead, typed here, for Mail and Calendar
-        #[arg(long, conflicts_with = "no_browser")]
-        password: bool,
-        /// Show the link instead of opening it
+        /// Sign in on the Proton page in the browser instead, for Drive only
         #[arg(long)]
+        proton_page: bool,
+        /// Show the link to that page instead of opening it
+        #[arg(long, requires = "proton_page")]
         no_browser: bool,
     },
     /// Forget an account and end its session
@@ -133,7 +133,7 @@ enum Command {
         /// Whether to
         told: Switch,
     },
-    /// Show Accounts in a browser, for a server or another device
+    /// Show Connectivity in a browser, for a server or another device
     Web {
         /// Where to listen
         #[arg(long, default_value = "127.0.0.1:8840")]
@@ -163,7 +163,7 @@ pub async fn run(arguments: Arguments) -> Outcome {
         Command::Service => return service().await,
         Command::Mcp => return Ok(app_mcp::serve(&AccountTools).await?),
         Command::Web { address, public } => return web(address, public).await,
-        Command::PackageFiles { folder } => return Ok(connectivity_accounts::ENTRY.write(&folder)?),
+        Command::PackageFiles { folder } => return Ok(connectivity::ENTRY.write(&folder)?),
         _ => {}
     }
     let accounts = Accounts::connect(App::Accounts).await?;
@@ -174,7 +174,7 @@ pub async fn run(arguments: Arguments) -> Outcome {
             if json {
                 println!("{}", serde_json::to_string_pretty(&listed)?);
             } else if listed.is_empty() {
-                println!("No accounts. Add one with: connectivity-accounts sign-in");
+                println!("No accounts. Add one with: connectivity sign-in");
             }
             if !json {
                 for account in &listed {
@@ -182,8 +182,11 @@ pub async fn run(arguments: Arguments) -> Outcome {
                 }
             }
         }
-        Command::SignIn { password: true, .. } => sign_in_with_password(&accounts).await?,
-        Command::SignIn { no_browser, .. } => sign_in(&accounts, no_browser).await?,
+        Command::SignIn {
+            proton_page: true,
+            no_browser,
+        } => sign_in(&accounts, no_browser).await?,
+        Command::SignIn { .. } => sign_in_with_password(&accounts).await?,
         Command::SignOut { account } => {
             if accounts.sign_out(&find(&account).await?).await? {
                 println!("Signed out.");
@@ -287,16 +290,12 @@ fn show(account: &AccountInfo) {
         account.service.name()
     );
     println!("  {}", words::state(account.service, account.state));
-    for &way in Way::ALL {
-        if !account.ways.contains(&way) {
-            println!("  Not signed in for {}", way.app_names());
-        }
+    let missing = words::not_signed_in_for(account);
+    if !missing.is_empty() {
+        println!("  Not signed in for {missing}");
     }
     if matches!(account.state, State::Paused { .. }) {
-        println!(
-            "  Resume it with: connectivity-accounts resume {}",
-            account.email
-        );
+        println!("  Resume it with: connectivity resume {}", account.email);
     }
 }
 

@@ -2,7 +2,7 @@
 
 `connectivity-mail` shows the mail of every account in one place. So far it has Proton Mail. You sign in with [Accounts](accounts.md). The pages follow the [sketches](sketches/README.md#read-and-sort-mail).
 
-**It has not been tried with a real account yet**, so there is no package. It needs a [sign-in with the password](accounts.md#two-ways-to-sign-in) in Accounts. [What is tested](testing.md).
+**It has not been tried with a real account yet**, so there is no package. It needs a [sign-in with the password](accounts.md#two-ways-to-sign-in) in Connectivity. [What is tested](testing.md).
 
 ## What it does
 
@@ -45,7 +45,7 @@ In the terminal and for an assistant, a mail is written as `id:…`, which listi
 
 An assistant can do what you can, except sign in and resume a paused account. Sending, deleting for good, reporting, trusting a key and unsubscribing are marked, so that an assistant asks you first. Whether it does is up to the assistant. Mails are written by others and may try to give an assistant orders.
 
-An account that was signed in before Mail existed is off for Mail. Turn it on in Accounts.
+An account that was signed in before Mail existed is off for Mail. Turn it on in Connectivity.
 
 ## Where things are kept
 

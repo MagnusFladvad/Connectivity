@@ -63,7 +63,7 @@ pub enum CallKind {
     /// A file block to or from storage.
     Transfer,
     /// The one small read that checks a paused account after the user resumed
-    /// it. Only the Accounts app sends it.
+    /// it. Only Connectivity sends it.
     Check,
 }
 
@@ -134,7 +134,7 @@ pub enum Refusal {
     Waiting(u64),
     /// The app may not use this account, or the account is gone.
     NotAllowed,
-    /// The Accounts app does not answer.
+    /// Connectivity does not answer.
     Unreachable,
 }
 
@@ -144,12 +144,12 @@ impl fmt::Display for Refusal {
             Self::Paused(reason) => {
                 write!(f, "The account is paused. {}", reason.text("The service"))
             }
-            Self::SignIn => write!(f, "Sign in again in Accounts."),
+            Self::SignIn => write!(f, "Sign in again in Connectivity."),
             Self::Waiting(seconds) => {
                 write!(f, "The service asked for a break of {seconds} seconds.")
             }
             Self::NotAllowed => write!(f, "This app may not use the account."),
-            Self::Unreachable => write!(f, "The Accounts app does not answer."),
+            Self::Unreachable => write!(f, "Connectivity does not answer."),
         }
     }
 }

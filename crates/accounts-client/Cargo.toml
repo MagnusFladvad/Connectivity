@@ -1,6 +1,6 @@
 [package]
 name = "accounts-client"
-description = "How the apps reach the accounts the user signed in to in Accounts"
+description = "How the apps reach the accounts the user signed in to in Connectivity"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,6 +12,7 @@ publish.workspace = true
 [dependencies]
 account-guard.workspace = true
 async-trait.workspace = true
+nix = { workspace = true, features = ["signal"] }
 proton-api.workspace = true
 proton-auth.workspace = true
 serde.workspace = true
@@ -20,6 +21,9 @@ thiserror.workspace = true
 tokio = { workspace = true, features = ["process"] }
 tracing.workspace = true
 zeroize.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true

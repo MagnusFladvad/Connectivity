@@ -48,7 +48,7 @@ pub struct Site {
 
 impl Site {
     /// Runs a program that prints its link with the key, such as
-    /// `connectivity-accounts web`. It ends with this value.
+    /// `connectivity web`. It ends with this value.
     ///
     /// # Panics
     ///

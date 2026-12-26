@@ -1190,7 +1190,7 @@ impl Tools for MailTools {
          unsubscribe, delete forever, report, block and trust keys only when the user asked for \
          exactly that. Send only to addresses that the user named or that are in their contacts. \
          An account that is not usable is paused or needs a new sign-in: tell the user, who fixes \
-         it in Accounts. Never try to work around a pause."
+         it in Connectivity. Never try to work around a pause."
     }
 
     fn list(&self) -> Vec<Tool> {

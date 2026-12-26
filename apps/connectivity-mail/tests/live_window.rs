@@ -16,7 +16,7 @@ use app_testkit::{Page, Scheme, Site};
 use app_ui::Platform;
 use app_ui::web::{Options, Web};
 use common::{file, live, soon};
-use connectivity_accounts::TestService;
+use connectivity::TestService;
 use connectivity_mail::{Backend, Role, Sending, ui};
 use tokio::process::Command;
 
@@ -56,7 +56,7 @@ impl Window {
         let set = format!("XDG_DOWNLOAD_DIR=\"{}\"\n", downloads.display());
         std::fs::write(config.join("user-dirs.dirs"), set).expect("writes");
         // Programs that only note what they were asked to open.
-        for name in ["xdg-open", "connectivity-accounts"] {
+        for name in ["xdg-open", "connectivity"] {
             let note = home.join(format!("{name}.asked"));
             let script = format!("#!/bin/sh\necho \"asked: $1\" >'{}'\n", note.display());
             let program = home.join(name);
@@ -104,7 +104,7 @@ async fn the_window_opens_accounts() {
     page.see("heading", "No accounts yet").await;
     page.check("no accounts, in the window").await;
     page.click("button", "Manage accounts").await;
-    assert_eq!(window.asked("connectivity-accounts").await, "");
+    assert_eq!(window.asked("connectivity").await, "");
 }
 
 /// The real window, on a screen that nobody sees.
@@ -188,7 +188,7 @@ async fn the_window_saves_and_attaches_files() {
         page.click("button", "Cancel").await;
         page.click("button", "Close").await;
         page.click("button", "Manage accounts").await;
-        window.asked("connectivity-accounts").await;
+        window.asked("connectivity").await;
         assert!(s.find(Role::Inbox, &mail.subject).await.is_some());
     })
     .await;

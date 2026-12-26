@@ -38,11 +38,13 @@ async fn two_apps_that_need_a_new_session_get_the_same_one() {
 
 #[tokio::test]
 #[ignore = "calls Proton, on the test account signed in with the password"]
-async fn mail_and_calendar_get_the_session_that_may_read_them() {
-    // What each app starts with. Proton refuses both to Drive's session.
+async fn every_app_gets_a_session_that_may_read_what_it_shows() {
+    // What each app starts with. One sign-in with the password covers them
+    // all; Drive gets a smaller session, which Proton refuses the others.
     let calls = [
         (App::Mail, "mail/v4/messages/count"),
         (App::Calendar, "calendar/v1/user-settings"),
+        (App::Drive, "drive/volumes"),
     ];
     for (app, path) in calls {
         let account = TestAccount::find(app).await;
@@ -51,7 +53,7 @@ async fn mail_and_calendar_get_the_session_that_may_read_them() {
         assert!(!keys.user_keys.is_empty());
         api.read_raw(path).await.expect("answers");
         let old = api.session().expect("a session");
-        assert_eq!(old.refresh_token, "", "only Accounts holds it");
+        assert_eq!(old.refresh_token, "", "only the service holds it");
         let new = api.renewed_session(&old.access_token).await;
         let new = new.expect("renews");
         assert!(new.access_token != old.access_token, "the session is new");
@@ -124,7 +126,7 @@ async fn the_terminal_pauses_checks_and_resumes() {
     let account = TestAccount::find(App::Accounts).await;
     let id = account.info.id.0.clone();
     let run = async |command: &str| {
-        let output = Command::new(env!("CARGO_BIN_EXE_connectivity-accounts"))
+        let output = Command::new(env!("CARGO_BIN_EXE_connectivity"))
             .args([command, &id])
             .output()
             .await
@@ -146,7 +148,7 @@ async fn the_page_pauses_checks_and_resumes() {
     let account = TestAccount::find(App::Accounts).await;
     let folder = tempfile::tempdir().expect("a folder");
     let site = Site::start(
-        Command::new(env!("CARGO_BIN_EXE_connectivity-accounts"))
+        Command::new(env!("CARGO_BIN_EXE_connectivity"))
             .args(["web", "--address", "127.0.0.1:0"])
             .env("XDG_DATA_HOME", folder.path()),
     )
@@ -155,13 +157,13 @@ async fn the_page_pauses_checks_and_resumes() {
     page.click("button", &account.info.name).await;
     page.see("heading", &account.info.name).await;
     page.click("button", "Refresh").await;
-    page.click("button", "Pause now").await;
+    page.click("button", "Pause").await;
     page.see("heading", "This account is paused").await;
     page.click("button", "Resume").await;
     page.click("checkbox", "I have checked the account in the browser")
         .await;
     page.click("button", "Resume").await;
     page.gone("heading", "This account is paused").await;
-    page.see("button", "Pause now").await;
+    page.see("button", "Pause").await;
     assert!(!page.has("heading", "That did not work").await);
 }

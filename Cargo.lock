@@ -18,10 +18,12 @@ version = "0.1.0-alpha"
 dependencies = [
  "account-guard",
  "async-trait",
+ "nix",
  "proton-api",
  "proton-auth",
  "serde",
  "serde_json",
+ "tempfile",
  "thiserror 2.0.24",
  "tokio",
  "tracing",
@@ -996,7 +998,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "connectivity-accounts"
+name = "connectivity"
 version = "0.1.0-alpha"
 dependencies = [
  "account-guard",
@@ -1041,7 +1043,7 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "clap",
- "connectivity-accounts",
+ "connectivity",
  "dioxus",
  "dirs 7.0.0",
  "futures-util",
@@ -1078,7 +1080,7 @@ dependencies = [
  "bytes",
  "chrono",
  "clap",
- "connectivity-accounts",
+ "connectivity",
  "dioxus",
  "dirs 7.0.0",
  "futures-util",

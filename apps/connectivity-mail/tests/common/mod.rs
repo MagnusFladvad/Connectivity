@@ -1,4 +1,4 @@
-//! Mail with the installed Accounts app, on the Proton test account
+//! Mail with the installed Connectivity app, on the Proton test account
 //! (`docs/testing.md`). Each test has a word of its own. Everything it makes
 //! has that word in its name or subject, and only that is deleted afterwards.
 //! It writes to nobody but the test account itself.

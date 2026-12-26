@@ -27,6 +27,10 @@ use crate::secrets::{Secret, Secrets};
 /// The longest name the user may give an account.
 const LONGEST_NAME: usize = 80;
 
+/// How long after asking for a session for Drive it is not asked for again: if
+/// Proton refuses, or keeps ending it, asking on would look like an attack.
+const DRIVE_PAUSE: Duration = Duration::from_hours(1);
+
 /// How the service is set up.
 #[derive(Clone, Debug)]
 pub struct Config {
@@ -55,6 +59,9 @@ struct Live {
     keeper: Arc<Keeper>,
     /// Held while its secret is read or stored, so that no session is lost.
     ready: tokio::sync::Mutex<Option<Ready>>,
+    /// When a session for Drive was last asked for. Held meanwhile, so that
+    /// there is one try at a time.
+    drive_asked: tokio::sync::Mutex<Option<tokio::time::Instant>>,
 }
 
 struct Pending {
@@ -173,6 +180,7 @@ impl Hub {
                 listener,
             ),
             ready: tokio::sync::Mutex::default(),
+            drive_asked: tokio::sync::Mutex::default(),
         });
         lock(&self.live).insert(record.id.clone(), Arc::clone(&live));
         live
@@ -390,8 +398,9 @@ impl Hub {
                 return Ok(false);
             }
             record.ways.retain(|&way| way != lost);
-            if record.notify {
-                told = Some(notices::session_ended(&record.name, lost));
+            // Drive gets a new one from the session with the password.
+            if record.notify && lost == Way::Password {
+                told = Some(notices::session_ended(&record.name));
             }
             Ok(true)
         });
@@ -444,6 +453,9 @@ impl Hub {
             State::SignIn => return Err(Refusal::SignIn.into()),
             State::Paused { reason, .. } => return Err(Refusal::Paused(reason).into()),
         }
+        if app == App::Drive {
+            self.session_for_drive(id).await?;
+        }
         let (way, session, key_passphrases) = self
             .ready(id, |ready| {
                 let (way, api) = match app.way() {
@@ -460,6 +472,52 @@ impl Hub {
             session: tokens(&session.ok_or(Refusal::SignIn)?),
             key_passphrases,
         })
+    }
+
+    /// Makes Drive's own session, if the account has only the one that was made
+    /// with the password. It may do less, so that is all Drive gets.
+    async fn session_for_drive(&self, id: &AccountId) -> Result<(), Failure> {
+        let live = self.live(id)?;
+        let mut asked = live.drive_asked.lock().await;
+        let with_password = self
+            .ready(id, |ready| {
+                if ready.clients.contains_key(&Way::ProtonPage) {
+                    return Ok(None);
+                }
+                Ok(ready.clients.get(&Way::Password).cloned())
+            })
+            .await?;
+        let Some(with_password) = with_password else {
+            return Ok(());
+        };
+        if asked.is_some_and(|at| at.elapsed() < DRIVE_PAUSE) {
+            return Err(Failure::NeedsSignIn(App::Drive));
+        }
+        let keeper = Arc::clone(&live.keeper);
+        let api = self.client_without_session(Service::Proton, Way::ProtonPage, keeper)?;
+        match proton_auth::session_for_drive(&with_password, &api).await {
+            Ok(()) => *asked = Some(tokio::time::Instant::now()),
+            Err(proton_auth::AuthError::Api(error)) if error.is_offline() => {
+                return Err(from_api(error));
+            }
+            Err(error) => {
+                *asked = Some(tokio::time::Instant::now());
+                tracing::warn!(account = %id, %error, "Proton gave no session for Drive");
+                return Err(Failure::NeedsSignIn(App::Drive));
+            }
+        }
+        let session = api.session().ok_or(Refusal::SignIn)?;
+        // Not before: a renewal of the other session needs this lock too.
+        let mut held = live.ready.lock().await;
+        let ready = held.as_mut().ok_or(Failure::Gone)?;
+        let mut secret = ready.secret.clone();
+        secret.set_session(Way::ProtonPage, Some(session.clone()));
+        let saved = self.config.secrets.save(id, &secret).await;
+        saved.map_err(storage)?;
+        ready.secret = secret;
+        let client = self.client(id, &live, Way::ProtonPage, session)?;
+        ready.clients.insert(Way::ProtonPage, client);
+        self.edit(id, |record| add_way(record, Way::ProtonPage))
     }
 
     /// Newer tokens than `failed`. Several apps asking at once cost one call.
@@ -587,10 +645,19 @@ impl Hub {
 
     /// A client without a session, for signing in.
     pub(crate) fn sign_in_client(&self, service: Service, way: Way) -> Result<ApiClient, Failure> {
+        self.client_without_session(service, way, self.sign_in_keeper(service))
+    }
+
+    fn client_without_session(
+        &self,
+        service: Service,
+        way: Way,
+        keeper: Arc<Keeper>,
+    ) -> Result<ApiClient, Failure> {
         let gate = HubGate {
             hub: self.itself.clone(),
             service,
-            keeper: self.sign_in_keeper(service),
+            keeper,
             session: None,
         };
         ApiClient::new(way.client(self.proton(way)), Arc::new(gate)).map_err(from_api)
@@ -701,14 +768,13 @@ impl Hub {
             record.email = email;
             record.profile = profile;
             record.signed_in_at = now();
-            if !record.ways.contains(&way) {
-                record.ways.push(way);
-                record.ways.sort_unstable();
-                // The user signed in for these apps.
-                record.apps.extend(way.apps());
-                record.apps.sort_unstable();
-                record.apps.dedup();
-            }
+            // The user signed in for the apps that it wasn't signed in for.
+            let covered: Vec<App> = record.ways.iter().flat_map(|way| way.apps()).collect();
+            let new = way.apps().filter(|app| !covered.contains(app));
+            record.apps.extend(new);
+            record.apps.sort_unstable();
+            record.apps.dedup();
+            add_way(record, way);
             Ok(())
         })?;
         live.keeper.signed_in();
@@ -738,7 +804,7 @@ impl Hub {
     pub fn set_access(&self, id: &AccountId, app: App, allowed: bool) -> Result<(), Failure> {
         if !App::USERS.contains(&app) {
             return Err(Failure::Invalid(
-                "Accounts always sees every account.".to_owned(),
+                "Connectivity always sees every account.".to_owned(),
             ));
         }
         self.edit(id, |record| {
@@ -837,6 +903,13 @@ impl Hub {
         })?;
         lock(&self.live).remove(id);
         Ok(ended)
+    }
+}
+
+fn add_way(record: &mut Record, way: Way) {
+    if !record.ways.contains(&way) {
+        record.ways.push(way);
+        record.ways.sort_unstable();
     }
 }
 
@@ -1008,12 +1081,12 @@ mod tests {
         let folder = tempfile::tempdir().expect("a folder");
         let hub = open(folder.path());
         let id = sign_in(&hub, Way::Password, "one").await;
-        assert_eq!(hub.list(App::Accounts)[0].apps, [App::Mail, App::Calendar]);
+        assert_eq!(hub.list(App::Accounts)[0].apps, App::USERS);
         assert_eq!(uid(&hub, App::Mail, &id).await, Ok("one".to_owned()));
-        assert_eq!(
-            uid(&hub, App::Drive, &id).await,
-            Err(Failure::NeedsSignIn(App::Drive))
-        );
+        // Drive never gets the session that may do everything: Proton is asked
+        // for a smaller one, and doesn't answer here.
+        let refused = uid(&hub, App::Drive, &id).await;
+        assert!(matches!(refused, Err(Failure::Service(_))), "{refused:?}");
 
         // The other way: the same account, for more apps.
         hub.set_access(&id, App::Mail, false).expect("sets");
@@ -1032,6 +1105,31 @@ mod tests {
         assert_eq!(uid(&hub, App::Calendar, &id).await, Ok("three".to_owned()));
         let credentials = hub.credentials(App::Calendar, &id).await;
         assert_eq!(credentials.expect("may").way, Way::Password);
+    }
+
+    #[tokio::test]
+    async fn drives_session_is_not_asked_for_again_and_again() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let hub = open(folder.path());
+        let id = sign_in(&hub, Way::Password, "one").await;
+        // As after a refusal.
+        let live = hub.live(&id).expect("is there");
+        *live.drive_asked.lock().await = Some(tokio::time::Instant::now());
+        let refused = uid(&hub, App::Drive, &id).await;
+        assert_eq!(refused, Err(Failure::NeedsSignIn(App::Drive)));
+        uid(&hub, App::Mail, &id).await.expect("goes on");
+    }
+
+    #[tokio::test]
+    async fn signing_in_with_the_password_turns_on_only_the_new_apps() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let hub = open(folder.path());
+        let id = sign_in(&hub, Way::ProtonPage, "one").await;
+        assert_eq!(hub.list(App::Accounts)[0].apps, [App::Drive]);
+        hub.set_access(&id, App::Drive, false).expect("sets");
+        sign_in(&hub, Way::Password, "two").await;
+        let listed = &hub.list(App::Accounts)[0];
+        assert_eq!(listed.apps, [App::Mail, App::Calendar], "Drive stays off");
     }
 
     #[tokio::test]

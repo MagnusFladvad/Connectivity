@@ -60,7 +60,7 @@ pub fn written(account: &AccountId, mail: &MailId) -> String {
 }
 
 impl Hub {
-    /// Uses the accounts in Accounts, and starts its service if need be.
+    /// Uses the accounts in Connectivity, and starts its service if need be.
     pub async fn connect() -> Result<Self, Problem> {
         let accounts = Accounts::connect(App::Mail).await?;
         Ok(Self::new(accounts, crate::data_folder()))
@@ -99,7 +99,7 @@ impl Hub {
         let default = listed.iter().position(|a| a.is_default(App::Mail));
         if listed.is_empty() {
             return Err(Problem::Account(
-                "Mail has no account yet. Add one in Accounts, or let Mail use one there."
+                "Mail has no account yet. Add one in Connectivity, or let Mail use one there."
                     .to_owned(),
             ));
         }

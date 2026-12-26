@@ -1,11 +1,11 @@
 # How it is built
 
 ```
- connectivity-drive   other apps   connectivity-accounts (window, web, terminal, MCP)
+ connectivity-drive   other apps   connectivity (window, web, terminal, MCP)
          │                │                    │
          └─────── accounts-client ─────────────┘
                           │  a socket only the user can open
-              connectivity-accounts service
+              connectivity service
               (sign-ins, tokens, one guard per account)
 ```
 

@@ -9,14 +9,13 @@ use serde::de::DeserializeOwned;
 use tokio::io::BufReader;
 use tokio::net::UnixStream;
 
+use crate::program;
 use crate::protocol::{History, Tokens};
 use crate::{
     AccountId, AccountInfo, App, Ask, Failure, ProtonCredentials, Request, Service, SignIn,
     SignInState, Typed, read_line, socket_path, write_line,
 };
 
-/// The program that runs the service.
-const PROGRAM: &str = "connectivity-accounts";
 /// How long a service that was just started gets to answer.
 const START_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -51,14 +50,18 @@ fn lost(error: impl std::fmt::Display) -> Failure {
 }
 
 impl Accounts {
-    /// Reaches the Accounts service, starting it if it doesn't run.
+    /// Reaches the service, starting it if it doesn't run. One that is left
+    /// from before an update is replaced.
     pub async fn connect(app: App) -> Result<Self, Failure> {
         let accounts = Self {
             socket: socket_path(),
             app,
             may_start: true,
         };
-        accounts.line().await?;
+        let line = accounts.line().await?;
+        if program::end_outdated(line.stream.get_ref()).await {
+            accounts.line().await?;
+        }
         Ok(accounts)
     }
 
@@ -86,8 +89,10 @@ impl Accounts {
     /// Starts the service and waits until it listens. If two apps do this at
     /// once, the second service sees the first and ends.
     async fn start(&self) -> Result<UnixStream, Failure> {
-        let program = beside_this_program().unwrap_or_else(|| PROGRAM.into());
-        tracing::info!(program = %program.display(), "starting the Accounts service");
+        let program = App::Accounts
+            .find()
+            .ok_or_else(|| lost("it is not installed"))?;
+        tracing::info!(program = %program.display(), "starting the service");
         let mut child = tokio::process::Command::new(&program)
             .arg("service")
             .stdin(Stdio::null())
@@ -288,11 +293,4 @@ impl Watcher {
 pub(crate) async fn finish(mut line: Line, answer: &Answer) -> Result<(), Failure> {
     line.send(answer).await?;
     line.receive().await
-}
-
-/// The service's program next to this one: how they are installed, and how
-/// they lie after a build.
-fn beside_this_program() -> Option<PathBuf> {
-    let program = std::env::current_exe().ok()?.with_file_name(PROGRAM);
-    program.is_file().then_some(program)
 }

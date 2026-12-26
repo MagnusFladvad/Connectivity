@@ -1,4 +1,5 @@
-//! Accounts: the one place to sign in, for every Connectivity app.
+//! Connectivity: the place to open the other apps from, and the one place to
+//! sign in.
 //!
 //! The library is the background service ([`Server`]); the program adds the
 //! window, the web page, the command line and the MCP server. Apps reach the
@@ -30,16 +31,16 @@ pub use secrets::Secrets;
 pub use server::Server;
 
 /// The app's ID on the desktop.
-pub const APP_ID: &str = "io.github.magnusfladvad.connectivity.accounts";
+pub const APP_ID: &str = "io.github.magnusfladvad.connectivity";
 
-/// How desktops show Accounts.
+/// How desktops show the app.
 pub const ENTRY: app_ui::package::Entry = app_ui::package::Entry {
     id: APP_ID,
-    name: "Connectivity Accounts",
-    comment: "Sign in once, for every Connectivity app",
-    program: "connectivity-accounts",
+    name: "Connectivity",
+    comment: "Your apps, and the accounts they use",
+    program: "connectivity",
     categories: "Settings;",
-    keywords: "account;sign in;login;proton;",
+    keywords: "account;accounts;sign in;login;proton;",
     icon: include_str!("icon.svg"),
 };
 
@@ -51,8 +52,8 @@ const NOWHERE: &str = "http://127.0.0.1:9/";
 ///
 /// ```no_run
 /// # async fn example(folder: &std::path::Path) {
-/// connectivity_accounts::TestService::add_account(folder, "someone@example.org").await;
-/// let service = connectivity_accounts::TestService::start(folder);
+/// connectivity::TestService::add_account(folder, "someone@example.org").await;
+/// let service = connectivity::TestService::start(folder);
 /// let accounts = accounts_client::Accounts::at(service.socket(), accounts_client::App::Drive);
 /// # }
 /// ```

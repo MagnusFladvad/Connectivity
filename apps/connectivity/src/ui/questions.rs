@@ -62,7 +62,7 @@ fn SignOut(name: String, ids: Vec<AccountId>) -> Element {
     let close = move |()| shared.question.set(None);
     let sign_out = move |()| {
         shared.question.set(None);
-        shared.go(Page::All(None));
+        shared.go(Page::Home);
         let ids = ids.clone();
         shared.act("Signed out.", async move |client: Accounts| {
             let mut left_open = false;
@@ -178,7 +178,7 @@ fn History(id: AccountId) -> Element {
     });
     let Some(account) = account else {
         return rsx! {
-            p { "The account is not in Accounts any more." }
+            p { "The account is not in Connectivity any more." }
         };
     };
     match &*events.read() {

@@ -1,12 +1,13 @@
-//! The window, which is also the web page (docs/sketches, accounts-1 to -8).
+//! The window, which is also the web page (docs/sketches, connectivity-1 to -3, accounts-7 and -8).
 
 #![allow(
     unused_qualifications,
     reason = "every handler in `rsx!` expands to one"
 )]
 
+mod account;
 mod defaults;
-mod overview;
+mod home;
 mod password;
 mod questions;
 mod sign_in;
@@ -19,8 +20,9 @@ use app_ui::parts::{
 };
 use dioxus::prelude::*;
 
+use self::account::AccountPage;
 use self::defaults::Defaults;
-use self::overview::Overview;
+use self::home::Home;
 use self::password::PasswordPage;
 use self::questions::{Question, Questions};
 use self::sign_in::SignInPage;
@@ -28,14 +30,16 @@ use self::sign_in::SignInPage;
 /// The app, for a window or a browser.
 #[must_use]
 pub fn program() -> Program {
-    Program::new("Accounts", crate::APP_ID, Root)
+    Program::new("Connectivity", crate::APP_ID, Root)
 }
 
 /// What the page shows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Page {
-    /// The list, and the account chosen in it.
-    All(Option<AccountId>),
+    /// The apps and the accounts.
+    Home,
+    /// One account.
+    Account(AccountId),
     /// Signing in to an account; to one that is there already, if named.
     SignIn(Option<AccountId>, Way),
     /// Defaults and order.
@@ -91,6 +95,15 @@ impl Shared {
         self.problem.set(None);
     }
 
+    /// Opens an app's window.
+    fn open(mut self, app: App) {
+        self.problem.set(None);
+        if let Err(error) = app.open() {
+            let text = format!("Can't open {}: {error}", app.name());
+            self.problem.set(Some(text));
+        }
+    }
+
     fn ask(mut self, question: Question) {
         self.question.set(Some(question));
     }
@@ -126,7 +139,7 @@ fn Root() -> Element {
     let shared = use_context_provider(|| Shared {
         client: Signal::new_in_scope(None, ScopeId::ROOT),
         accounts: Signal::new_in_scope(Vec::new(), ScopeId::ROOT),
-        page: Signal::new_in_scope(Page::All(None), ScopeId::ROOT),
+        page: Signal::new_in_scope(Page::Home, ScopeId::ROOT),
         question: Signal::new_in_scope(None, ScopeId::ROOT),
         problem: Signal::new_in_scope(None, ScopeId::ROOT),
         said: Signal::new_in_scope(String::new(), ScopeId::ROOT),
@@ -141,7 +154,7 @@ fn Root() -> Element {
             label: "Add account",
             look: Look::Primary,
             icon: Icon::Add,
-            onclick: move |()| shared.go(Page::SignIn(None, Way::ProtonPage)),
+            onclick: move |()| shared.go(Page::SignIn(None, Way::Password)),
         }
         Button {
             label: "Refresh",
@@ -155,15 +168,9 @@ fn Root() -> Element {
     let side = rsx! {
         ul {
             SideEntry {
-                label: "All accounts",
-                current: page == Page::All(None),
-                count: accounts.len(),
-                onclick: move |()| shared.go(Page::All(None)),
-            }
-            SideEntry {
-                label: "Add account",
-                current: matches!(page, Page::SignIn(..)),
-                onclick: move |()| shared.go(Page::SignIn(None, Way::ProtonPage)),
+                label: "Home",
+                current: page == Page::Home,
+                onclick: move |()| shared.go(Page::Home),
             }
             SideEntry {
                 label: "Default accounts",
@@ -172,15 +179,15 @@ fn Root() -> Element {
             }
         }
         if !accounts.is_empty() {
-            h2 { "Your accounts" }
+            h2 { "Accounts" }
             ul {
                 for account in accounts.iter().cloned() {
                     SideEntry {
                         key: "{account.id}",
                         label: account.name.clone(),
                         icon: if account.state == State::Active { Icon::Person } else { Icon::Warning },
-                        current: page == Page::All(Some(account.id.clone())),
-                        onclick: move |()| shared.go(Page::All(Some(account.id.clone()))),
+                        current: page == Page::Account(account.id.clone()),
+                        onclick: move |()| shared.go(Page::Account(account.id.clone())),
                     }
                 }
             }
@@ -189,14 +196,14 @@ fn Root() -> Element {
     let question = (shared.question)().map(|question| rsx! { Questions { question } });
     rsx! {
         Frame {
-            title: "Accounts",
+            title: "Connectivity",
             search: rsx! {
                 Search {
-                    label: "Search accounts",
+                    label: "Search apps and accounts",
                     value: wanted(),
                     oninput: move |text| {
                         wanted.set(text);
-                        shared.go(Page::All(None));
+                        shared.go(Page::Home);
                     },
                 }
             },
@@ -212,8 +219,11 @@ fn Root() -> Element {
                 }
             }
             match page {
-                Page::All(chosen) => rsx! {
-                    Overview { chosen, wanted: wanted() }
+                Page::Home => rsx! {
+                    Home { wanted: wanted() }
+                },
+                Page::Account(id) => rsx! {
+                    AccountPage { key: "{id}", id }
                 },
                 Page::SignIn(again, Way::ProtonPage) => rsx! {
                     SignInPage { key: "{again:?}", again }

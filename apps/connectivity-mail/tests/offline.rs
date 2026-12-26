@@ -5,7 +5,7 @@
 use accounts_client::Way;
 use app_mcp::Tools;
 use app_testkit::{Page, Scheme, Site};
-use connectivity_accounts::TestService;
+use connectivity::TestService;
 use connectivity_mail::mcp::MailTools;
 use connectivity_mail::{Hub, Query, Role};
 use tokio::process::Command;
@@ -100,7 +100,7 @@ async fn every_page_says_that_the_service_cannot_be_reached() {
 
 #[tokio::test]
 async fn an_account_without_the_sign_in_for_mail_says_so() {
-    const NEEDS: &str = "Mail needs a sign-in with your password. Open Accounts to do that.";
+    const NEEDS: &str = "Mail needs a sign-in with your password. Open Connectivity to do that.";
     let folder = tempfile::tempdir().expect("a folder");
     let ways = [Way::ProtonPage];
     TestService::add_account_with(folder.path(), "one@example.org", &ways).await;
