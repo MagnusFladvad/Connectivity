@@ -64,7 +64,7 @@ button { cursor: pointer; }
 .top .search { flex: 0 1 27.5rem; }
 .top .actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-left: auto; }
 .side { background: var(--side); border-right: 1px solid var(--line); overflow: auto; padding: .5rem; }
-.side h2 { font-size: .9rem; color: var(--quiet); padding: .6rem .7rem .2rem; }
+.side h2 { font-size: .9rem; overflow-wrap: anywhere; color: var(--quiet); padding: .6rem .7rem .2rem; }
 .side button {
   display: flex; align-items: center; gap: .6rem; width: 100%; min-height: 2.1rem;
   padding: .3rem .6rem; border: 2px solid transparent; border-radius: 6px;
@@ -137,6 +137,21 @@ button { cursor: pointer; }
 .check input { width: 1.5rem; height: 1.5rem; margin: 0; flex: none; accent-color: var(--accent); }
 .badge { border: 1px solid var(--edge); border-radius: 1rem; padding: 0 .55rem; font-size: .8rem; background: var(--note); }
 progress { width: 100%; height: .6rem; accent-color: var(--accent); }
+
+/* A button with a list of actions under it. */
+.menu { position: relative; }
+.menu > ul {
+  position: absolute; right: 0; top: calc(100% + .25rem); z-index: 6; min-width: 15rem; max-width: 90vw;
+  padding: .35rem; border: 1px solid var(--edge); border-radius: 8px; background: var(--page);
+}
+.menu li > * {
+  display: flex; align-items: center; gap: .6rem; width: 100%; min-height: 2.3rem; padding: .3rem .7rem;
+  border: 0; border-radius: 6px; background: none; color: var(--text); text-align: start; text-decoration: none;
+}
+.menu li > *:hover { background: var(--chosen); }
+.menu li > .danger { color: var(--danger); }
+.menu .grow { flex: 1; }
+.menu .behind { position: fixed; inset: 0; z-index: 5; }
 
 /* A question over the page. */
 .over { position: fixed; inset: 0; display: grid; place-items: center; padding: 1rem; background: var(--shade); z-index: 10; }

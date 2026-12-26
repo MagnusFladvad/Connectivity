@@ -9,7 +9,7 @@
 //! program file.
 
 use std::fmt::Write as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 
@@ -17,7 +17,7 @@ use chromiumoxide::browser::{Browser, BrowserConfig};
 use chromiumoxide::cdp::browser_protocol::accessibility::{AxNode, QueryAxTreeParams};
 use chromiumoxide::cdp::browser_protocol::dom::{
     BackendNodeId, FocusParams, GetBoxModelParams, GetDocumentParams, ResolveNodeParams,
-    ScrollIntoViewIfNeededParams,
+    ScrollIntoViewIfNeededParams, SetFileInputFilesParams,
 };
 use chromiumoxide::cdp::browser_protocol::emulation::{
     MediaFeature, SetDeviceMetricsOverrideParams, SetEmulatedMediaParams,
@@ -28,7 +28,7 @@ use chromiumoxide::cdp::browser_protocol::input::{
 use chromiumoxide::cdp::browser_protocol::page::{
     CaptureScreenshotFormat, CaptureScreenshotParams,
 };
-use chromiumoxide::cdp::js_protocol::runtime::CallFunctionOnParams;
+use chromiumoxide::cdp::js_protocol::runtime::{CallArgument, CallFunctionOnParams};
 use chromiumoxide::error::CdpError;
 use chromiumoxide::layout::Point;
 use futures_util::StreamExt;
@@ -36,8 +36,9 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, Command};
 
 /// How long something may take to appear. Longer than the calls to a service
-/// that can't be reached are tried.
-const PATIENCE: Duration = Duration::from_secs(25);
+/// that can't be reached are tried, and than Proton takes to bring back an older
+/// version of a file.
+const PATIENCE: Duration = Duration::from_mins(1);
 
 /// An app's own program, serving its web page.
 pub struct Site {
@@ -245,6 +246,22 @@ impl Page {
         self.ask("document.body.innerText").await
     }
 
+    /// Waits until a script is true. For what has no role, such as a picture
+    /// that has loaded.
+    ///
+    /// # Panics
+    ///
+    /// If it stays false.
+    pub async fn until(&self, what: &str, script: &str) {
+        let script = format!("String(Boolean({script}))");
+        let seen = tokio::time::timeout(PATIENCE, async {
+            while self.ask(&script).await != "true" {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        });
+        assert!(seen.await.is_ok(), "not in time: {what}");
+    }
+
     async fn ask(&self, script: &str) -> String {
         self.tab
             .evaluate(script)
@@ -349,6 +366,58 @@ impl Page {
             .execute(InsertTextParams::new(text))
             .await
             .expect("the text is written");
+    }
+
+    /// Sets a field that isn't typed into: an entry of a list, by its words, or
+    /// a day as 2026-12-31.
+    ///
+    /// # Panics
+    ///
+    /// If there is no such field or entry.
+    pub async fn set(&self, role: &str, name: &str, value: &str) {
+        const SET: &str = "function(value) {
+            if (this.options) {
+                const entry = [...this.options].find((one) => one.text.trim() === value);
+                if (!entry) { return false; }
+                this.value = entry.value;
+            } else {
+                this.value = value;
+            }
+            for (const kind of ['input', 'change']) {
+                this.dispatchEvent(new Event(kind, { bubbles: true }));
+            }
+            return true;
+        }";
+        let node = self.find(role, name).await;
+        let object = ResolveNodeParams::builder().backend_node_id(node).build();
+        let object = self.tab.execute(object).await.expect("it is there");
+        let id = object.result.object.object_id.clone().expect("it is there");
+        let call = CallFunctionOnParams::builder()
+            .function_declaration(SET)
+            .object_id(id)
+            .argument(CallArgument::builder().value(value).build())
+            .return_by_value(true)
+            .build()
+            .expect("the call is whole");
+        let set = self.tab.execute(call).await.expect("it is set");
+        let set = set.result.result.value.clone();
+        assert_eq!(set, Some(true.into()), "\"{name}\" has no {value}");
+    }
+
+    /// Chooses a file in the file field with this ID, as the browser's own
+    /// window would.
+    ///
+    /// # Panics
+    ///
+    /// If there is no such field.
+    pub async fn choose(&self, id: &str, file: &Path) {
+        let field = self.tab.find_element(format!("#{id}")).await;
+        let choose = SetFileInputFilesParams::builder()
+            .file(file.to_string_lossy())
+            .backend_node_id(field.expect("the field is there").backend_node_id)
+            .build();
+        let choose = choose.expect("a file is named");
+        self.tab.execute(choose).await.expect("the file is chosen");
     }
 
     /// Presses a key: `Enter`, `Escape`, `Tab` or `Space`.

@@ -17,6 +17,8 @@ pub struct Computer {
     pub system: ComputerSystem,
     /// When it last synced (Unix time).
     pub last_sync: Option<i64>,
+    /// An older app stored its name unencrypted.
+    old_name: bool,
 }
 
 impl Drive {
@@ -46,6 +48,7 @@ impl Drive {
                     .iter()
                     .find(|node| node.link_id == computer.root_id)?;
                 Some(Computer {
+                    old_name: computer.old_name.is_some(),
                     name: computer.old_name.unwrap_or_else(|| root.name.clone()),
                     id: computer.id,
                     root: computer.root_id,
@@ -54,5 +57,26 @@ impl Drive {
                 })
             })
             .collect())
+    }
+
+    /// Gives a computer another name. Calls: 1, or 2 if an older app named it.
+    pub async fn rename_computer(
+        &self,
+        computer: &Computer,
+        new_name: &str,
+    ) -> Result<(), DriveError> {
+        if computer.old_name {
+            self.api().clear_old_computer_name(&computer.id).await?;
+        }
+        let keys = self.link_keys(&computer.root).await?;
+        let share_key = self.root_parent_key(&computer.root);
+        self.rename_under(&computer.root, new_name, &keys, share_key, None)
+            .await
+    }
+
+    /// Removes a computer and the copies of its folders from the drive. The
+    /// files on the computer itself stay. This can't be undone. Calls: 1.
+    pub async fn remove_computer(&self, computer: &Computer) -> Result<(), DriveError> {
+        Ok(self.api().remove_computer(&computer.id).await?)
     }
 }

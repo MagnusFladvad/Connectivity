@@ -20,8 +20,8 @@ use crate::clock;
 use crate::{CryptoError, Secret, Verification, Verified};
 
 /// The user ID Proton's desktop SDK gives every node key (C# `NodeOperations`).
-const KEY_NAME: &str = "Drive key";
-const KEY_EMAIL: &str = "no-reply@proton.me";
+pub(crate) const KEY_NAME: &str = "Drive key";
+pub(crate) const KEY_EMAIL: &str = "no-reply@proton.me";
 
 /// Files get AEAD-capable keys (`PgpProfile.ProtonAead`), folders don't.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,13 +62,13 @@ fn armored(message: &EncryptedMessage, what: &'static str) -> Result<String, Cry
     String::from_utf8(bytes).map_err(|e| CryptoError::encrypt(what, e))
 }
 
-fn utf8(bytes: Vec<u8>, what: &'static str) -> Result<String, CryptoError> {
+pub(crate) fn utf8(bytes: Vec<u8>, what: &'static str) -> Result<String, CryptoError> {
     String::from_utf8(bytes).map_err(|e| CryptoError::invalid(what, e))
 }
 
 /// 32 random bytes as base64 (SDK `generatePassphrase`; base64 so every client
 /// can handle it).
-fn random_passphrase() -> String {
+pub(crate) fn random_passphrase() -> String {
     let mut bytes = [0u8; 32];
     rand::rng().fill_bytes(&mut bytes);
     BASE64.encode(bytes)
@@ -122,9 +122,19 @@ pub fn encrypt_passphrase(
     parent: &PrivateKey,
     signer: &PrivateKey,
 ) -> Result<(String, String), CryptoError> {
+    encrypt_passphrase_to(passphrase, session_key, &[parent.as_public_key()], signer)
+}
+
+/// [`encrypt_passphrase`] for several recipients.
+pub(crate) fn encrypt_passphrase_to(
+    passphrase: &[u8],
+    session_key: &SessionKey,
+    recipients: &[&PublicKey],
+    signer: &PrivateKey,
+) -> Result<(String, String), CryptoError> {
     let message = clock::encryptor(DEFAULT_PROFILE.clone())
         .with_session_key(session_key)
-        .with_encryption_key(parent.as_public_key())
+        .with_encryption_keys(recipients.iter().copied())
         .with_signing_key(signer)
         .using_detached_signature(false)
         .encrypt(passphrase)

@@ -170,7 +170,8 @@ An event is split into `SharedEventContent` and `CalendarEventContent`, each a l
 | POST `drive/v2/volumes/{id}/links` with `{"LinkIDs": [..]}` | Details for a batch of IDs. A read, despite being a POST |
 | GET `drive/volumes/{id}/trash?Page` | Trash |
 | GET `drive/v2/volumes/{id}/shares` | Items shared by me |
-| GET `drive/v2/sharedwithme`, `drive/v2/shares/invitations?ShareTargetTypes[]`, `drive/v2/shared-bookmarks` | Shared with me |
+| GET `drive/v2/sharedwithme`, `drive/v2/shares/invitations?ShareTargetTypes[]`, `drive/v2/shared-bookmarks` | Shared with me. `ShareTargetTypes` takes 0 to 5; one above that and Proton refuses the whole question |
+| POST `drive/v2/shares/invitations/{id}/reject` | Decline. The owner still sees the invitation afterwards, as if it were open. Proton's own code says that the owner should not be aware of it |
 | GET `drive/devices` | Computers |
 | GET `drive/volumes/{id}/photos`, `drive/photos/albums/shared-with-me` | Photo timeline and shared albums |
 | GET `drive/volumes/{id}/events/latest`, `drive/v2/volumes/{id}/events/{id}` | Change feed per volume |
@@ -220,7 +221,7 @@ Newer lists use `AnchorID` and `More` for paging. Listing a folder takes two ste
 | POST `drive/v2/volumes/{id}/delete_multiple` | Remove our own unfinished uploads |
 | GET and POST `drive/v2/volumes/{id}/files/{id}/revisions` | List the versions of a file, and start a new one |
 | POST `drive/v2/volumes/{id}/files/{id}/revisions/small` | New version of a small file in one call |
-| POST `drive/v2/volumes/{id}/files/{id}/revisions/{id}/restore` | Bring back an old version. Proton may answer that it does this later |
+| POST `drive/v2/volumes/{id}/files/{id}/revisions/{id}/restore` | Bring back an old version. Proton answers 202 and does it a few seconds later. Until then the file has its old content, and copying it can fail |
 | DELETE `drive/v2/volumes/{id}/files/{id}/revisions/{id}` | Drop an unfinished version |
 | GET `drive/shares/{id}` | The key of a computer's folder |
 

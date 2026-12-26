@@ -1,6 +1,6 @@
 //! Finding a revision's blocks.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{ApiClient, ApiError, LinkId, RevisionId, VolumeId};
 
@@ -24,7 +24,7 @@ pub struct BlockLocation {
 
 /// A thumbnail of a revision (added by Proton's apps). Its hash is part of the
 /// manifest, ahead of the block hashes.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct Thumbnail {
     /// Thumbnail ID.

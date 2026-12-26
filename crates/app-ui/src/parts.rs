@@ -25,6 +25,7 @@ pub enum Icon {
     Image,
     List,
     Lock,
+    More,
     Move,
     Next,
     Pause,
@@ -62,6 +63,7 @@ impl Icon {
         Self::Image,
         Self::List,
         Self::Lock,
+        Self::More,
         Self::Move,
         Self::Next,
         Self::Pause,
@@ -99,6 +101,7 @@ impl Icon {
             Self::Image => "M4 5h16v14H4zM4 16l5-5 4 4 2.5-2.5L20 17M15.5 9v.1",
             Self::List => "M9 6h11M9 12h11M9 18h11M4.5 6v.1M4.5 12v.1M4.5 18v.1",
             Self::Lock => "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
+            Self::More => "M6 9.5l6 6 6-6",
             Self::Move => "M4 12h15M13.5 6.5L19 12l-5.5 5.5",
             Self::Next => "M9 5l7 7-7 7",
             Self::Pause => "M8 5v14M16 5v14",
@@ -336,6 +339,121 @@ pub fn Check(
     }
 }
 
+/// The menu that is open: only one is at a time.
+#[derive(Clone, Copy)]
+struct OpenMenu(Signal<Option<String>>);
+
+/// A button that opens a list of further actions, as [`MenuEntry`]s. It closes
+/// when one is used, with Escape, and with a click elsewhere.
+#[component]
+pub fn Menu(
+    /// The button's name, also the menu's. Unique on a page.
+    label: String,
+    /// The entries.
+    children: Element,
+) -> Element {
+    let mut open = use_context::<OpenMenu>().0;
+    let mut itself = use_signal(|| None::<Rc<MountedData>>);
+    let mut last_used = use_context::<LastUsed>().0;
+    let is_open = open.read().as_deref() == Some(label.as_str());
+    use_drop({
+        let label = label.clone();
+        move || {
+            if open.peek().as_deref() == Some(label.as_str()) {
+                open.set(None);
+            }
+        }
+    });
+    let id = control_id(&label);
+    rsx! {
+        div {
+            class: "menu",
+            onkeydown: move |event| {
+                if is_open && event.key() == Key::Escape {
+                    event.stop_propagation();
+                    open.set(None);
+                    if let Some(button) = itself.peek().clone() {
+                        spawn(async move {
+                            let _ = button.set_focus(true).await;
+                        });
+                    }
+                }
+            },
+            button {
+                class: "button",
+                r#type: "button",
+                "aria-expanded": if is_open { "true" } else { "false" },
+                "aria-controls": "{id}",
+                onmounted: move |event| itself.set(Some(event.data())),
+                onclick: {
+                    let label = label.clone();
+                    move |event: MouseEvent| {
+                        event.stop_propagation();
+                        last_used.set(itself());
+                        open.set((!is_open).then(|| label.clone()));
+                    }
+                },
+                "{label}"
+                Picture { icon: Icon::More }
+            }
+            if is_open {
+                div { class: "behind", onclick: move |_| open.set(None) }
+                ul { id: "{id}", "aria-label": "{label}", {children} }
+            }
+        }
+    }
+}
+
+/// An action in a [`Menu`].
+#[component]
+pub fn MenuEntry(
+    /// What it does.
+    label: String,
+    /// Called when it's used.
+    #[props(default)]
+    onclick: EventHandler<()>,
+    /// A page outside the app that it opens.
+    #[props(default)]
+    href: Option<String>,
+    /// It takes away.
+    #[props(default)]
+    danger: bool,
+    /// What it needs, such as "Paid".
+    #[props(default)]
+    badge: Option<String>,
+) -> Element {
+    let mut open = use_context::<OpenMenu>().0;
+    let class = if danger { "danger" } else { "" };
+    rsx! {
+        li {
+            if let Some(href) = href {
+                a {
+                    href,
+                    target: "_blank",
+                    rel: "noreferrer noopener",
+                    onclick: move |_| open.set(None),
+                    span { class: "grow", "{label}" }
+                    Picture { icon: Icon::External }
+                }
+            } else {
+                button {
+                    r#type: "button",
+                    class,
+                    onclick: move |event| {
+                        event.stop_propagation();
+                        open.set(None);
+                        onclick.call(());
+                    },
+                    span { class: "grow", "{label}" }
+                    if let Some(badge) = badge {
+                        span { class: "badge", "{badge}" }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// A line to type in.
 #[component]
 pub fn TextField(
@@ -354,20 +472,27 @@ pub fn TextField(
     /// Gets the focus when it appears.
     #[props(default)]
     focus: bool,
+    /// What is typed: `text`, `email`, `password` or `date`.
+    #[props(default = "text")]
+    kind: &'static str,
+    /// A line under it.
+    #[props(default)]
+    hint: Option<String>,
 ) -> Element {
     let id = control_id(&label);
     let error_id = format!("{id}-error");
+    let hint_id = format!("{id}-hint");
     rsx! {
         div { class: "field",
             label { r#for: "{id}", "{label}" }
             input {
                 class: "input",
                 id: "{id}",
-                r#type: "text",
+                r#type: kind,
                 autocomplete: "off",
                 value: "{value}",
                 "aria-invalid": if error.is_some() { "true" },
-                "aria-describedby": error.is_some().then(|| error_id.clone()),
+                "aria-describedby": if error.is_some() { error_id.clone() } else if hint.is_some() { hint_id.clone() },
                 oninput: move |event| oninput.call(event.value()),
                 onkeydown: move |event| {
                     if event.key() == Key::Enter {
@@ -379,6 +504,9 @@ pub fn TextField(
                         let _ = event.set_focus(true).await;
                     }
                 },
+            }
+            if let Some(hint) = &hint {
+                p { class: "quiet", id: "{hint_id}", "{hint}" }
             }
             if let Some(error) = &error {
                 p { id: "{error_id}", role: "alert", "{error}" }
@@ -567,6 +695,7 @@ pub fn Frame(
     children: Element,
 ) -> Element {
     use_context_provider(|| LastUsed(Signal::new(None)));
+    use_context_provider(|| OpenMenu(Signal::new(None)));
     let asking = dialog.is_some();
     rsx! {
         div { class: "app", inert: if asking { "true" },

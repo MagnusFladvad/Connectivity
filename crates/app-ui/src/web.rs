@@ -229,7 +229,15 @@ async fn page(State(server): State<Arc<Server>>) -> Response {
     let nonce = hex::encode(rand::random::<[u8; 16]>());
     let glue =
         interpreter_glue("/live").replace("<script>", &format!("<script nonce=\"{nonce}\">"));
-    let body = format!("<div id=\"main\"></div>{glue}");
+    // Dioxus would send the whole content of a chosen file along with the
+    // event, which stops the page for a large one. An app reads the files
+    // itself.
+    let body = format!(
+        "<div id=\"main\"></div><script nonce=\"{nonce}\">\
+         for (const name of ['input', 'change']) {{ window.addEventListener(name, (event) => {{ \
+         if (event.target.type === 'file') {{ event.stopPropagation(); }} }}, true); }}\
+         </script>{glue}"
+    );
     // Dioxus needs `unsafe-eval` for what it asks the page, such as moving the
     // focus. Scripts in the page itself need the nonce.
     let policy = format!(

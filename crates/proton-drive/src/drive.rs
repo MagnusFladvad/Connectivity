@@ -8,9 +8,9 @@ use futures_util::StreamExt;
 use futures_util::stream::{FuturesOrdered, FuturesUnordered};
 use proton_api::{
     ActiveRevision, AddressId, ApiClient, ApiError, DETAILS_BATCH, LinkDetails, LinkId, LinkState,
-    LinkType, ShareId, VolumeId,
+    LinkType, ShareId, SharedWithMe, VolumeId,
 };
-use proton_auth::AccountKeys;
+use proton_auth::{AccountKeys, AddressKeys};
 use proton_crypto::{
     AsPublicKeyRef, ContentKey, FileXattr, NodeKeys, PrivateKey, PublicKey, Secret, Verification,
 };
@@ -88,6 +88,14 @@ impl KeyBook {
             lock(&self.others).insert(email, keys);
         }
         Ok(())
+    }
+
+    /// The account's own address with this email.
+    pub(crate) fn own_address(&self, email: &str) -> Option<&AddressKeys> {
+        self.account
+            .addresses
+            .iter()
+            .find(|address| address.email.eq_ignore_ascii_case(email))
     }
 
     /// The keys that check a signature by `email`. Without an email the item
@@ -206,6 +214,8 @@ pub struct Drive {
     /// Keys of the shares other trees hang from (computers), by their root.
     other_roots: Arc<Mutex<HashMap<LinkId, PrivateKey>>>,
     source: Option<Arc<dyn DetailsSource>>,
+    /// It is an item in someone else's drive.
+    shared_with_me: bool,
 }
 
 impl Drive {
@@ -258,6 +268,43 @@ impl Drive {
             links: Arc::new(Mutex::new(links)),
             other_roots: Arc::default(),
             source: None,
+            shared_with_me: false,
+        })
+    }
+
+    /// Opens an item someone shares with this account, with its own keys and
+    /// signer. Calls: 2, plus one per signer not met before.
+    pub async fn open_shared(&self, item: &SharedWithMe) -> Result<Self, DriveError> {
+        let share = self.api.share(&item.share_id).await?;
+        let (signer, share_key) = self.unlock_share(&share).await?;
+        let not_found = || DriveError::NotFound(item.link_id.clone());
+        let mut details = self
+            .api
+            .link_details(&item.volume_id, std::slice::from_ref(&item.link_id))
+            .await?
+            .into_iter()
+            .next()
+            .ok_or_else(not_found)?;
+        details.link.parent_link_id = None;
+        self.book
+            .resolve(&self.api, signer_emails(&details))
+            .await?;
+        let (root, root_keys) = decrypt_link(&details, &share_key, &self.book)?;
+        let mut links = KeyCache::default();
+        links.insert(root.link_id.clone(), Arc::new(root_keys));
+        Ok(Self {
+            api: Arc::clone(&self.api),
+            volume: item.volume_id.clone(),
+            share_id: item.share_id.clone(),
+            share_key,
+            signer,
+            book: Arc::clone(&self.book),
+            root,
+            client_uid: self.client_uid.clone(),
+            links: Arc::new(Mutex::new(links)),
+            other_roots: Arc::default(),
+            source: None,
+            shared_with_me: true,
         })
     }
 
@@ -272,6 +319,13 @@ impl Drive {
     #[must_use]
     pub fn root(&self) -> &Node {
         &self.root
+    }
+
+    /// Whether this is an item someone shares with this account, not its own
+    /// drive.
+    #[must_use]
+    pub fn is_shared_with_me(&self) -> bool {
+        self.shared_with_me
     }
 
     /// The drive's volume.
@@ -300,6 +354,16 @@ impl Drive {
 
     /// Unlocks a share and remembers its key for the folder it opens.
     pub(crate) async fn open_share(&self, share: &proton_api::Share) -> Result<(), DriveError> {
+        let (_, key) = self.unlock_share(share).await?;
+        lock(&self.other_roots).insert(share.link_id.clone(), key);
+        Ok(())
+    }
+
+    /// A share's key and the address it is open to.
+    async fn unlock_share(
+        &self,
+        share: &proton_api::Share,
+    ) -> Result<(SigningAddress, PrivateKey), DriveError> {
         let address = share
             .address_id
             .as_ref()
@@ -312,8 +376,12 @@ impl Drive {
         let signers = self
             .book
             .keys(Some(&share.creator_email), address.primary());
+        let signer = SigningAddress {
+            id: address.id.clone(),
+            email: address.email.clone(),
+            key: address.primary().clone(),
+        };
         let share = share.clone();
-        let root = share.link_id.clone();
         let key = blocking(move || {
             let key = proton_crypto::decrypt_node_key(
                 &share.key,
@@ -328,13 +396,20 @@ impl Drive {
             Ok(key.value.key)
         })
         .await?;
-        lock(&self.other_roots).insert(root, key);
-        Ok(())
+        Ok((signer, key))
     }
 
     /// Whether the share that opens this folder is unlocked already.
     pub(crate) fn knows_root(&self, root: &LinkId) -> bool {
         lock(&self.other_roots).contains_key(root)
+    }
+
+    /// The key a root folder's own name and passphrase are encrypted to.
+    pub(crate) fn root_parent_key(&self, root: &LinkId) -> PrivateKey {
+        lock(&self.other_roots)
+            .get(root)
+            .unwrap_or(&self.share_key)
+            .clone()
     }
 
     pub(crate) fn signer(&self) -> &SigningAddress {
@@ -419,6 +494,32 @@ impl Drive {
         for (id, details) in above {
             if let Some(Ok(node)) = decrypted.remove(&id) {
                 listing.ancestors.push((node, details));
+            }
+        }
+        Ok(listing)
+    }
+
+    /// Decrypts details that were stored earlier. Calls: none, except one per
+    /// signer not met before. What hangs from a link that isn't among them, or
+    /// known already, comes back as undecryptable.
+    pub async fn read_details(&self, stored: Vec<LinkDetails>) -> Result<Listing, DriveError> {
+        self.book
+            .resolve(&self.api, stored.iter().flat_map(signer_emails))
+            .await?;
+        let stored: HashMap<LinkId, LinkDetails> = stored
+            .into_iter()
+            .map(|details| (details.link.link_id.clone(), details))
+            .collect();
+        let mut listing = Listing::default();
+        let mut raw = stored.clone();
+        for (id, result) in self.decrypt_all(stored).await {
+            match (result, raw.remove(&id)) {
+                (Ok(node), Some(details)) => {
+                    listing.nodes.push(node);
+                    listing.details.push(details);
+                }
+                (Ok(_), None) => {}
+                (Err(error), _) => listing.undecryptable.push((id, error)),
             }
         }
         Ok(listing)
@@ -639,7 +740,14 @@ impl Drive {
             let Some(batch) = running.next().await else {
                 break;
             };
-            for details in batch? {
+            for mut details in batch? {
+                // What is above a shared item isn't shared, so for this account
+                // it hangs from its share.
+                if self.root.link_id == details.link.link_id
+                    || self.knows_root(&details.link.link_id)
+                {
+                    details.link.parent_link_id = None;
+                }
                 fetched.insert(details.link.link_id.clone(), details);
             }
         }
@@ -894,6 +1002,7 @@ pub(crate) fn decrypt_link(
         modify_time: link.modify_time,
         trash_time: link.trash_time,
         revision,
+        shared: details.sharing.is_some(),
     };
     let keys = LinkKeys {
         parent: link.parent_link_id.clone(),
@@ -946,6 +1055,7 @@ pub(crate) fn decrypt_revision(
         encrypted_size: active.encrypted_size,
         signature_email: active.signature_email.clone(),
         attributes_verified,
+        thumbnails: active.thumbnails.clone(),
     }
 }
 

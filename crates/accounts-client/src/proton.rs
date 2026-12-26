@@ -114,6 +114,9 @@ impl Accounts {
                 proton_auth::AuthError::Api(ApiError::Stopped(refusal)) => {
                     Failure::Stopped(refusal)
                 }
+                proton_auth::AuthError::Api(error) if error.is_offline() => Failure::Service(
+                    "Can't reach Proton. Check your internet connection.".to_owned(),
+                ),
                 other => Failure::Service(other.to_string()),
             })?;
         Ok((Arc::new(api), keys))
