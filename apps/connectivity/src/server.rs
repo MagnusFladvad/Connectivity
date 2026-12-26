@@ -195,7 +195,7 @@ async fn watch(hub: &Arc<Hub>, mut client: Client, app: App) -> io::Result<()> {
     }
 }
 
-/// What only Accounts may ask.
+/// What only Connectivity may ask.
 async fn manage(hub: &Arc<Hub>, mut client: Client, request: Request) -> io::Result<()> {
     let client = &mut client;
     match request {

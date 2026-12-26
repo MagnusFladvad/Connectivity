@@ -37,27 +37,27 @@ The steps of signing in happen in the browser, so the sketch only names them. **
 | ☑ | Resume a paused account by hand only, after a check in the browser | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Account protection](README.md#account-protection) |
 | ☑ | Alerts and history for paused accounts | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Account protection](README.md#account-protection) |
 
-## Accounts
+## Connectivity
 
 | | Feature | Proton | iCloud | Google | Microsoft | Drawn in |
 |---|---|---|---|---|---|---|
-| ☑ | See all accounts | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Accounts and app access](README.md#accounts-and-app-access) |
+| ☑ | Open the other apps from one place | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Your apps and accounts](README.md#your-apps-and-accounts) |
+| ☑ | See all accounts | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Your apps and accounts](README.md#your-apps-and-accounts) |
 | ☑ | Name and order of accounts | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Default account for each app](README.md#default-account-for-each-app) |
 | ☑ | Choose what is in the combined views | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Default account for each app](README.md#default-account-for-each-app) |
-| ☑ | Sign out of one or all accounts | Yes | Yes | Yes, not confirmed | Yes, not confirmed | [Accounts and app access](README.md#accounts-and-app-access) |
-| ☑ | Choose which apps use an account | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Accounts and app access](README.md#accounts-and-app-access) |
-| ☑ | Username, display name and password | Yes |  |  |  | [Accounts and app access](README.md#accounts-and-app-access) |
-| ☑ | Sign in on the Proton page in the browser, with a session only for Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Add a Proton account](README.md#add-a-proton-account) |
+| ☑ | Sign out of one or all accounts | Yes | Yes | Yes, not confirmed | Yes, not confirmed | [Your apps and accounts](README.md#your-apps-and-accounts) |
+| ☑ | Choose which apps use an account | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [One account](README.md#one-account) |
+| ☑ | Username, display name and password | Yes |  |  |  | [One account](README.md#one-account) |
+| ☑ | Sign in on the Proton page in the browser, with a session only for Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Sign in to Proton](README.md#sign-in-to-proton) |
 | ☑ | Use logins already in a browser, not for Proton (desktop only) | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Add an iCloud, Google or Microsoft account](README.md#add-an-icloud-google-or-microsoft-account) |
 | ☑ | Add several accounts at once, not for Proton | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Add an iCloud, Google or Microsoft account](README.md#add-an-icloud-google-or-microsoft-account) |
-| ☑ | Sign-in window inside Accounts, and sign-in on phones and the web (later) | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Add a Proton account](README.md#add-a-proton-account) |
-| ☑ | Sign in with name and password | Yes | Yes | Yes | Yes | [Sign in with the password](README.md#sign-in-with-the-password-for-mail-and-calendar) |
-| ☑ | Confirm with a code | Yes | Yes | Yes, not confirmed | Yes, not confirmed | [Add a Proton account](README.md#add-a-proton-account) |
-| ☑ | Confirm with a security key | Yes | Yes | Yes, not confirmed | Yes, not confirmed | [Add a Proton account](README.md#add-a-proton-account) |
-| ☑ | Use a recovery code | Yes |  | Yes, not confirmed | Yes, not confirmed | [Add a Proton account](README.md#add-a-proton-account) |
-| ☑ | Second password (two-password mode) | Yes |  |  |  | [Add a Proton account](README.md#add-a-proton-account) |
-| ☑ | Sign in with a QR code | Yes |  |  |  | [Add a Proton account](README.md#add-a-proton-account) |
-| ☑ | Reset a forgotten password | Yes | Yes | Yes, not confirmed | Yes, not confirmed | [Add a Proton account](README.md#add-a-proton-account) |
+| ☑ | Sign in with name and password | Yes | Yes | Yes | Yes | [Sign in to Proton](README.md#sign-in-to-proton) |
+| ☑ | Confirm with a code | Yes | Yes | Yes, not confirmed | Yes, not confirmed | [Sign in to Proton](README.md#sign-in-to-proton) |
+| ☑ | Confirm with a security key | Yes | Yes | Yes, not confirmed | Yes, not confirmed | [Sign in to Proton](README.md#sign-in-to-proton) |
+| ☑ | Use a recovery code | Yes |  | Yes, not confirmed | Yes, not confirmed | [Sign in to Proton](README.md#sign-in-to-proton) |
+| ☑ | Second password (two-password mode) | Yes |  |  |  | [Sign in to Proton](README.md#sign-in-to-proton) |
+| ☑ | Sign in with a QR code | Yes |  |  |  | [Sign in to Proton](README.md#sign-in-to-proton) |
+| ☑ | Reset a forgotten password | Yes | Yes | Yes, not confirmed | Yes, not confirmed | [Sign in to Proton](README.md#sign-in-to-proton) |
 | ☑ | iCloud web access and hourly approval with Advanced Data Protection |  | Yes |  |  | [Add an iCloud, Google or Microsoft account](README.md#add-an-icloud-google-or-microsoft-account) |
 | ☑ | Two-factor authentication, app or key | Yes |  |  |  | [Proton security and recovery](README.md#proton-security-and-recovery) |
 | ☑ | Two-password mode | Yes |  |  |  | [Proton security and recovery](README.md#proton-security-and-recovery) |
@@ -74,7 +74,7 @@ The steps of signing in happen in the browser, so the sketch only names them. **
 | ☑ | Emergency access | Yes, paid |  |  |  | [Proton security and recovery](README.md#proton-security-and-recovery) |
 | ☑ | Recover old encrypted data | Yes |  |  |  | [Proton security and recovery](README.md#proton-security-and-recovery) |
 | ☑ | Plan, upgrade and payment | Yes, page not opened |  |  |  | [Proton plan, preferences and import](README.md#proton-plan-preferences-and-import) |
-| ☑ | Storage used | Yes | Yes | Yes | Yes | [Accounts and app access](README.md#accounts-and-app-access) |
+| ☑ | Storage used | Yes | Yes | Yes | Yes | [One account](README.md#one-account) |
 | ☑ | Refer a friend or business | Yes |  |  |  | [Proton plan, preferences and import](README.md#proton-plan-preferences-and-import) |
 | ☑ | Get the official apps | Yes |  |  |  | [Proton plan, preferences and import](README.md#proton-plan-preferences-and-import) |
 | ☑ | Language, time format and week start | Yes |  |  |  | [Proton plan, preferences and import](README.md#proton-plan-preferences-and-import) |

@@ -1,8 +1,8 @@
 # Mail
 
-`connectivity-mail` shows the mail of every account in one place. So far it has Proton Mail. You sign in with [Accounts](accounts.md). The pages follow the [sketches](sketches/README.md#read-and-sort-mail).
+`connectivity-mail` shows the mail of every account in one place. So far it has Proton Mail. You sign in with [Connectivity](connectivity.md). The pages follow the [sketches](sketches/README.md#read-and-sort-mail).
 
-**It has not been tried with a real account yet**, so there is no package. It needs a [sign-in with the password](accounts.md#two-ways-to-sign-in) in Connectivity. [What is tested](testing.md).
+**It has not been tried with a real account yet**, so there is no package. It needs a [sign-in with the password](connectivity.md#two-ways-to-sign-in) in Connectivity. [What is tested](testing.md).
 
 ## What it does
 
@@ -38,7 +38,7 @@ Proton needs a paid plan for snoozing, sending later, emptying spam and trash af
 | --- | --- |
 | Window | Open Connectivity Mail from the application launcher |
 | Terminal | `connectivity-mail --help` lists the commands |
-| Browser | `connectivity-mail web` prints a link. [How the link works](accounts.md#in-a-browser-or-on-your-own-server) |
+| Browser | `connectivity-mail web` prints a link. [How the link works](connectivity.md#in-a-browser-or-on-your-own-server) |
 | AI assistant (MCP) | Let the assistant run `connectivity-mail mcp` |
 
 In the terminal and for an assistant, a mail is written as `id:…`, which listings show. A draft is written, changed and sent in separate steps, so that you can look at it first.
