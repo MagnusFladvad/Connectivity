@@ -83,6 +83,11 @@ async fn walk(platform: Platform, scheme: Scheme) {
 
     page.see("button", "budget.ods").await;
     look(&page, &name("files")).await;
+    page.click("button", "New").await;
+    page.see("button", "New folder").await;
+    look(&page, &name("new")).await;
+    page.press("Escape").await;
+    page.gone("button", "New folder").await;
     page.click("button", "Grid").await;
     page.until("it is a grid", &shown_as("Grid")).await;
     look(&page, &name("grid")).await;
