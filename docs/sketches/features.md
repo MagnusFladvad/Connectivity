@@ -132,7 +132,7 @@ Mail's sketches are the same for every service, so an option that the services n
 | ☑ | Flag |  | Yes |  | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
 | ☑ | Mark as important |  |  | Yes |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
 | ☑ | Pin to top |  |  |  | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
-| ☑ | Snooze | Yes, paid |  | Yes | Yes | [Read and sort mail](README.md#read-and-sort-mail) |
+| ☑ | Snooze | Yes |  | Yes | Yes | [Read and sort mail](README.md#read-and-sort-mail) |
 | ☑ | Remind me to reply |  | Yes |  |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
 | ☑ | Mute conversation |  |  | Yes |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
 | ☑ | Ignore conversation |  |  |  | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
@@ -191,7 +191,7 @@ Mail's sketches are the same for every service, so an option that the services n
 | ☑ | Choose between signatures |  |  | Yes | Yes, not confirmed | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
 | ☑ | Plain text | Yes |  | Yes, not confirmed | Yes, not confirmed | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
 | ☑ | Right to left text | Yes |  |  |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
-| ☑ | Send later | Yes, paid |  | Yes | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Send later | Yes |  | Yes | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
 | ☑ | Undo send | Yes | Yes, not confirmed | Yes | Yes, not confirmed | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
 | ☑ | Password for other readers | Yes |  |  |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
 | ☑ | Delete after a set time | Yes |  |  |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |

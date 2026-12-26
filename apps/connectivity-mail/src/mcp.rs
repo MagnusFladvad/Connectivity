@@ -209,7 +209,7 @@ fn changing() -> Vec<Tool> {
         ),
         tool(
             "snooze",
-            "Takes the mail's conversation out of the inbox until a time. Some services need a paid plan for it, or don't have it.",
+            "Takes the mail's conversation out of the inbox until a time. Some services don't have it, or need a paid plan for an unusual time.",
             json!({ "mail": mail_id(), "until": time("When it comes back. Without it, it comes back now") }),
             &["mail"],
         ),
@@ -340,7 +340,7 @@ fn lasting() -> Vec<Tool> {
             "Sends a draft. It can be undone only for the few seconds that the answer names.",
             json!({
                 "draft": mail_id(),
-                "at": time("When it goes out, for later. Some services need a paid plan for it, or don't have it"),
+                "at": time("When it goes out, for later. Some services don't have it, or need a paid plan for an unusual time"),
                 "password": text("A password for readers whose mail can't be encrypted otherwise. Tell it to them in another way."),
                 "password_hint": text("A hint for them, which is not encrypted"),
                 "delete_after_days": json!({ "type": "integer", "minimum": 1, "maximum": 28, "description": "It deletes itself after this many days" }),

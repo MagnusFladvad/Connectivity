@@ -20,7 +20,7 @@ The app is the same for every service. It shows only what the account's service 
 
 | At Proton | |
 | --- | --- |
-| Needs a paid plan | Snoozing, sending later, emptying spam and trash after 30 days, and turning off the Proton footer |
+| Needs a paid plan | Snoozing or sending later at a time of your own instead of the usual ones, emptying spam and trash after 30 days, and turning off the Proton footer |
 | Not in Mail | Searching in the text of mails. Proton can't read them, so it searches only subjects, names and addresses |
 | Needs | A [sign-in with the password](connectivity.md#signing-in) |
 

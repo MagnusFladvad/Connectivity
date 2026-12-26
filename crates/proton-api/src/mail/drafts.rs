@@ -151,7 +151,7 @@ pub struct Package {
 pub struct Delivery {
     /// Proton waits this many seconds, in which sending can be undone.
     pub undo_seconds: u32,
-    /// The time it is sent (Unix time), for later. Only on paid plans.
+    /// The time it is sent (Unix time), for later.
     pub at: Option<i64>,
     /// It deletes itself after this many seconds.
     pub expires_in: Option<u32>,

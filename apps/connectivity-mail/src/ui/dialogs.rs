@@ -361,9 +361,9 @@ fn soon() -> Vec<(String, i64)> {
     .collect()
 }
 
-/// Chooses a time to come: one of a few, or any.
+/// Chooses a time to come: one of a few, or any if the service allows it.
 #[component]
-fn PickTime(ontime: EventHandler<i64>) -> Element {
+fn PickTime(service: Service, ontime: EventHandler<i64>) -> Element {
     let mut day = use_signal(String::new);
     let mut hour = use_signal(|| "08:00".to_owned());
     let mut mistake = use_signal(|| None::<String>);
@@ -373,29 +373,32 @@ fn PickTime(ontime: EventHandler<i64>) -> Element {
                 Button { key: "{words}", label: words, onclick: move |()| ontime.call(time) }
             }
         }
-        div { class: "pair",
-            TextField { label: "Day", kind: "date", value: day(), oninput: move |text| day.set(text) }
-            TextField { label: "Time", kind: "time", value: hour(), oninput: move |text| hour.set(text) }
-        }
-        if let Some(mistake) = mistake() {
-            p { role: "alert", "{mistake}" }
-        }
-        Button {
-            label: "Use this day and time",
-            onclick: move |()| match desk::later(&format!("{} {}", day(), hour())) {
-                Ok(time) => ontime.call(time),
-                Err(problem) => mistake.set(Some(problem.to_string())),
-            },
+        if has(service, Extra::AnyTime).shown() {
+            NeedsPlan { service }
+            div { class: "pair",
+                TextField { label: "Day", kind: "date", value: day(), oninput: move |text| day.set(text) }
+                TextField { label: "Time", kind: "time", value: hour(), oninput: move |text| hour.set(text) }
+            }
+            if let Some(mistake) = mistake() {
+                p { role: "alert", "{mistake}" }
+            }
+            Button {
+                label: "Use this day and time",
+                onclick: move |()| match desk::later(&format!("{} {}", day(), hour())) {
+                    Ok(time) => ontime.call(time),
+                    Err(problem) => mistake.set(Some(problem.to_string())),
+                },
+            }
         }
     }
 }
 
-/// Says so if the service wants a paid plan for this.
+/// Says so if the service wants a paid plan for any time.
 #[component]
-fn NeedsPlan(service: Service, extra: Extra) -> Element {
+fn NeedsPlan(service: Service) -> Element {
     rsx! {
-        if has(service, extra) == Has::Paid {
-            p { class: "box", "{service.name()} needs a paid plan for this." }
+        if has(service, Extra::AnyTime) == Has::Paid {
+            p { class: "quiet", "For another day or time, {service.name()} needs a paid plan." }
         }
     }
 }
@@ -411,8 +414,8 @@ fn Snooze(here: Here) -> Element {
                 Button { label: "Cancel", onclick: move |()| shared.close() }
             },
             p { "The conversation leaves the inbox and comes back then." }
-            NeedsPlan { service: here.account.service, extra: Extra::Snooze }
             PickTime {
+                service: here.account.service,
                 ontime: move |time| {
                     let here = here.clone();
                     let done = format!("Snoozed until {}.", app_ui::words::time(time));
@@ -439,9 +442,11 @@ fn SendLater() -> Element {
             },
             p { "Until then, the message is in Scheduled." }
             if let Some(writing) = shared.writing.read().as_ref() {
-                NeedsPlan { service: writing.account.service, extra: Extra::SendLater }
+                PickTime {
+                    service: writing.account.service,
+                    ontime: move |time| compose::send_later(shared, time),
+                }
             }
-            PickTime { ontime: move |time| compose::send_later(shared, time) }
         }
     }
 }

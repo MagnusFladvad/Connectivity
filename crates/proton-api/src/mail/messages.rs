@@ -460,7 +460,7 @@ impl ApiClient {
     }
 
     /// `PUT mail/v4/conversations/snooze`: out of the inbox until `time` (Unix
-    /// time). Only on paid plans, and only whole conversations.
+    /// time). Only whole conversations.
     pub async fn snooze(&self, id: &ConversationId, time: i64) -> Result<(), ApiError> {
         let body = json!({ "IDs": [id], "SnoozeTime": time });
         let _: Done = self.put("mail/v4/conversations/snooze", &body).await?;

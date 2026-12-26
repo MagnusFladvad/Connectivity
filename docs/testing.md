@@ -88,7 +88,7 @@ CI never runs these tests, because it has no account to sign in with. They run o
 
 ## What is not tested
 
-- **Much of Mail with the real Proton.** On 2026-12-26, these passed: drafts, folders and labels, every setting, and sorting and deleting mails. Sending works too: mails with files arrived encrypted, with a verified sender, and so did replies and forwards. But Proton marked a mail only as forwarded, never as answered, so that test failed. It is changed, and has to run again. Not run yet: sending later and undoing, filters, contacts, search, pictures from elsewhere, the commands, the MCP tools, the pages and the window.
+- **Some of Mail with the real Proton.** On 2026-12-26, these passed: drafts, sending, answers and forwards, encryption, sending later, undoing, snoozing, folders and labels, sorting and deleting, filters, contacts, every setting, and managing the account from the terminal. Search has to run again, because starring a mail that had just arrived was refused once, for a reason not found yet. Not passed yet: the rest of the commands, the MCP tools, the pages and the window.
 - **Mail with another service than Proton.** There is none yet. That the app leaves out what a service lacks is tested only in parts, without a window.
 - **Mail's reports to Proton** (phishing, "not spam" on a suspicious mail). They would be false reports.
 - **Newsletters in Mail.** Proton decides what a newsletter is, so it takes a real one.

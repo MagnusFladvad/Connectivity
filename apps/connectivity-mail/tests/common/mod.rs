@@ -166,7 +166,7 @@ impl Live {
 
     /// Every mail with the test's word in its subject. Proton's search may be
     /// generous, so each one is looked at.
-    async fn all(&self, mail: &Proton) -> Result<Vec<Mail>, Problem> {
+    async fn all(&self, mail: &dyn connectivity_mail::MailService) -> Result<Vec<Mail>, Problem> {
         let query = Query {
             subject: Some(self.word.clone()),
             ..Query::role(Role::All)
@@ -308,7 +308,20 @@ impl Live {
     /// Does something with one mail.
     pub async fn change(&self, mail: &Mail, change: &Change) {
         let results = self.mail.change(std::slice::from_ref(mail), change).await;
-        desk::settle(results.expect("answers")).expect("changes it");
+        let result = desk::settle(results.expect("answers"));
+        if let Err(problem) = &result {
+            // Says enough to find out why: what is there, now and a bit later.
+            for seconds in [0, 5] {
+                tokio::time::sleep(Duration::from_secs(seconds)).await;
+                let now = self.mail.mail(&mail.id).await.map(|now| now.roles);
+                println!("ANSWER {change:?}: {problem}; by its ID after {seconds} s: {now:?}");
+                for one in self.all(&*self.mail).await.expect("lists") {
+                    let same = one.id == mail.id;
+                    println!("ANSWER listed: the same one: {same}, in {:?}", one.roles);
+                }
+            }
+        }
+        result.expect("changes it");
     }
 
     /// A mail, as listings write it.

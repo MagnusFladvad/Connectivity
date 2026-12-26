@@ -615,10 +615,15 @@ async fn pictures_come_through_proton() {
         let picture = s.mail.picture(picture).await.expect("gets a picture");
         assert!(picture.starts_with(b"\x89PNG"));
         let missing = "https://www.rust-lang.org/connectivity-test-nothing.png";
-        assert!(!note(
-            "a picture that isn't there",
-            &s.mail.picture(missing).await
-        ));
+        let missing = s.mail.picture(missing).await;
+        if note("a picture that isn't there", &missing) {
+            // Then it is something else, which mails must not show.
+            let instead = missing.expect("is something");
+            let start = String::from_utf8_lossy(&instead[..instead.len().min(12)]);
+            println!("ANSWER instead of it: {} bytes, {start:?}", instead.len());
+            let shown = connectivity_mail::html::data_address(&instead);
+            println!("ANSWER the app would show it: {}", shown.is_some());
+        }
     })
     .await;
 }

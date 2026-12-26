@@ -16,6 +16,8 @@ pub enum Extra {
     Snooze,
     /// Mails that go out later.
     SendLater,
+    /// Any day and time for both of these, not only the usual ones.
+    AnyTime,
     /// A password for readers whose mail can't be encrypted otherwise.
     ReaderPassword,
     /// Sent mails that delete themselves, also for the reader.

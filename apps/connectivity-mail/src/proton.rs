@@ -49,8 +49,11 @@ const QUOTE: &str = "<div class=\"protonmail_quote\">";
 /// What Proton has. Found by trying it on a free account.
 pub(crate) fn has(extra: Extra) -> Has {
     match extra {
-        Extra::Snooze | Extra::SendLater => Has::Paid,
-        Extra::ReaderPassword
+        // Says Proton. Its servers took any time on a free account too.
+        Extra::AnyTime => Has::Paid,
+        Extra::Snooze
+        | Extra::SendLater
+        | Extra::ReaderPassword
         | Extra::SendExpiring
         | Extra::DeleteAutomatically
         | Extra::AskReceipt
