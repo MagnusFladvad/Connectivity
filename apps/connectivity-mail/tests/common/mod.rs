@@ -166,7 +166,7 @@ impl Live {
 
     /// Every mail with the test's word in its subject. Proton's search may be
     /// generous, so each one is looked at.
-    async fn all(&self, mail: &dyn connectivity_mail::MailService) -> Result<Vec<Mail>, Problem> {
+    async fn all(&self, mail: &dyn MailService) -> Result<Vec<Mail>, Problem> {
         let query = Query {
             subject: Some(self.word.clone()),
             ..Query::role(Role::All)
