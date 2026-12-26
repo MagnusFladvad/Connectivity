@@ -37,6 +37,29 @@ async fn two_apps_that_need_a_new_session_get_the_same_one() {
 }
 
 #[tokio::test]
+#[ignore = "calls Proton, on the test account signed in with the password"]
+async fn mail_and_calendar_get_the_session_that_may_read_them() {
+    // What each app starts with. Proton refuses both to Drive's session.
+    let calls = [
+        (App::Mail, "mail/v4/messages/count"),
+        (App::Calendar, "calendar/v1/user-settings"),
+    ];
+    for (app, path) in calls {
+        let account = TestAccount::find(app).await;
+        assert!(account.info.is_signed_in_for(app));
+        let (api, keys) = account.proton().await;
+        assert!(!keys.user_keys.is_empty());
+        api.read_raw(path).await.expect("answers");
+        let old = api.session().expect("a session");
+        assert_eq!(old.refresh_token, "", "only Accounts holds it");
+        let new = api.renewed_session(&old.access_token).await;
+        let new = new.expect("renews");
+        assert!(new.access_token != old.access_token, "the session is new");
+        api.read_raw(path).await.expect("the new session works");
+    }
+}
+
+#[tokio::test]
 #[ignore = "calls Proton, on the test account"]
 async fn a_paused_account_stops_and_one_check_resumes_it() {
     let account = TestAccount::find(App::Accounts).await;
