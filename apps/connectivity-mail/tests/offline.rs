@@ -100,6 +100,23 @@ async fn every_page_says_that_the_service_cannot_be_reached() {
     page.check("another account").await;
 }
 
+/// `check` looks at every page in five sizes, also a phone's.
+#[tokio::test]
+async fn long_addresses_fit_in_every_window() {
+    let long = "a.rather.long.name.of.somebody@mail.organization.example.org";
+    let longer = format!("another.{long}");
+    let setup = Setup::new(&[long, &longer]).await;
+    let (_site, page) = setup.open(Scheme::Light).await;
+    page.see("heading", &format!("{long} (Proton) does not answer"))
+        .await;
+    page.click("button", &format!("{longer} Proton")).await;
+    page.check("long addresses").await;
+    for place in ["Newsletters", "Search", "Settings"] {
+        page.click("button", place).await;
+        page.check(place).await;
+    }
+}
+
 #[tokio::test]
 async fn an_account_without_the_sign_in_for_mail_says_so() {
     const NEEDS: &str = "Mail needs a sign-in with your password. Open Connectivity to do that.";

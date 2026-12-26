@@ -136,7 +136,6 @@ async fn a_mail_goes_out_and_is_answered() {
                 .expect("starts an answer");
             answer.to = vec![s.me()];
             answer.cc = Vec::new();
-            answer.subject = s.named(says);
             answer.text = format!("{says}\n{}", answer.text);
             let saved = s.mail.save_draft(None, &answer, Some(&origin)).await;
             let saved = saved.expect("saves the answer");
@@ -144,7 +143,13 @@ async fn a_mail_goes_out_and_is_answered() {
             assert_eq!(has_plan, how == Answer::Forward);
             let sent = s.mail.send(&saved.id, &answer, &Sending::default()).await;
             sent.expect("sends");
-            let arrived = s.arrived(&answer.subject).await;
+            // Found by its ID: both answers have the subject that Proton
+            // expects of an answer. With another one, it marked nothing.
+            soon("the answer arrives", async || {
+                s.now(&saved.id).await.is_in(Role::Inbox)
+            })
+            .await;
+            let arrived = s.now(&saved.id).await;
             let text = words(s, &arrived).await;
             assert!(text.contains(says) && text.contains("på fjellet"), "{text}");
             let mark = |mail: &Mail| match how {
@@ -156,8 +161,10 @@ async fn a_mail_goes_out_and_is_answered() {
             }
         }
         let together = s.mail.conversation(&mail.conversation).await;
-        assert!(together.expect("lists").len() >= 3);
+        let together = together.expect("lists").len();
+        println!("ANSWER the conversation has {together} of 4 mails");
         assert!(unmarked.is_empty(), "no mark after {unmarked:?}");
+        assert!(together >= 3, "{together} mails in the conversation");
     })
     .await;
 }

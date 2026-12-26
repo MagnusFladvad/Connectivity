@@ -1,22 +1,34 @@
 # Mail
 
-`connectivity-mail` shows the mail of every account in one place. So far it has Proton Mail. You sign in with [Connectivity](connectivity.md). The pages follow the [sketches](sketches/README.md#read-and-sort-mail).
+`connectivity-mail` shows the mail of every account in one place, whatever service it is at. So far, Proton is the only service that is connected. You sign in with [Connectivity](connectivity.md). The pages follow the [sketches](sketches/README.md#read-and-sort-mail).
 
-**It has not been tried with a real account yet**, so there is no package. It needs a [sign-in with the password](connectivity.md#two-ways-to-sign-in) in Connectivity. [What is tested](testing.md).
+**It is still being tested with a real account**, so there is no package yet. [What is tested](testing.md).
 
 ## What it does
 
-- **Several accounts:** all inboxes, starred mails, drafts, sent mails, newsletters and searches of all accounts together, or one account alone. Each mail shows its account. When one account fails, the others go on.
+- **Several accounts:** all inboxes, starred mails, drafts, sent mails, newsletters and searches of all accounts together, or one account alone. Each mail shows its account by address and service, such as "ada@example.org (Proton)". When one account fails, the others go on.
 - **Read:** safe HTML, conversations, files, headers, print, and save as `.eml`. It says whether a mail was end-to-end encrypted and whether the sender is certain.
 - **Sort:** mark, star, archive, move, label, snooze, delete, delete by itself, filters, and rules for senders. Also for several mails at once.
 - **Write:** formatted or plain text, answers and forwards, files and pictures, suggestions from your contacts and groups. Drafts save themselves.
 - **Send:** now or later, with undo, a password for readers of other services, a time to live, a read receipt or your public key. Before you send, it says for each reader whether the mail is end-to-end encrypted.
 - **Newsletters:** unsubscribe, or move, archive or delete all mails of one.
-- **Settings** of the account, its addresses and signatures, folders and labels.
+- **Settings** that the account's service has, its addresses and signatures, folders and labels.
+
+## What differs between services
+
+The app is the same for every service. It shows only what the account's service has: an account without labels has no "Labels" in its menus. What costs money there says "Paid". When mails of several accounts are selected, you see only what all of them have. If you change the sender of a draft to an account that lacks something the draft uses, the app asks first.
+
+| At Proton | |
+| --- | --- |
+| Needs a paid plan | Snoozing, sending later, emptying spam and trash after 30 days, and turning off the Proton footer |
+| Not in Mail | Searching in the text of mails. Proton can't read them, so it searches only subjects, names and addresses |
+| Needs | A [sign-in with the password](connectivity.md#signing-in) |
+
+What each service offers is in the [feature list](sketches/features.md#mail). In the code, `services.rs` is the one place that knows which services there are, and a test fails if any other part names one.
 
 ## How it protects you
 
-- Pictures from elsewhere are not loaded until you ask, and then through Proton, so the sender does not see you. Pictures that only count readers are never loaded.
+- Pictures from elsewhere are not loaded until you ask, and then through the service, so the sender does not see you. Pictures that only count readers are never loaded.
 - Scripts, forms and styles that reach out of a mail are removed. They are also removed from the mail before when you answer or forward it.
 - A link shows where it goes before it opens. You can turn this off in the settings.
 - Reporting phishing, trusting a key and deleting for good ask first.
@@ -25,12 +37,9 @@
 
 - Move mails between accounts.
 - Show contacts or a calendar beside the mail.
-- Answer invitations. It links to Proton's page.
+- Answer invitations. It links to the service's page.
 - Show the exact layout of newsletters that depend on style sheets. Use "Open in browser".
-- Search in the text of mails. Proton can't read them, so it searches only subjects, names and addresses.
-- Settings for keys, domains, forwarding and automatic replies. They open on Proton's page.
-
-Proton needs a paid plan for snoozing, sending later, emptying spam and trash after 30 days, and turning off the Proton footer.
+- Settings for keys, domains, forwarding and automatic replies. They open on the service's page.
 
 ## Four ways to use it
 
@@ -49,7 +58,7 @@ An account that was signed in before Mail existed is off for Mail. Turn it on in
 
 ## Where things are kept
 
-Mails stay at Proton. In `~/.local/share/connectivity/mail`, readable only by you:
+Mails stay at the service. In `~/.local/share/connectivity/mail`, readable only by you:
 
 | What | Where |
 | --- | --- |

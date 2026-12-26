@@ -52,7 +52,7 @@ cargo test --workspace -- --ignored --test-threads=1
 | A key dated after Proton's own time, which Proton refuses | `crates/proton-drive/tests/live_clock.rs` |
 | Taken names, changes from elsewhere, deleted items, broken-off uploads, unfinished drafts, wrong use | `crates/proton-drive/tests/live_refusals.rs` |
 | Drive's commands, MCP tools and pages, and the window's own version of the pages in a browser | `apps/connectivity-drive/tests/live*.rs` |
-| Drafts, sending, answers, sorting, folders, labels, filters, contacts, settings and search, in Mail's library, commands, MCP tools, pages and window. **Not run yet** | `apps/connectivity-mail/tests/live*.rs` |
+| Drafts, sending, answers, sorting, folders, labels, filters, contacts, settings and search, in Mail's library, commands, MCP tools, pages and window. **Only partly run**, see [below](#what-is-not-tested) | `apps/connectivity-mail/tests/live*.rs` |
 
 Mail's tests write only to the test account itself. A full run sends about 20 mails, and a free account may send 50 an hour. Each test puts its own word in the subjects and names it makes, deletes only those by their ID, and puts changed settings back, also when it fails. Like Drive's, they refuse to run if Mail may use any other account.
 
@@ -87,7 +87,8 @@ CI never runs these tests, because it has no account to sign in with. They run o
 
 ## What is not tested
 
-- **Mail with the real Proton, all of it, so far.** The tests are written, and need an account that is signed in with the password. Until they have run, the calls and the encryption only follow Proton's source code.
+- **Much of Mail with the real Proton.** On 2026-12-26, these passed: drafts, folders and labels, every setting, and sorting and deleting mails. Sending works too: mails with files arrived encrypted, with a verified sender, and so did replies and forwards. But Proton marked a mail only as forwarded, never as answered, so that test failed. It is changed, and has to run again. Not run yet: sending later and undoing, filters, contacts, search, pictures from elsewhere, the commands, the MCP tools, the pages and the window.
+- **Mail with another service than Proton.** There is none yet. That the app leaves out what a service lacks is tested only in parts, without a window.
 - **Mail's reports to Proton** (phishing, "not spam" on a suspicious mail). They would be false reports.
 - **Newsletters in Mail.** Proton decides what a newsletter is, so it takes a real one.
 - **Mail to and from others.** The tests write only to the test account itself, so nobody else's read receipts, passwords or keys are tested.

@@ -81,18 +81,9 @@ async fn the_terminal_writes_and_sends() {
         let id = s.id(&mail.id);
 
         // What is piped in is the text.
-        let answer = s.named("Answer");
+        let answer = format!("Re: {subject}");
         let words = [
-            "--json",
-            "--yes",
-            "reply",
-            &id,
-            "--all",
-            "--to",
-            me,
-            "--subject",
-            &answer,
-            "--send",
+            "--json", "--yes", "reply", &id, "--all", "--to", me, "--send",
         ];
         let output = s.output(&words, "Typed into a pipe").await;
         assert!(output.status.success());
