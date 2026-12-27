@@ -13,10 +13,13 @@ base64.workspace = true
 calendar-data.workspace = true
 chrono.workspace = true
 futures-util.workspace = true
+hex.workspace = true
 proton-api.workspace = true
 proton-auth.workspace = true
 proton-crypto.workspace = true
+proton-mail.workspace = true
 rand.workspace = true
+sha1.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["sync", "time"] }
 tracing.workspace = true

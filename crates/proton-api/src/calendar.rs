@@ -268,6 +268,9 @@ pub struct NewEventPart {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct EventAttendee {
+    /// Its ID, to answer.
+    #[serde(rename = "ID", default)]
+    pub id: String,
     /// Names them in the encrypted list.
     pub token: String,
     /// 0: nothing yet, 1: maybe, 2: no, 3: yes.
@@ -281,6 +284,9 @@ pub struct AttendeesInfo {
     /// Of the first people.
     #[serde(default, deserialize_with = "or_default")]
     pub attendees: Vec<EventAttendee>,
+    /// 1 if there are more, see [`ApiClient::more_event_attendees`].
+    #[serde(default)]
+    pub more_attendees: u8,
 }
 
 /// An event, as Proton keeps it.
@@ -321,6 +327,12 @@ pub struct CalendarEvent {
     /// 1 if the user made it.
     #[serde(default)]
     pub is_organizer: u8,
+    /// 1 if both who invites and who is invited have it in Proton Calendar.
+    #[serde(default, deserialize_with = "crate::mail::yes")]
+    pub is_proton_proton_invite: bool,
+    /// Whether the user changed only their own copy of this repeat.
+    #[serde(default, deserialize_with = "crate::mail::yes")]
+    pub is_personal_single_edit: bool,
     /// Opens the encrypted shared parts, with the calendar's key.
     pub shared_key_packet: Option<String>,
     /// Does so with the address's key instead, for an invitation from
@@ -462,19 +474,56 @@ pub struct EventContent {
     /// The session key of the shared parts. Only for new events.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shared_key_packet: Option<String>,
-    /// The shared parts.
-    pub shared_event_content: Vec<NewEventPart>,
+    /// The shared parts. Only who invites may send them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shared_event_content: Option<Vec<NewEventPart>>,
+    /// One repeat that is cancelled, for people whose calendar is at Proton.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub cancelled_occurrence_content: Vec<NewEventPart>,
     /// The session key of the calendar parts. Only for new events.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub calendar_key_packet: Option<String>,
     /// The calendar parts.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub calendar_event_content: Vec<NewEventPart>,
-    /// Nobody is invited from here yet.
-    pub attendees: [(); 0],
+    /// The people invited, encrypted.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub attendees_event_content: Vec<NewEventPart>,
+    /// What they answered. `None` in the copy of someone who is invited.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attendees: Option<Vec<AttendeeAnswer>>,
+    /// Who is not invited any more, by address.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub removed_attendee_addresses: Vec<String>,
+    /// Who is new and has an account at Proton: the event appears in their
+    /// calendar.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub added_proton_attendees: Vec<AddedAttendee>,
     /// The event in another calendar that this one takes over.
     #[serde(flatten, skip_serializing_if = "Option::is_none")]
     pub moved_from: Option<MovedEvent>,
+}
+
+/// What someone answered, to send.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct AttendeeAnswer {
+    /// As [`EventAttendee::token`].
+    pub token: String,
+    /// As [`EventAttendee::status`].
+    pub status: u8,
+    /// A note to the answer. Not used here.
+    pub comment: (),
+}
+
+/// Someone with an account at Proton who is invited.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct AddedAttendee {
+    /// Their address.
+    pub email: String,
+    /// The session key of the shared parts, encrypted to them (base64).
+    pub address_key_packet: String,
 }
 
 /// Where a moved event was.
@@ -893,6 +942,61 @@ impl ApiClient {
         Ok(in_order(answer, events))
     }
 
+    /// `GET calendar/v1/{id}/events/{event}/attendees`: a page of answers.
+    /// The first one comes with the event.
+    pub async fn more_event_attendees(
+        &self,
+        id: &CalendarId,
+        event: &CalendarEventId,
+        page: usize,
+    ) -> Result<AttendeesInfo, ApiError> {
+        let path = format!("calendar/v1/{id}/events/{event}/attendees?Page={page}");
+        self.get(&path).await
+    }
+
+    /// `PUT calendar/v1/{id}/events/{event}/attendees/{attendee}`: answers an
+    /// invitation. `status` is as [`EventAttendee::status`], and `time` is that
+    /// of the answer (Unix time).
+    pub async fn answer_calendar_invitation(
+        &self,
+        event: &CalendarEvent,
+        attendee: &str,
+        status: u8,
+        time: i64,
+    ) -> Result<CalendarEvent, ApiError> {
+        let (calendar, id) = (&event.calendar_id, &event.id);
+        let path = format!("calendar/v1/{calendar}/events/{id}/attendees/{attendee}");
+        let body = serde_json::json!({ "Status": status, "UpdateTime": time });
+        Ok(self.put::<EventAnswer>(&path, &body).await?.event)
+    }
+
+    /// `PUT calendar/v1/{id}/events/{event}/personal`: the user's own alerts
+    /// and color for an event of someone else.
+    pub async fn change_own_part(
+        &self,
+        event: &CalendarEvent,
+        alerts: Option<&[EventAlert]>,
+        color: Option<&str>,
+    ) -> Result<CalendarEvent, ApiError> {
+        let (calendar, id) = (&event.calendar_id, &event.id);
+        let path = format!("calendar/v1/{calendar}/events/{id}/personal");
+        let body = serde_json::json!({ "Notifications": alerts, "Color": color });
+        Ok(self.put::<EventAnswer>(&path, &body).await?.event)
+    }
+
+    /// `PUT calendar/v1/{id}/events/{event}/upgrade`: gives an invitation that
+    /// came by itself a key that the calendar opens.
+    pub async fn adopt_invitation(
+        &self,
+        event: &CalendarEvent,
+        shared_key_packet: &str,
+    ) -> Result<CalendarEvent, ApiError> {
+        let (calendar, id) = (&event.calendar_id, &event.id);
+        let path = format!("calendar/v1/{calendar}/events/{id}/upgrade");
+        let body = serde_json::json!({ "SharedKeyPacket": shared_key_packet });
+        Ok(self.put::<EventAnswer>(&path, &body).await?.event)
+    }
+
     /// `GET calendar/v1/directory`: the calendars of public holidays.
     pub async fn holidays_calendars(&self) -> Result<Vec<HolidaysCalendar>, ApiError> {
         const HOLIDAYS: u8 = 2;
@@ -960,6 +1064,8 @@ mod tests {
         let content = EventContent {
             permissions: 1,
             shared_key_packet: Some("a2V5".to_owned()),
+            shared_event_content: Some(Vec::new()),
+            attendees: Some(Vec::new()),
             ..EventContent::default()
         };
         let create = EventSync::Create {

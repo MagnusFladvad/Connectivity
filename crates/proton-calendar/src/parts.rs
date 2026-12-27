@@ -7,13 +7,16 @@
 
 use calendar_data::{Alert, Answer, By, Component, Event, Moment, Property, Tz};
 use chrono::DateTime;
-use proton_api::{CalendarEvent, EventAlert, EventContent, EventPart, NewEventPart};
+use proton_api::{
+    AddedAttendee, AttendeeAnswer, CalendarEvent, EventAlert, EventContent, EventPart, NewEventPart,
+};
 use proton_crypto::{
     CryptoError, PrivateKey, PublicKey, SessionKey, Verification, decrypt_part, encrypt_part,
-    generate_event_key, open_event_key, sign_part, verify_part,
+    generate_event_key, key_for_reader, open_event_key, sign_part, verify_part,
 };
 
-use crate::CalendarError;
+use crate::people::{News, status};
+use crate::{CalendarError, Role};
 
 /// In every part.
 const EVERYWHERE: &[&str] = &["UID", "DTSTAMP"];
@@ -41,6 +44,8 @@ pub(crate) struct Read {
     pub unreadable: Option<String>,
     /// Why it may not be from whom it says.
     pub doubt: Option<String>,
+    /// Who the user is in it.
+    pub role: Role,
 }
 
 /// The session keys of an event's encrypted parts.
@@ -133,6 +138,7 @@ pub(crate) fn read(
         event,
         unreadable,
         doubt,
+        role: Role::default(),
     }
 }
 
@@ -238,11 +244,11 @@ struct Split {
     shared_encrypted: String,
     calendar_signed: Option<String>,
     calendar_encrypted: Option<String>,
+    attendees: Option<String>,
 }
 
 fn split(event: &Event) -> Split {
-    // Its color and alerts go beside the parts. People have a part of their
-    // own, but events with people aren't written from here.
+    // Its color and alerts go beside the parts.
     let mut plain = event.clone();
     plain.color = None;
     plain.alerts = None;
@@ -252,13 +258,23 @@ fn split(event: &Event) -> Split {
         part.properties = whole
             .properties
             .iter()
+            .filter(|p| p.name != ATTENDEE)
             .filter(|p| EVERYWHERE.contains(&p.name.as_str()) || wanted(&p.name))
             .cloned()
             .collect();
         part
     };
     let more = |part: Component| (part.properties.len() > EVERYWHERE.len()).then(|| wrap(part));
+    // People have a part of their own. What they answered is beside it.
+    let people = whole.properties.iter().filter(|p| p.name == ATTENDEE);
+    let mut attendees = Component::new("VEVENT");
+    attendees.properties = vec![Property::text("UID", &event.uid)];
+    attendees.properties.extend(people.cloned().map(|mut line| {
+        line.parameters.retain(|(name, _)| name != "PARTSTAT");
+        line.with("RSVP", "TRUE")
+    }));
     Split {
+        attendees: (!event.people.is_empty()).then(|| wrap(attendees)),
         shared_signed: wrap(pick(&|name| SHARED_SIGNED.contains(&name))),
         shared_encrypted: wrap(pick(&|name| {
             ![SHARED_SIGNED, CALENDAR_SIGNED, CALENDAR_ENCRYPTED]
@@ -280,17 +296,51 @@ fn wrap(event: Component) -> String {
     calendar.to_string()
 }
 
+const ATTENDEE: &str = "ATTENDEE";
 const SIGNED: u8 = 2;
 const ENCRYPTED: u8 = 3;
 
+fn signed(text: String, signer: &PrivateKey) -> Result<NewEventPart, CryptoError> {
+    Ok(NewEventPart {
+        kind: SIGNED,
+        signature: sign_part(&text, signer)?,
+        data: text,
+    })
+}
+
+/// What Proton tells the calendars of people about one cancelled repeat.
+pub(crate) fn cancelled(
+    repeat: &Event,
+    signer: &PrivateKey,
+) -> Result<Vec<NewEventPart>, CryptoError> {
+    Ok(vec![signed(split(repeat).shared_signed, signer)?])
+}
+
+/// Someone else's event, for another calendar of the user: everything but what
+/// only who invites may write.
+pub(crate) fn write_own(
+    event: &Event,
+    keys: &EventKeys,
+    calendar_key: &PrivateKey,
+    signer: &PrivateKey,
+) -> Result<EventContent, CalendarError> {
+    let mut content = write(event, Some(keys), calendar_key, true, signer, None)?;
+    content.shared_event_content = None;
+    content.attendees_event_content.clear();
+    content.attendees = None;
+    content.is_organizer = Some(0);
+    Ok(content)
+}
+
 /// Encrypts and signs an event. `keys` are those of the event if it is there
-/// already; `target` is the key of the calendar it goes to, if that's new.
+/// already, and `news` says who joins and who leaves; `target` is the key of the calendar it goes to, if that's new.
 pub(crate) fn write(
     event: &Event,
     keys: Option<&EventKeys>,
     calendar_key: &PrivateKey,
     is_new_there: bool,
     signer: &PrivateKey,
+    news: Option<&News>,
 ) -> Result<EventContent, CalendarError> {
     let parts = split(event);
     let mut content = EventContent {
@@ -312,13 +362,6 @@ pub(crate) fn write(
         Some(key) => Ok((key.clone(), None)),
         None => generate_event_key(calendar_key).map(|(key, packet)| (key, Some(packet))),
     };
-    let plain = |text: String| {
-        Ok::<_, CryptoError>(NewEventPart {
-            kind: SIGNED,
-            signature: sign_part(&text, signer)?,
-            data: text,
-        })
-    };
     let encrypted = |text: &str, key: &SessionKey| {
         let part = encrypt_part(text, key, signer)?;
         Ok::<_, CryptoError>(NewEventPart {
@@ -329,12 +372,30 @@ pub(crate) fn write(
     };
     let (key, packet) = sealed(keys.map(|keys| &keys.shared))?;
     content.shared_key_packet = packet;
-    content.shared_event_content = vec![
-        plain(parts.shared_signed)?,
+    content.shared_event_content = Some(vec![
+        signed(parts.shared_signed, signer)?,
         encrypted(&parts.shared_encrypted, &key)?,
-    ];
+    ]);
+    if let Some(text) = parts.attendees {
+        content.attendees_event_content = vec![encrypted(&text, &key)?];
+    }
+    let people = event.people.iter().map(|person| AttendeeAnswer {
+        token: person.token.clone().unwrap_or_default(),
+        status: status(person.answer),
+        comment: (),
+    });
+    content.attendees = Some(people.collect());
+    if let Some(news) = news {
+        content.removed_attendee_addresses = news.removed();
+        for (email, theirs) in &news.keys {
+            content.added_proton_attendees.push(AddedAttendee {
+                email: email.clone(),
+                address_key_packet: key_for_reader(&key, theirs)?,
+            });
+        }
+    }
     if let Some(text) = parts.calendar_signed {
-        content.calendar_event_content.push(plain(text)?);
+        content.calendar_event_content.push(signed(text, signer)?);
     }
     if let Some(text) = parts.calendar_encrypted {
         let (key, packet) = sealed(keys.and_then(|keys| keys.calendar.as_ref()))?;
@@ -346,6 +407,7 @@ pub(crate) fn write(
 
 #[cfg(test)]
 mod tests {
+    use calendar_data::Person;
     use chrono::NaiveDate;
     use proton_crypto::AsPublicKeyRef;
     use proton_rpgp::{DEFAULT_PROFILE, KeyGenerator};
@@ -365,6 +427,14 @@ mod tests {
         event.repeat = Some("FREQ=WEEKLY".parse().expect("a rule"));
         event.color = Some("#EC3E7C".to_owned());
         event.alerts = Some(vec![Alert::notification(90)]);
+        event.organizer = Some(Person::new("someone@example.com"));
+        event.people = ["one@example.org", "two@example.org"]
+            .map(Person::new)
+            .to_vec();
+        for (person, answer) in event.people.iter_mut().zip([Answer::Yes, Answer::None]) {
+            person.token = Some(format!("token of {}", person.email.len()) + answer.partstat());
+            person.answer = answer;
+        }
         event.other = vec![
             Property::new("TRANSP", "TRANSPARENT"),
             Property::text("COMMENT", "Secret comment"),
@@ -419,10 +489,24 @@ mod tests {
             address_key_packet: None,
             address_id: None,
             calendar_key_packet: content.calendar_key_packet,
-            shared_events: parts(content.shared_event_content),
+            is_proton_proton_invite: false,
+            is_personal_single_edit: false,
+            shared_events: parts(content.shared_event_content.unwrap_or_default()),
             calendar_events: parts(content.calendar_event_content),
-            attendees_events: Vec::new(),
-            attendees_info: proton_api::AttendeesInfo::default(),
+            attendees_events: parts(content.attendees_event_content),
+            attendees_info: proton_api::AttendeesInfo {
+                attendees: content
+                    .attendees
+                    .into_iter()
+                    .flatten()
+                    .map(|one| proton_api::EventAttendee {
+                        id: "x".to_owned(),
+                        token: one.token,
+                        status: one.status,
+                    })
+                    .collect(),
+                more_attendees: 0,
+            },
             notifications: content.notifications,
         }
     }
@@ -431,7 +515,7 @@ mod tests {
     fn an_event_is_read_as_it_was_written() {
         let (calendar, signer) = (key(), key());
         let event = event();
-        let content = write(&event, None, &calendar, true, &signer).expect("writes");
+        let content = write(&event, None, &calendar, true, &signer, None).expect("writes");
         let raw = stored(&event, content);
         let own = |_: &str| Some(vec![signer.as_public_key().clone()]);
         let keys = event_keys(&raw, std::slice::from_ref(&calendar), &[]);
@@ -448,9 +532,15 @@ mod tests {
     fn proton_can_not_read_what_an_event_is_about() {
         let (calendar, signer) = (key(), key());
         let event = event();
-        let content = write(&event, None, &calendar, true, &signer).expect("writes");
+        let content = write(&event, None, &calendar, true, &signer, None).expect("writes");
         let sent = serde_json::to_string(&content).expect("encodes");
-        for secret in ["Dinner", "The place", "Bring cake", "Secret"] {
+        for secret in [
+            "Dinner",
+            "The place",
+            "Bring cake",
+            "Secret",
+            "one@example.org",
+        ] {
             assert!(!sent.contains(secret), "{secret}");
         }
         for plain in ["FREQ=WEEKLY", "TRANSPARENT", "20270114T180000", "-PT90M"] {
@@ -462,11 +552,11 @@ mod tests {
     fn a_change_keeps_the_keys_of_the_event() {
         let (calendar, signer) = (key(), key());
         let mut event = event();
-        let content = write(&event, None, &calendar, true, &signer).expect("writes");
+        let content = write(&event, None, &calendar, true, &signer, None).expect("writes");
         let raw = stored(&event, content);
         let keys = event_keys(&raw, std::slice::from_ref(&calendar), &[]).expect("opens");
         event.title = "Lunch".to_owned();
-        let change = write(&event, Some(&keys), &calendar, false, &signer).expect("writes");
+        let change = write(&event, Some(&keys), &calendar, false, &signer, None).expect("writes");
         assert!(change.shared_key_packet.is_none() && change.calendar_key_packet.is_none());
         let changed = CalendarEvent {
             shared_key_packet: raw.shared_key_packet,
@@ -481,7 +571,7 @@ mod tests {
     fn an_event_that_can_not_be_read_still_has_its_time() {
         let (calendar, signer) = (key(), key());
         let event = event();
-        let content = write(&event, None, &calendar, true, &signer).expect("writes");
+        let content = write(&event, None, &calendar, true, &signer, None).expect("writes");
         let mut raw = stored(&event, content);
         let keys = event_keys(&raw, &[key()], &[]);
         let locked = read(&raw, &keys, |_| None);
@@ -500,7 +590,7 @@ mod tests {
     fn a_forged_event_is_doubted() {
         let (calendar, signer) = (key(), key());
         let event = event();
-        let content = write(&event, None, &calendar, true, &signer).expect("writes");
+        let content = write(&event, None, &calendar, true, &signer, None).expect("writes");
         let mut raw = stored(&event, content);
         let keys = event_keys(&raw, std::slice::from_ref(&calendar), &[]);
         let own = |_: &str| Some(vec![signer.as_public_key().clone()]);

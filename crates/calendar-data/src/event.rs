@@ -21,6 +21,33 @@ pub enum Answer {
     No,
 }
 
+impl Answer {
+    /// As calendar files say it.
+    #[must_use]
+    pub fn partstat(self) -> &'static str {
+        match self {
+            Self::None => "NEEDS-ACTION",
+            Self::Yes => "ACCEPTED",
+            Self::Maybe => "TENTATIVE",
+            Self::No => "DECLINED",
+        }
+    }
+}
+
+/// Who the user is in an event.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Role {
+    /// Nobody else is part of it.
+    #[default]
+    Alone,
+    /// They invite.
+    Host,
+    /// They are invited, and answered this.
+    Guest(Answer),
+    /// It is between other people, as in a calendar that someone shares.
+    Onlooker,
+}
+
 /// Someone who is invited, or who invites.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Person {
@@ -136,6 +163,12 @@ impl Event {
     #[must_use]
     pub fn has_people(&self) -> bool {
         self.organizer.is_some() || !self.people.is_empty()
+    }
+
+    /// Whether it is over, and doesn't repeat.
+    #[must_use]
+    pub fn is_over(&self) -> bool {
+        self.repeat.is_none() && self.end.instant(Tz::UTC) < Utc::now()
     }
 
     /// Checks what no service would take.
@@ -333,15 +366,9 @@ impl Event {
             } else {
                 "REQ-PARTICIPANT"
             };
-            let answer = match one.answer {
-                Answer::None => "NEEDS-ACTION",
-                Answer::Yes => "ACCEPTED",
-                Answer::Maybe => "TENTATIVE",
-                Answer::No => "DECLINED",
-            };
             described("ATTENDEE", one)
                 .with("ROLE", role)
-                .with("PARTSTAT", answer)
+                .with("PARTSTAT", one.answer.partstat())
         }));
         if self.cancelled {
             lines.push(Property::new("STATUS", "CANCELLED"));

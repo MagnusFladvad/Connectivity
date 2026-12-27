@@ -58,18 +58,34 @@ pub fn read_file(text: &str, zone: Tz) -> Result<CalendarFile, DataError> {
 /// Writes a calendar file.
 #[must_use]
 pub fn write_file(name: &str, about: &str, zone: Tz, events: &[Event]) -> String {
+    let mut more = vec![
+        Property::text("X-WR-CALNAME", name),
+        Property::new("X-WR-TIMEZONE", zone.name()),
+    ];
+    if !about.is_empty() {
+        more.push(Property::text("X-WR-CALDESC", about));
+    }
+    let written = events.iter().map(Event::component).collect();
+    let events: Vec<&Event> = events.iter().collect();
+    whole("PUBLISH", &more, &events, written)
+}
+
+/// A file with these events, as they were `written`, and the time zones that
+/// they use.
+pub(crate) fn whole(
+    method: &str,
+    more: &[Property],
+    events: &[&Event],
+    written: Vec<Component>,
+) -> String {
     let mut whole = Component::new("VCALENDAR");
     whole.properties = vec![
         Property::new("VERSION", "2.0"),
         Property::new("PRODID", "-//Connectivity//Calendar//EN"),
         Property::new("CALSCALE", "GREGORIAN"),
-        Property::new("METHOD", "PUBLISH"),
-        Property::text("X-WR-CALNAME", name),
-        Property::new("X-WR-TIMEZONE", zone.name()),
+        Property::new("METHOD", method),
     ];
-    if !about.is_empty() {
-        whole.properties.push(Property::text("X-WR-CALDESC", about));
-    }
+    whole.properties.extend_from_slice(more);
     let mut used: Vec<(Tz, i32)> = Vec::new();
     for moment in events.iter().flat_map(|event| [event.start, event.end]) {
         let Moment::Time(time, zone) = moment else {
@@ -84,7 +100,7 @@ pub fn write_file(name: &str, about: &str, zone: Tz, events: &[Event]) -> String
     let zones = used
         .into_iter()
         .map(|(zone, year)| zones::described(zone, year));
-    whole.components = zones.chain(events.iter().map(Event::component)).collect();
+    whole.components = zones.chain(written).collect();
     format!("{whole}\r\n")
 }
 

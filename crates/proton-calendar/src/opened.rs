@@ -13,6 +13,7 @@ use proton_auth::AccountKeys;
 use proton_crypto::{PrivateKey, open_calendar_passphrase, unlock_calendar_key};
 
 use crate::parts::{EventKeys, Read, event_keys, read};
+use crate::people::role;
 use crate::store::{Found, Signers};
 use crate::{CalendarError, parts};
 
@@ -137,7 +138,8 @@ impl Opened {
     /// Notes an event as it is now.
     pub fn keep(&mut self, raw: CalendarEvent, account: &AccountKeys, signers: &Signers) {
         let keys = self.event_keys(&raw, account);
-        let read = read(&raw, &keys, |email| signers.keys(account, email));
+        let mut read = read(&raw, &keys, |email| signers.keys(account, email));
+        read.role = role(account, &read.event);
         self.events.insert(raw.id.clone(), Known { raw, read });
     }
 
@@ -147,8 +149,21 @@ impl Opened {
         api: &ApiClient,
         account: &AccountKeys,
         signers: &Signers,
-        events: Vec<CalendarEvent>,
+        mut events: Vec<CalendarEvent>,
     ) -> Result<(), CalendarError> {
+        for event in &mut events {
+            for page in 1.. {
+                if event.attendees_info.more_attendees == 0 {
+                    break;
+                }
+                let more = api.more_event_attendees(&self.id, &event.id, page).await?;
+                if more.attendees.is_empty() {
+                    break;
+                }
+                event.attendees_info.attendees.extend(more.attendees);
+                event.attendees_info.more_attendees = more.more_attendees;
+            }
+        }
         let mut authors = std::collections::BTreeSet::new();
         for event in &events {
             for parts in [
@@ -369,6 +384,7 @@ impl Opened {
             event,
             unreadable: known.read.unreadable.clone(),
             doubt: known.read.doubt.clone(),
+            role: known.read.role,
         }
     }
 

@@ -10,9 +10,11 @@ mod error;
 mod manage;
 mod opened;
 mod parts;
+mod people;
 mod store;
 mod transfer;
 
+pub use calendar_data::Role;
 pub use error::CalendarError;
 pub use manage::{
     CalendarDetails, CalendarInfo, Defaults, DefaultsChange, Holidays, Kind, NewCalendarDetails,

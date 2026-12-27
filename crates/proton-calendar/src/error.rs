@@ -3,6 +3,7 @@
 use calendar_data::DataError;
 use proton_api::ApiError;
 use proton_crypto::CryptoError;
+use proton_mail::MailError;
 
 /// Why a calendar operation failed.
 #[derive(Debug, thiserror::Error)]
@@ -29,9 +30,27 @@ pub enum CalendarError {
     /// Only its owner, or Proton, changes the calendar.
     #[error("the calendar can only be read")]
     ReadOnly,
-    /// Changing it would have to tell people by email.
-    #[error("other people are part of the event. Change it in Proton Calendar in the browser")]
-    HasPeople,
+    /// Someone else invites, and only they can change it.
+    #[error("only who invited can change the event")]
+    NotHost,
+    /// Proton has no way to tell people about such a change.
+    #[error(
+        "an event with other people can be changed for this date or for all dates, \
+         not for this and later ones"
+    )]
+    NotOnlyLater,
+    /// The user isn't invited to it.
+    #[error("you are not invited to this event")]
+    NotInvited,
+    /// A mail to the people of the event wasn't sent. Nothing was changed.
+    #[error("the people of the event can't be told, so nothing was changed: {0}")]
+    Mail(#[source] MailError),
+    /// The event is there, but its people don't know.
+    #[error("the event is saved, but nobody was invited. Add the people again. {0}")]
+    NobodyInvited(Box<CalendarError>),
+    /// People got emails about a change that Proton didn't take.
+    #[error("people were told by email, but the change was not saved. Try again. {0}")]
+    ToldOnly(Box<CalendarError>),
     /// The event can't be read, so a change would lose what it says.
     #[error("the event can't be read: {0}")]
     Unreadable(String),
@@ -63,6 +82,15 @@ pub enum CalendarError {
         /// Why the first of the others failed.
         reason: Box<ApiError>,
     },
+}
+
+impl From<MailError> for CalendarError {
+    fn from(error: MailError) -> Self {
+        match error {
+            MailError::Api(error) => Self::Api(error),
+            error => Self::Mail(error),
+        }
+    }
 }
 
 impl CalendarError {

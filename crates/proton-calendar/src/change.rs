@@ -8,14 +8,15 @@
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE as BASE64_URL;
 use calendar_data::{
-    Ends, Event, Moment, Occurrence, Scope, Tz, change_all, change_later, change_one, end_before,
-    occurrences, same,
+    Answer, Ends, Event, Moment, Occurrence, Scope, Tz, change_all, change_later, change_one,
+    end_before, is_at_other_times, occurrences, same,
 };
 use chrono::{Datelike, NaiveDate, Utc};
 use proton_api::{ApiError, CalendarEvent, CalendarEventId, CalendarId, EventSync, MovedEvent};
 
 use crate::opened::{Known, Opened};
-use crate::{CalendarError, Calendars, parts};
+use crate::people::News;
+use crate::{CalendarError, Calendars, Role, parts};
 
 /// The most of everything Proton's web app allows.
 const TITLE: usize = 255;
@@ -117,7 +118,8 @@ struct Family {
 }
 
 impl Calendars {
-    /// Adds an event with a new name. The name `event` has is not used.
+    /// Adds an event with a new name, and invites its people. The name `event`
+    /// has is not used.
     pub async fn create(
         &self,
         id: &CalendarId,
@@ -128,15 +130,75 @@ impl Calendars {
         event.except.clear();
         event.sequence = Some(0);
         event.organizer = None;
-        event.people.clear();
         check(&event)?;
         let opened = self.opened(id).await?;
         let mut opened = opened.lock().await;
+        self.settle_people(&opened, &mut event, None).await?;
+        let news = self.news(None, Some(&event), true).await?;
+        self.create_told(&mut opened, None, &event, &news).await
+    }
+
+    /// Adds an event and tells its people. Their emails need the ID that Proton
+    /// gives it, so at first it is there without them.
+    async fn create_told(
+        &self,
+        opened: &mut Opened,
+        before: Option<&Event>,
+        event: &Event,
+        news: &News,
+    ) -> Result<CalendarEventId, CalendarError> {
+        let mut first = event.clone();
+        if !news.told.is_empty() {
+            first.people.clear();
+        }
         let mut plan = Plan::default();
-        plan.changes.push(self.creation(&opened, &event)?);
-        let made = self.send(&mut opened, plan).await?;
-        let made = made.into_iter().next().flatten();
-        made.ok_or_else(|| ApiError::Decode("the new event is missing".to_owned()).into())
+        plan.changes.push(self.creation(opened, &first)?);
+        let made = self.send(opened, plan).await?.into_iter().next().flatten();
+        let missing = || ApiError::Decode("the new event is missing".to_owned());
+        let id = made.ok_or_else(missing)?;
+        if news.told.is_empty() {
+            return Ok(id);
+        }
+        let known = opened.events.get(&id).cloned();
+        let known = known.ok_or(CalendarError::NoEvent)?;
+        let keys = opened.event_keys(&known.raw, &self.account)?;
+        let shared = (&known.raw, &keys.shared);
+        let told = self.tell(opened, news, before, Some(event), shared).await;
+        told.map_err(|error| CalendarError::NobodyInvited(Box::new(error)))?;
+        let mut plan = Plan::default();
+        plan.changes
+            .push(self.update(opened, &known, event, Some(news))?);
+        let saved = self.send(opened, plan).await;
+        saved.map_err(|error| CalendarError::ToldOnly(Box::new(error)))?;
+        Ok(id)
+    }
+
+    /// Changes one event, and tells its people first.
+    async fn update_told(
+        &self,
+        opened: &mut Opened,
+        known: &Known,
+        mut event: Event,
+        mut plan: Plan,
+    ) -> Result<(), CalendarError> {
+        let before = &known.read.event;
+        self.settle_people(opened, &mut event, Some(before)).await?;
+        count(&mut event, before);
+        // What only the user saw of a repeat is new to everyone.
+        let everyone_new = known.raw.is_personal_single_edit;
+        let news = self.news(Some(before), Some(&event), everyone_new).await?;
+        let keys = opened.event_keys(&known.raw, &self.account)?;
+        let shared = (&known.raw, &keys.shared);
+        self.tell(opened, &news, Some(before), Some(&event), shared)
+            .await?;
+        let change = self.update(opened, known, &event, Some(&news))?;
+        // First what is new or changed, then what is deleted.
+        plan.changes.insert(0, change);
+        let saved = self.send(opened, plan).await.map(drop);
+        if news.told.is_empty() {
+            return saved;
+        }
+        saved.map_err(|error| CalendarError::ToldOnly(Box::new(error)))
     }
 
     /// Changes an event, or some of its repeats, to `changed`. `shown` is the
@@ -161,8 +223,7 @@ impl Calendars {
             // It doesn't repeat.
             let mut whole = changed;
             carry(&mut whole, &known.read.event);
-            plan.changes.push(self.update(&opened, &known, &whole)?);
-            self.send(&mut opened, plan).await?;
+            self.update_told(&mut opened, &known, whole, plan).await?;
             return Ok(known.raw.id);
         };
         let original = &parent.read.event;
@@ -179,23 +240,35 @@ impl Calendars {
             changed.repeat.clone_from(&original.repeat);
         }
         let mut result = known.raw.id.clone();
-        let mut made_new = false;
         match scope {
             Scope::This if known.read.event.replaces.is_some() => {
                 let mut whole = changed;
                 carry(&mut whole, &known.read.event);
-                plan.changes.push(self.update(&opened, &known, &whole)?);
+                self.update_told(&mut opened, &known, whole, plan).await?;
+                return Ok(result);
             }
             Scope::This => {
-                let single = change_one(original, &one, changed);
+                let mut single = change_one(original, &one, changed);
                 check(&single)?;
-                plan.changes.push(self.creation(&opened, &single)?);
-                made_new = true;
+                let mut before = single_of(original, &one);
+                before.sequence = Some(original.sequence.unwrap_or(0));
+                self.settle_people(&opened, &mut single, Some(&before))
+                    .await?;
+                count(&mut single, &before);
+                let news = self.news(Some(&before), Some(&single), true).await?;
                 if original.sequence.is_none() {
                     let mut counted = original.clone();
                     counted.sequence = Some(0);
-                    plan.changes.push(self.update(&opened, parent, &counted)?);
+                    let change = self.update(&opened, parent, &counted, None)?;
+                    plan.changes.push(change);
+                    self.send(&mut opened, plan).await?;
                 }
+                return self
+                    .create_told(&mut opened, Some(&before), &single, &news)
+                    .await;
+            }
+            Scope::Later if original.has_people() || !changed.people.is_empty() => {
+                return Err(CalendarError::NotOnlyLater);
             }
             Scope::Later => {
                 let uid = later_uid(&original.uid, one.start);
@@ -204,29 +277,31 @@ impl Calendars {
                 let before = end_before(original, &one).ok_or(CalendarError::NoEvent)?;
                 // First what is new, so that nothing is lost if it is refused.
                 plan.changes.push(self.creation(&opened, &later)?);
-                made_new = true;
-                plan.changes.push(self.update(&opened, parent, &before)?);
+                let change = self.update(&opened, parent, &before, None)?;
+                plan.changes.push(change);
                 delete_from(&mut plan, &family.singles, Some(one.start));
             }
             Scope::All => {
                 let (all, keeps) = change_all(original, &one, changed);
                 check(&all)?;
-                plan.changes.push(self.update(&opened, parent, &all)?);
                 if !keeps {
                     delete_from(&mut plan, &family.singles, None);
                 }
-                result = parent.raw.id.clone();
+                self.update_told(&mut opened, parent, all, plan).await?;
+                return Ok(parent.raw.id.clone());
             }
         }
         let made = self.send(&mut opened, plan).await?;
-        if made_new && let Some(new) = made.into_iter().next().flatten() {
+        if let Some(new) = made.into_iter().next().flatten() {
             result = new;
         }
         Ok(result)
     }
 
-    /// Deletes an event, or some of its repeats. `shown` is the start of the
-    /// repeat that the user chose, as they saw it.
+    /// Deletes an event, or some of its repeats, and tells its people. An
+    /// invitation goes as a whole, and who said that they come tells the
+    /// organizer that they don't. `shown` is the start of the repeat that the
+    /// user chose, as they saw it.
     pub async fn delete(
         &self,
         id: &CalendarId,
@@ -236,9 +311,13 @@ impl Calendars {
     ) -> Result<(), CalendarError> {
         let opened = self.opened(id).await?;
         let mut opened = opened.lock().await;
-        let (known, family) = self.fresh(&mut opened, event).await?;
+        let (known, family) = self.family_of(&mut opened, event).await?;
         let mut plan = Plan::default();
+        if let Role::Guest(answer) = known.read.role {
+            return self.leave(&mut opened, &known, &family, answer).await;
+        }
         let Some(parent) = family.parent.as_ref().filter(|_| repeats(&known)) else {
+            self.call_off(&opened, &known, &known.read.event).await?;
             plan.delete(&known.raw.id, false);
             self.send(&mut opened, plan).await?;
             return Ok(());
@@ -256,23 +335,82 @@ impl Calendars {
                 let mut without = original.clone();
                 without.except.push(one.start);
                 without.stamp = Utc::now();
-                plan.changes.push(self.update(&opened, parent, &without)?);
+                let single = known.read.event.replaces.is_some();
+                let gone = if single {
+                    known.read.event.clone()
+                } else {
+                    single_of(original, &one)
+                };
+                let news = self.call_off(&opened, &known, &gone).await?;
+                let mut change = self.update(&opened, parent, &without, None)?;
+                let is_new = !single || known.raw.is_personal_single_edit;
+                if let EventSync::Update { event, .. } = &mut change
+                    && is_new
+                    && !news.told.withdrawn.is_empty()
+                {
+                    let part = parts::cancelled(&gone, self.signer(&opened)?)?;
+                    event.cancelled_occurrence_content = part;
+                }
+                plan.changes.push(change);
                 if known.read.event.replaces.is_some() {
                     plan.delete(&known.raw.id, false);
                 }
             }
+            Scope::Later if original.has_people() => {
+                return Err(CalendarError::NotOnlyLater);
+            }
             Scope::Later => {
                 let before = end_before(original, &one).ok_or(CalendarError::NoEvent)?;
-                plan.changes.push(self.update(&opened, parent, &before)?);
+                let change = self.update(&opened, parent, &before, None)?;
+                plan.changes.push(change);
                 delete_from(&mut plan, &family.singles, Some(one.start));
             }
             Scope::All => {
+                self.call_off(&opened, parent, original).await?;
                 delete_from(&mut plan, &family.singles, None);
                 plan.delete(&parent.raw.id, false);
             }
         }
         self.send(&mut opened, plan).await?;
         Ok(())
+    }
+
+    /// Tells the people of an event that it won't take place.
+    async fn call_off(
+        &self,
+        opened: &Opened,
+        known: &Known,
+        event: &Event,
+    ) -> Result<News, CalendarError> {
+        let news = self.news(Some(event), None, false).await?;
+        if !news.told.is_empty() {
+            let keys = opened.event_keys(&known.raw, &self.account)?;
+            let shared = (&known.raw, &keys.shared);
+            self.tell(opened, &news, Some(event), None, shared).await?;
+        }
+        Ok(news)
+    }
+
+    /// Deletes an invitation. Whoever said that they come takes that back.
+    async fn leave(
+        &self,
+        opened: &mut Opened,
+        known: &Known,
+        family: &Family,
+        answer: Answer,
+    ) -> Result<(), CalendarError> {
+        let whole = family.parent.as_ref().unwrap_or(known);
+        let event = &whole.read.event;
+        let said_yes = matches!(answer, Answer::Yes | Answer::Maybe);
+        if said_yes && !event.is_over() && !event.cancelled {
+            self.answer_known(opened, whole, Answer::No).await?;
+        }
+        let mut plan = Plan::default();
+        delete_from(&mut plan, &family.singles, None);
+        if let Some(parent) = &family.parent {
+            plan.delete(&parent.raw.id, false);
+        }
+        self.send(opened, plan).await.map(drop)
     }
 
     /// Moves an event with all its repeats to another calendar of the account.
@@ -294,15 +432,26 @@ impl Calendars {
             let target = target.lock().await;
             (source.lock().await, target)
         };
-        let (known, family) = self.fresh(&mut source, event).await?;
+        let (known, family) = self.family_of(&mut source, event).await?;
+        let is_guest = matches!(known.read.role, Role::Guest(_));
+        if is_guest && !family.singles.is_empty() {
+            // They can't be made again: they are the organizer's.
+            return Err(CalendarError::PartOfSeries);
+        }
         let mut arrive = Plan::default();
         if let Some(one) = &family.parent {
             let keys = source.event_keys(&one.raw, &self.account)?;
             let signer = self.signer(&target)?;
             let mut stamped = one.read.event.clone();
             stamped.stamp = Utc::now();
-            let mut content = parts::write(&stamped, Some(&keys), target.key(), true, signer)?;
-            content.is_organizer = Some(1);
+            let mut content = if is_guest {
+                parts::write_own(&stamped, &keys, target.key(), signer)?
+            } else {
+                let mut content =
+                    parts::write(&stamped, Some(&keys), target.key(), true, signer, None)?;
+                content.is_organizer = Some(1);
+                content
+            };
             content.is_breaking_change = Some(0);
             content.moved_from = Some(MovedEvent {
                 source_calendar_id: from.clone(),
@@ -352,9 +501,23 @@ impl Calendars {
         made.ok_or_else(|| ApiError::Decode("the moved event is missing".to_owned()).into())
     }
 
-    /// Reads an event again with its family, and checks that the user may
-    /// change it and saw it as it is.
+    /// The same as [`Self::family_of`], for an event that is the user's to
+    /// change.
     async fn fresh(
+        &self,
+        opened: &mut Opened,
+        id: &CalendarEventId,
+    ) -> Result<(Known, Family), CalendarError> {
+        let (known, family) = self.family_of(opened, id).await?;
+        match known.read.role {
+            Role::Alone | Role::Host => Ok((known, family)),
+            Role::Guest(_) | Role::Onlooker => Err(CalendarError::NotHost),
+        }
+    }
+
+    /// Reads an event again with its family, and checks that the calendar can
+    /// be changed and that the user saw it as it is.
+    async fn family_of(
         &self,
         opened: &mut Opened,
         id: &CalendarEventId,
@@ -382,8 +545,8 @@ impl Calendars {
         };
         for id in ids {
             let one = opened.events[&id].clone();
-            if one.read.event.has_people() {
-                return Err(CalendarError::HasPeople);
+            if one.read.role == Role::Onlooker {
+                return Err(CalendarError::NotHost);
             }
             if let Some(reason) = one.read.unreadable {
                 return Err(CalendarError::Unreadable(reason));
@@ -411,7 +574,7 @@ impl Calendars {
         if !opened.writable {
             return Err(CalendarError::ReadOnly);
         }
-        let content = parts::write(event, None, opened.key(), true, self.signer(opened)?)?;
+        let content = parts::write(event, None, opened.key(), true, self.signer(opened)?, None)?;
         Ok(EventSync::Create {
             overwrite: Some(0),
             event: Box::new(content),
@@ -423,12 +586,16 @@ impl Calendars {
         opened: &Opened,
         known: &Known,
         event: &Event,
+        news: Option<&News>,
     ) -> Result<EventSync, CalendarError> {
         let keys = opened.event_keys(&known.raw, &self.account)?;
         let signer = self.signer(opened)?;
-        let mut content = parts::write(event, Some(&keys), opened.key(), false, signer)?;
+        let mut content = parts::write(event, Some(&keys), opened.key(), false, signer, news)?;
         content.is_organizer = Some(1);
         content.is_breaking_change = Some(0);
+        // It stays the user's own until its people are told of a change.
+        content.is_personal_single_edit =
+            known.raw.is_personal_single_edit && news.is_none_or(|news| news.told.is_empty());
         Ok(EventSync::Update {
             id: known.raw.id.clone(),
             event: Box::new(content),
@@ -490,6 +657,25 @@ impl Calendars {
 /// Whether an event is one of several repeats.
 fn repeats(known: &Known) -> bool {
     known.read.event.repeat.is_some() || known.read.event.replaces.is_some()
+}
+
+/// One repeat of an event, as an event of its own.
+fn single_of(event: &Event, one: &Occurrence) -> Event {
+    let mut single = event.clone();
+    (single.start, single.end) = (one.start, one.end);
+    single.replaces = Some(one.start);
+    single.repeat = None;
+    single.except.clear();
+    single
+}
+
+/// Counts a change of an event with other people. Their calendars ask them
+/// again when the count goes up, so it does only for other times.
+fn count(changed: &mut Event, before: &Event) {
+    if changed.has_people() {
+        let again = u32::from(is_at_other_times(before, changed));
+        changed.sequence = Some(before.sequence.unwrap_or(0) + again);
+    }
 }
 
 /// What the user doesn't change about an event, and its count of changes.

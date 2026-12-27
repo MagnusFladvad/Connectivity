@@ -7,6 +7,7 @@
 mod alert;
 mod event;
 mod file;
+mod invite;
 mod moment;
 mod repeat;
 mod series;
@@ -15,8 +16,9 @@ mod zones;
 
 pub use alert::{Alert, By};
 pub use chrono_tz::{TZ_VARIANTS, Tz};
-pub use event::{Answer, Event, Person};
+pub use event::{Answer, Event, Person, Role};
 pub use file::{CalendarFile, Skipped, read_file, write_file};
+pub use invite::{Letter, Told, concerns_people, is_at_other_times};
 pub use moment::Moment;
 pub use repeat::{Ends, Every, Repeat, WeekdayOf};
 pub use series::{

@@ -8,9 +8,10 @@ use chrono::NaiveDate;
 use proton_api::{ApiClient, ApiError, Calendar, CalendarEvent, CalendarEventId, CalendarId};
 use proton_auth::AccountKeys;
 use proton_crypto::{PublicKey, import_public_key};
+use proton_mail::Mailbox;
 
-use crate::CalendarError;
 use crate::opened::Opened;
+use crate::{CalendarError, Role};
 
 /// Something that takes place: an event, or one repeat of it.
 #[derive(Clone, Debug)]
@@ -25,6 +26,8 @@ pub struct Found {
     pub unreadable: Option<String>,
     /// Why it may not be from whom it says.
     pub doubt: Option<String>,
+    /// Who the user is in it.
+    pub role: Role,
 }
 
 /// The public keys of people whose events are in the account's calendars.
@@ -82,6 +85,8 @@ pub struct Calendars {
     pub(crate) api: Arc<ApiClient>,
     pub(crate) account: AccountKeys,
     pub(crate) signers: Signers,
+    /// Sends the emails to the people of events.
+    pub(crate) mail: Mailbox,
     pub(crate) list: tokio::sync::Mutex<Option<Arc<Vec<Calendar>>>>,
     open: Mutex<Shelf>,
 }
@@ -91,6 +96,7 @@ impl Calendars {
     #[must_use]
     pub fn new(api: Arc<ApiClient>, account: AccountKeys) -> Self {
         Self {
+            mail: Mailbox::new(api.clone(), account.clone()),
             api,
             account,
             signers: Signers::default(),

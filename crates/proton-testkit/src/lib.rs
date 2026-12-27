@@ -29,6 +29,27 @@ pub use receiver::{Received, Receiver, receiver_address};
 
 const VARIABLE: &str = "CONNECTIVITY_TEST_ACCOUNT";
 
+/// The addresses that may get emails from the tests, as somebody agreed to.
+///
+/// # Panics
+///
+/// If `CONNECTIVITY_TEST_GUESTS` is not set.
+#[must_use]
+pub fn test_guests() -> Vec<String> {
+    const GUESTS: &str = "CONNECTIVITY_TEST_GUESTS";
+    let guests = std::env::var(GUESTS).unwrap_or_default();
+    let guests = guests.split(',').map(str::trim);
+    let guests: Vec<String> = guests
+        .filter(|guest| !guest.is_empty())
+        .map(ToOwned::to_owned)
+        .collect();
+    assert!(
+        !guests.is_empty(),
+        "set {GUESTS} to the addresses that may get test emails"
+    );
+    guests
+}
+
 /// The test account, as an app sees it.
 pub struct TestAccount {
     /// The accounts, as the app that asked.
