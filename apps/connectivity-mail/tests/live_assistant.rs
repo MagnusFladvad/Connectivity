@@ -77,10 +77,14 @@ async fn an_assistant_writes_reads_and_sorts() {
             assert!(std::path::Path::new(saved["saved_as"].as_str().expect("a path")).exists());
         }
 
-        let reply = s.named("Reply");
-        let says = json!({ "answer_to": mail, "subject": reply, "to": [me], "text": "Yes" });
+        // With a subject of its own, an answer may not count as one.
+        let reply = format!("Re: {subject}");
+        let says = json!({ "answer_to": mail, "to": [me], "text": "Yes" });
         let draft = does(tools, "write_draft", says).await["draft"].clone();
         let together = does(tools, "list_conversation", json!({ "mail": mail })).await;
+        for one in together["mails"].as_array().expect("a list") {
+            println!("ANSWER in the conversation: {}", one["subject"]);
+        }
         assert_eq!(with(&together, "mails", "subject", &reply).len(), 1);
         does(tools, "discard_draft", json!({ "draft": draft })).await;
         assert_eq!(s.find(Role::Drafts, &reply).await, None);

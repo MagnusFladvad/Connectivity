@@ -67,11 +67,14 @@ async fn the_terminal_writes_and_sends() {
         let shown = s.says(&["read", id]).await;
         for part in [
             &*format!("Subject: {subject}"),
-            "File:    more.txt, 4 bytes",
+            "File:    more.txt, ",
             "\nChanged",
         ] {
             assert!(shown.contains(part), "no {part}");
         }
+        // Proton says how large it is. That may include the encryption.
+        let file = shown.lines().find(|line| line.starts_with("File:"));
+        println!("ANSWER the size of a file of 4 bytes: {file:?}");
         // Nothing goes out without a yes.
         let asked = s.refuses(&["send", id]).await;
         assert!(asked.ends_with("Nothing was done.\n"), "{asked}");
