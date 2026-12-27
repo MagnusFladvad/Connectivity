@@ -11,13 +11,15 @@ Google is in Mail only, as Gmail. Its calendar, contacts, tasks, notes, files an
 Every app can hold several accounts for each service. The sketches use two for each.
 
 - **See:** each app opens with everything from all accounts together. The sidebar lists every account, and a menu above the list narrows it to one. Drive opens the default account instead, because folders from different accounts do not mix well. It has combined views for recent, shared and deleted files.
-- **Tell apart:** each item carries its account's name and service, such as "jo@example.org (Proton)", or "Work (Proton)" once the user has named it. The user can change the name in Connectivity.
+- **Tell apart:** each item carries its account's name and service, such as "jo@example.org (Proton)", or "Work (Proton)" once the user has named it. The user can change the name in Connectivity. Some sketches still show older names, such as "Proton Work".
 - **Create:** a new message, event, contact, task, note, upload or album shows which account it goes to, and the user can change it. Connectivity holds the default for each app. A reply uses the address that received the mail.
 - **Move:** something can be copied or moved to another account. The app first says what would be lost, because the services differ.
 - **Settings:** they belong to one account at a time.
 - **Problems:** when one account fails, the others keep working.
 
 ## Options differ between services
+
+The apps are made without knowing which services will be connected. For every feature, ask if any account could have it. If not, it belongs to the service, and the app shows it only for accounts that have it.
 
 - A menu or panel shows only the options that the item's own account has. When items from several accounts are selected, it shows only what all of them have.
 - The sketches named "for each service" put the options of the services next to each other. They are an overview for building the apps, not views in the apps.
@@ -119,7 +121,10 @@ A service can block an account when an app's calls look wrong to it. When there 
 
 ## Mail
 
-Proton, iCloud, Gmail and Outlook.
+The same pages for every service. Proton, iCloud, Google and Microsoft are examples.
+
+- An account is written as its address and its service, everywhere it can be mixed up with another.
+- The app asks what the account's service offers, and leaves out what it does not have. The same thing has the same name and place for every service.
 
 ### Read and sort mail
 
@@ -139,47 +144,25 @@ Proton, iCloud, Gmail and Outlook.
 
 ![Search and newsletters, dark](dark/mail-3-search-newsletters.png)
 
-### Message options for each service
+### What every account has, and what a service may add
 
-![Message options for each service, light](light/mail-4-message-options.png)
+An overview for building the app. [features.md](features.md#mail) says which service has what.
 
-![Message options for each service, dark](dark/mail-4-message-options.png)
+![What every account has, and what a service may add, light](light/mail-4-options.png)
 
-### Writing, view and filter options for each service
+![What every account has, and what a service may add, dark](dark/mail-4-options.png)
 
-![Writing, view and filter options for each service, light](light/mail-5-writing-options.png)
+### Settings of an account
 
-![Writing, view and filter options for each service, dark](dark/mail-5-writing-options.png)
+![Settings of an account, light](light/mail-5-settings.png)
 
-### Settings: Proton
-
-![Settings: Proton, light](light/mail-6-settings-proton.png)
-
-![Settings: Proton, dark](dark/mail-6-settings-proton.png)
-
-### Settings: iCloud
-
-![Settings: iCloud, light](light/mail-7-settings-icloud.png)
-
-![Settings: iCloud, dark](dark/mail-7-settings-icloud.png)
-
-### Settings: Gmail
-
-![Settings: Gmail, light](light/mail-8-settings-gmail.png)
-
-![Settings: Gmail, dark](dark/mail-8-settings-gmail.png)
-
-### Settings: Outlook
-
-![Settings: Outlook, light](light/mail-9-settings-outlook.png)
-
-![Settings: Outlook, dark](dark/mail-9-settings-outlook.png)
+![Settings of an account, dark](dark/mail-5-settings.png)
 
 ### When something breaks
 
-![When something breaks, light](light/mail-10-problems.png)
+![When something breaks, light](light/mail-6-problems.png)
 
-![When something breaks, dark](dark/mail-10-problems.png)
+![When something breaks, dark](dark/mail-6-problems.png)
 
 ## Calendar
 

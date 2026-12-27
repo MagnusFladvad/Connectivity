@@ -144,9 +144,18 @@ pub struct Address {
     /// The name the user gave it, shown to others.
     #[serde(default)]
     pub display_name: Option<String>,
+    /// What goes under its mails (HTML).
+    #[serde(default)]
+    pub signature: Option<String>,
     /// 1 enabled, 0 disabled.
     #[serde(default)]
     pub status: u8,
+    /// Whether it can receive mail.
+    #[serde(default)]
+    pub receive: u8,
+    /// Whether it can send mail.
+    #[serde(default)]
+    pub send: u8,
     /// The address's keys.
     #[serde(default)]
     pub keys: Vec<AddressKey>,
@@ -173,6 +182,76 @@ pub struct PublicAddressKey {
     /// Key flags.
     #[serde(default)]
     pub flags: u8,
+}
+
+/// Someone's public keys, for writing to them.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct MailKeys {
+    #[serde(deserialize_with = "crate::mail::or_default")]
+    address: KeyList,
+    #[serde(rename = "CatchAll")]
+    catch_all: Option<KeyList>,
+    unverified: Option<KeyList>,
+    /// Whether mail to them goes to Proton's servers.
+    #[serde(rename = "ProtonMX")]
+    pub proton_mx: bool,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+struct KeyList {
+    keys: Vec<MailKey>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+struct MailKey {
+    public_key: String,
+    flags: u8,
+    /// Where Proton has it from: 0 is Proton itself.
+    source: u8,
+}
+
+impl MailKeys {
+    /// Key flag: may encrypt.
+    const MAY_ENCRYPT: u8 = 1 << 1;
+    /// Key flag: not for mail, as on accounts that only use other apps.
+    const NOT_FOR_MAIL: u8 = 1 << 2;
+
+    fn usable(keys: &KeyList, internal: bool) -> Option<&str> {
+        let mut keys = keys.keys.iter();
+        let found = keys.find(|key| {
+            key.flags & Self::MAY_ENCRYPT != 0
+                && key.flags & Self::NOT_FOR_MAIL == 0
+                && (key.source == 0) == internal
+        });
+        found.map(|key| &*key.public_key)
+    }
+
+    /// The key of a Proton account that gets mail at this address.
+    #[must_use]
+    pub fn proton(&self) -> Option<&str> {
+        let catch_all = self.catch_all.as_ref();
+        Self::usable(&self.address, true)
+            .or_else(|| catch_all.and_then(|keys| Self::usable(keys, true)))
+    }
+
+    /// Every key of that Proton account that mail can be encrypted to.
+    pub fn all_proton(&self) -> impl Iterator<Item = &str> {
+        let lists = std::iter::once(&self.address).chain(self.catch_all.as_ref());
+        lists
+            .flat_map(|list| &list.keys)
+            .filter(|key| key.source == 0 && key.flags & Self::MAY_ENCRYPT != 0)
+            .map(|key| &*key.public_key)
+    }
+
+    /// A key that someone elsewhere published (WKD or a key server).
+    #[must_use]
+    pub fn elsewhere(&self) -> Option<&str> {
+        let published = self.unverified.as_ref();
+        published.and_then(|keys| Self::usable(keys, false))
+    }
 }
 
 #[derive(Deserialize)]
@@ -254,6 +333,13 @@ impl ApiClient {
         Ok(keys)
     }
 
+    /// `GET core/v4/keys/all?Email=…`: the keys to encrypt a mail to someone
+    /// with. Never cached, as keys change.
+    pub async fn mail_keys(&self, email: &str) -> Result<MailKeys, ApiError> {
+        let path = format!("core/v4/keys/all?Email={}", query_escape(email));
+        self.get(&path).await
+    }
+
     /// The same call, for the key to encrypt to when sharing with someone:
     /// `None` if they have no Proton account. Never cached, as keys change.
     pub async fn sharing_key(&self, email: &str) -> Result<Option<PublicAddressKey>, ApiError> {
@@ -274,7 +360,7 @@ impl ApiClient {
 }
 
 /// Percent-encodes a query value.
-fn query_escape(value: &str) -> String {
+pub(crate) fn query_escape(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     for byte in value.bytes() {
         if byte.is_ascii_alphanumeric() || b"-_.~".contains(&byte) {
@@ -284,4 +370,37 @@ fn query_escape(value: &str) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn keys(answer: serde_json::Value) -> MailKeys {
+        serde_json::from_value(answer).expect("reads")
+    }
+
+    fn key(name: &str, flags: u8, source: u8) -> serde_json::Value {
+        json!({ "PublicKey": name, "Flags": flags, "Source": source, "Primary": 1 })
+    }
+
+    #[test]
+    fn a_mail_is_encrypted_only_with_keys_for_mail() {
+        let proton = keys(
+            json!({ "Code": 1000, "ProtonMX": true, "Unverified": { "Keys": [] },
+            "Address": { "Keys": [key("old", 1, 0), key("now", 3, 0)] } }),
+        );
+        assert_eq!((proton.proton(), proton.elsewhere()), (Some("now"), None));
+        let only_drive = keys(json!({ "Address": { "Keys": [key("drive", 7, 0)] } }));
+        assert_eq!(only_drive.proton(), None);
+        let elsewhere = keys(json!({ "Address": { "Keys": [] }, "CatchAll": null,
+            "Unverified": { "Keys": [key("wkd", 3, 1)] } }));
+        assert_eq!(
+            (elsewhere.proton(), elsewhere.elsewhere()),
+            (None, Some("wkd"))
+        );
+        let nothing = keys(json!({ "Address": null, "Unverified": null }));
+        assert_eq!((nothing.proton(), nothing.elsewhere()), (None, None));
+    }
 }

@@ -1,7 +1,7 @@
 //! What the window and the web page's own routes share.
 
 use std::collections::HashMap;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use tempfile::TempDir;
@@ -125,16 +125,6 @@ fn temporary(folder: &Path, name: &str) -> Result<TempDir, Problem> {
     Ok(tempfile::Builder::new().prefix("").tempdir_in(parent)?)
 }
 
-/// Where a file from a browser goes in `folder`: only ever inside it.
-#[must_use]
-pub(crate) fn inside(folder: &Path, relative: &str) -> Option<PathBuf> {
-    let relative = Path::new(relative);
-    let safe = relative
-        .components()
-        .all(|part| matches!(part, Component::Normal(_)));
-    (safe && relative.file_name().is_some()).then(|| folder.join(relative))
-}
-
 impl Ready {
     /// Downloads a copy of a file to look at in another program. The copy
     /// can't be changed, because changes to it would be lost.
@@ -211,21 +201,4 @@ fn add(zip: &mut zip::ZipWriter<std::fs::File>, folder: &Path, under: &str) -> R
         }
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_browser_writes_only_in_its_folder() {
-        let folder = Path::new("/tmp/x");
-        assert_eq!(
-            inside(folder, "Trip/a.txt"),
-            Some(folder.join("Trip/a.txt"))
-        );
-        for bad in ["", "/etc/passwd", "../a", "Trip/../../a", "./a"] {
-            assert_eq!(inside(folder, bad), None, "{bad}");
-        }
-    }
 }

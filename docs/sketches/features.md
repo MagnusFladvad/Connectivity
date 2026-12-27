@@ -27,7 +27,7 @@ The steps of signing in happen in the browser, so the sketch only names them. **
 | ☑ | Default account for each app | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Default account for each app](README.md#default-account-for-each-app) |
 | ☑ | Copy or move something to another account, with a warning about what is lost | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Create or edit an event](README.md#create-or-edit-an-event) |
 | ☑ | Actions for a mixed selection: only those that every account has | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Read and sort mail](README.md#read-and-sort-mail) |
-| ☑ | Settings for one account at a time | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Settings: Proton](README.md#settings-proton) |
+| ☑ | Settings for one account at a time | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Settings of an account](README.md#settings-of-an-account) |
 | ☑ | One account can fail while the others keep working | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [When something breaks](README.md#when-something-breaks) |
 | ☑ | Open the same item or view on the service's web page, in the right account | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [When something breaks](README.md#when-something-breaks) |
 | ☑ | Offer the web page when something breaks | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [When something breaks](README.md#when-something-breaks) |
@@ -98,6 +98,8 @@ The steps of signing in happen in the browser, so the sketch only names them. **
 
 ## Mail
 
+Mail's sketches are the same for every service, so an option that the services name differently is drawn once. VIP and favorites, for example, are "Favorite senders". The settings sketch shows the groups and the most common settings. For the other settings, ☑ means that they have a group to go in.
+
 | | Feature | Proton | iCloud | Google | Microsoft | Drawn in |
 |---|---|---|---|---|---|---|
 | ☑ | Inbox, Drafts, Sent and Trash | Yes | Yes | Yes | Yes | [Read and sort mail](README.md#read-and-sort-mail) |
@@ -126,39 +128,39 @@ The steps of signing in happen in the browser, so the sketch only names them. **
 | ☑ | Newsletters: report a mistake | Yes |  |  |  | [Search and newsletters](README.md#search-and-newsletters) |
 | ☑ | Mark as unread | Yes | Yes | Yes | Yes | [Read and sort mail](README.md#read-and-sort-mail) |
 | ☑ | Star | Yes |  | Yes |  | [Read and sort mail](README.md#read-and-sort-mail) |
-| ☑ | Choose star type |  |  | Yes |  | [Message options for each service](README.md#message-options-for-each-service) |
-| ☑ | Flag |  | Yes |  | Yes | [Message options for each service](README.md#message-options-for-each-service) |
-| ☑ | Mark as important |  |  | Yes |  | [Message options for each service](README.md#message-options-for-each-service) |
-| ☑ | Pin to top |  |  |  | Yes | [Message options for each service](README.md#message-options-for-each-service) |
-| ☑ | Snooze | Yes, paid |  | Yes | Yes | [Read and sort mail](README.md#read-and-sort-mail) |
-| ☑ | Remind me to reply |  | Yes |  |  | [Message options for each service](README.md#message-options-for-each-service) |
-| ☑ | Mute conversation |  |  | Yes |  | [Message options for each service](README.md#message-options-for-each-service) |
-| ☑ | Ignore conversation |  |  |  | Yes | [Message options for each service](README.md#message-options-for-each-service) |
+| ☑ | Choose star type |  |  | Yes |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Flag |  | Yes |  | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Mark as important |  |  | Yes |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Pin to top |  |  |  | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Snooze | Yes |  | Yes | Yes | [Read and sort mail](README.md#read-and-sort-mail) |
+| ☑ | Remind me to reply |  | Yes |  |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Mute conversation |  |  | Yes |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Ignore conversation |  |  |  | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
 | ☑ | Add label | Yes |  | Yes |  | [Read and sort mail](README.md#read-and-sort-mail) |
-| ☑ | Categorize |  |  |  | Yes | [Message options for each service](README.md#message-options-for-each-service) |
+| ☑ | Categorize |  |  |  | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
 | ☑ | Move to category | Yes, not confirmed | Yes | Yes, not confirmed |  | [Read and sort mail](README.md#read-and-sort-mail) |
 | ☑ | Move to a folder or label | Yes | Yes | Yes | Yes | [Read and sort mail](README.md#read-and-sort-mail) |
 | ☑ | Archive | Yes | Yes | Yes | Yes | [Read and sort mail](README.md#read-and-sort-mail) |
-| ☑ | Sweep mail from sender |  |  |  | Yes | [Message options for each service](README.md#message-options-for-each-service) |
+| ☑ | Sweep mail from sender |  |  |  | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
 | ☑ | Move to spam or junk | Yes | Yes | Yes | Yes | [Read and sort mail](README.md#read-and-sort-mail) |
 | ☑ | Block sender | Yes | Yes, not confirmed | Yes | Yes | [Read and sort mail](README.md#read-and-sort-mail) |
 | ☑ | Report phishing | Yes |  | Yes, not confirmed | Yes | [Read and sort mail](README.md#read-and-sort-mail) |
-| ☑ | Add sender to VIP |  | Yes |  |  | [Message options for each service](README.md#message-options-for-each-service) |
-| ☑ | Add sender to favorites |  |  |  | Yes | [Message options for each service](README.md#message-options-for-each-service) |
+| ☑ | Add sender to VIP |  | Yes |  |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Add sender to favorites |  |  |  | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
 | ☑ | Save sender to contacts | Yes | Yes | Yes, not confirmed | Yes | [Read and sort mail](README.md#read-and-sort-mail) |
-| ☑ | Find mail from sender |  |  | Yes |  | [Message options for each service](README.md#message-options-for-each-service) |
-| ☑ | Add to tasks |  |  | Yes |  | [Message options for each service](README.md#message-options-for-each-service) |
-| ☑ | Create event |  |  | Yes |  | [Message options for each service](README.md#message-options-for-each-service) |
+| ☑ | Find mail from sender |  |  | Yes |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Add to tasks |  |  | Yes |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Create event |  |  | Yes |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
 | ☑ | Filter messages like this | Yes, not confirmed |  | Yes |  | [Read and sort mail](README.md#read-and-sort-mail) |
-| ☑ | Create rule |  |  |  | Yes, not confirmed | [Message options for each service](README.md#message-options-for-each-service) |
-| ☑ | Forward as attachment |  |  | Yes | Yes, not confirmed | [Message options for each service](README.md#message-options-for-each-service) |
-| ☑ | Forward whole conversation |  |  | Yes |  | [Message options for each service](README.md#message-options-for-each-service) |
-| ☑ | Clean up conversation |  |  |  | Yes | [Message options for each service](README.md#message-options-for-each-service) |
-| ☑ | React with an emoji |  |  |  | Yes | [Message options for each service](README.md#message-options-for-each-service) |
-| ☑ | Read aloud or in Immersive Reader |  |  |  | Yes | [Message options for each service](README.md#message-options-for-each-service) |
-| ☑ | Take back a sent message |  |  |  | Yes, not confirmed | [Message options for each service](README.md#message-options-for-each-service) |
-| ☑ | Open in new window |  |  | Yes | Yes, not confirmed | [Message options for each service](README.md#message-options-for-each-service) |
-| ☑ | Undo last action |  |  | Yes |  | [Message options for each service](README.md#message-options-for-each-service) |
+| ☑ | Create rule |  |  |  | Yes, not confirmed | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Forward as attachment |  |  | Yes | Yes, not confirmed | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Forward whole conversation |  |  | Yes |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Clean up conversation |  |  |  | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | React with an emoji |  |  |  | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Read aloud or in Immersive Reader |  |  |  | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Take back a sent message |  |  |  | Yes, not confirmed | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Open in new window |  |  | Yes | Yes, not confirmed | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Undo last action |  |  | Yes |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
 | ☑ | Print | Yes, not confirmed | Yes | Yes, not confirmed | Yes | [Read and sort mail](README.md#read-and-sort-mail) |
 | ☑ | View headers | Yes | Yes | Yes, not confirmed | Yes, not confirmed | [Read and sort mail](README.md#read-and-sort-mail) |
 | ☑ | Download headers | Yes |  |  |  | [Read and sort mail](README.md#read-and-sort-mail) |
@@ -166,191 +168,191 @@ The steps of signing in happen in the browser, so the sketch only names them. **
 | ☑ | Download message | Yes, not confirmed |  | Yes | Yes, not confirmed | [Read and sort mail](README.md#read-and-sort-mail) |
 | ☑ | Delete | Yes | Yes | Yes | Yes | [Read and sort mail](README.md#read-and-sort-mail) |
 | ☑ | Delete forever | Yes | Yes | Yes | Yes, not confirmed | [Read and sort mail](README.md#read-and-sort-mail) |
-| ☑ | Load blocked images | Yes | Yes | Yes, not confirmed | Yes, not confirmed | [Message options for each service](README.md#message-options-for-each-service) |
-| ☑ | See blocked trackers | Yes | Yes |  |  | [Message options for each service](README.md#message-options-for-each-service) |
-| ☑ | Unsubscribe | Yes | Yes, not confirmed | Yes | Yes, not confirmed | [Message options for each service](README.md#message-options-for-each-service) |
-| ☑ | Answer invitation | Yes | Yes | Yes, not confirmed | Yes | [Message options for each service](README.md#message-options-for-each-service) |
-| ☑ | Send read receipt | Yes |  |  | Yes | [Message options for each service](README.md#message-options-for-each-service) |
-| ☑ | Preview or download files | Yes | Yes | Yes | Yes | [Message options for each service](README.md#message-options-for-each-service) |
-| ☑ | Save file to Google Drive |  |  | Yes |  | [Message options for each service](README.md#message-options-for-each-service) |
-| ☑ | Save file to OneDrive |  |  |  | Yes, not confirmed | [Message options for each service](README.md#message-options-for-each-service) |
-| ☑ | Sender could not be verified | Yes |  |  |  | [Message options for each service](README.md#message-options-for-each-service) |
-| ☑ | See encryption status | Yes |  |  |  | [Message options for each service](README.md#message-options-for-each-service) |
-| ☑ | Trust sender's key | Yes |  |  |  | [Message options for each service](README.md#message-options-for-each-service) |
-| ☑ | Message with an end date | Yes |  | Yes |  | [Message options for each service](README.md#message-options-for-each-service) |
-| ☑ | Track packages and purchases |  |  | Yes |  | [Message options for each service](README.md#message-options-for-each-service) |
-| ☑ | Summary cards and quick actions |  |  | Yes |  | [Message options for each service](README.md#message-options-for-each-service) |
-| ☑ | Choose sender address | Yes | Yes | Yes | Yes | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Cc and Bcc | Yes | Yes | Yes | Yes | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Attach files | Yes | Yes | Yes | Yes | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Insert from Google Drive |  |  | Yes |  | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Insert link from OneDrive |  |  |  | Yes | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Signature | Yes | Yes | Yes | Yes | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Choose between signatures |  |  | Yes | Yes, not confirmed | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Plain text | Yes |  | Yes, not confirmed | Yes, not confirmed | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Right to left text | Yes |  |  |  | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Send later | Yes, paid |  | Yes | Yes | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Undo send | Yes | Yes, not confirmed | Yes | Yes, not confirmed | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Password for other readers | Yes |  |  |  | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Delete after a set time | Yes |  |  |  | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Confidential mode with end date and code |  |  | Yes |  | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Encrypt and stop forwarding |  |  |  | Yes, paid | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Ask for a read receipt | Yes |  | Yes, not confirmed | Yes | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Ask for a delivery receipt |  |  |  | Yes | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | High or low importance |  |  |  | Yes | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Attach my public key | Yes |  |  |  | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Use Hide My Email address | Yes, not confirmed | Yes, paid |  |  | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Write to a group or list | Yes, paid | Yes | Yes | Yes | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Templates |  |  | Yes |  | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Spelling check |  |  | Yes | Yes | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Help me write (Scribe) | Yes, paid |  |  |  | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Writing suggestions |  |  | Yes |  | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Picture with a description |  |  | Yes |  | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Dictation |  |  |  | Yes | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Link previews |  |  |  | Yes | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Polls and Loop components |  |  |  | Yes | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Add-ins |  |  |  | Yes | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Editor and Copilot |  |  |  | Yes, paid | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Tabs: Primary, Social, Promotions, Newsletters, Transactions, Updates | Yes |  |  |  | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Tabs: Primary, Transactions, Updates, Promotions |  | Yes |  |  | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Tabs: Primary, Social, Promotions, Updates, Forums |  |  | Yes |  | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Tabs: Focused and Other |  |  |  | Yes | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | VIP |  | Yes |  |  | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Favorites |  |  |  | Yes | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Important |  |  | Yes |  | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Snoozed | Yes |  | Yes | Yes, not confirmed | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Scheduled | Yes |  | Yes |  | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | All mail | Yes |  | Yes |  | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Newsletters and subscriptions | Yes |  | Yes |  | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Folders | Yes | Yes |  | Yes | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Labels | Yes |  | Yes |  | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Labels inside labels |  |  | Yes |  | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Search folders |  |  |  | Yes, paid | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Unread | Yes | Yes | Yes | Yes | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Has file | Yes | Yes, not confirmed | Yes | Yes | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Starred or flagged | Yes | Yes | Yes | Yes | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | To me or Cc me |  | Yes |  |  | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | From VIP |  | Yes |  |  | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Mentions me |  |  |  | Yes | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | High priority |  |  |  | Yes | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Removed by Cleanup |  | Yes |  |  | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Search message text | Yes |  |  |  | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Search by size |  |  | Yes |  | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Search without a word | Yes |  | Yes |  | [Writing, view and filter options for each service](README.md#writing-view-and-filter-options-for-each-service) |
-| ☑ | Layout | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | List density | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Messages per page | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Group conversations | Yes | Yes, not confirmed |  | Yes | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Show sender images | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Unread count in tab icon | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Sort into categories | Yes | Yes |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Unread count per category | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Notify for categories | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Keyboard shortcuts | Yes | Yes |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Daily email notification | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Try new features early (beta) | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Load remote images | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Load embedded images | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Block email tracking | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Confirm links before opening | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Keep moved mail in Sent and Drafts | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Leave spam and trash out of All mail | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Empty spam and trash after 30 days | Yes, paid |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Sticky labels | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Unsubscribe when moved to spam | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Window size | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Format | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Text direction | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Font and size | Yes |  |  | Yes | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Undo send (setting) | Yes |  | Yes |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Remove image metadata | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Save new contacts automatically | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Writing assistant | Yes, paid |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Default address | Yes | Yes |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Add address | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Order, disable or delete addresses | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Short @pm.me address | Yes, paid |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Connect a Gmail address | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Hide-my-email aliases | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Own domain | Yes, paid, page not opened | Yes, paid, page not opened |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Catch-all address | Yes, paid |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Display name | Yes | Yes |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Signature (setting) | Yes | Yes |  | Yes | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Proton footer | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Folders and labels | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Filters and their order | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Sieve filter | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Spam, block and allow lists | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Forward mail | Yes, paid | Yes | Yes | Yes | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Automatic reply | Yes, paid | Yes | Yes | Yes | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Ask to trust keys | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Check keys with Key Transparency | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Sign mail to other services | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Attach public key | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | PGP format | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Post-quantum protection | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Email keys | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Account keys | Yes |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | IMAP and SMTP access | Yes, paid, page not opened |  |  |  | [Settings: Proton](README.md#settings-proton) |
-| ☑ | Mail Privacy Protection |  | Yes |  |  | [Settings: iCloud](README.md#settings-icloud) |
-| ☑ | VIP people |  | Yes |  |  | [Settings: iCloud](README.md#settings-icloud) |
-| ☑ | Cleanup suggestions |  | Yes |  |  | [Settings: iCloud](README.md#settings-icloud) |
-| ☑ | Clean up old mail automatically |  | Yes, not confirmed |  |  | [Settings: iCloud](README.md#settings-icloud) |
-| ☑ | New mail notifications |  | Yes |  |  | [Settings: iCloud](README.md#settings-icloud) |
-| ☑ | Email aliases |  | Yes |  |  | [Settings: iCloud](README.md#settings-icloud) |
-| ☑ | Hide My Email addresses |  | Yes, paid |  |  | [Settings: iCloud](README.md#settings-icloud) |
-| ☑ | People on own domain |  | Yes, paid |  |  | [Settings: iCloud](README.md#settings-icloud) |
-| ☑ | Receive all mail to own domain |  | Yes, paid |  |  | [Settings: iCloud](README.md#settings-icloud) |
-| ☑ | Import mail to own domain |  | Yes, paid |  |  | [Settings: iCloud](README.md#settings-icloud) |
-| ☑ | Recent addresses |  | Yes |  |  | [Settings: iCloud](README.md#settings-icloud) |
-| ☑ | Folders (setting) |  | Yes |  | Yes | [Settings: iCloud](README.md#settings-icloud) |
-| ☑ | Rules and their order |  | Yes |  |  | [Settings: iCloud](README.md#settings-icloud) |
-| ☑ | Delete forwarded mail |  | Yes, not confirmed |  |  | [Settings: iCloud](README.md#settings-icloud) |
-| ☑ | Reply dates and text |  | Yes |  |  | [Settings: iCloud](README.md#settings-icloud) |
-| ☑ | Inbox type: default, important first, unread first, starred first, priority, multiple inboxes |  |  | Yes |  | [Settings: Gmail](README.md#settings-gmail) |
-| ☑ | Category tabs |  |  | Yes |  | [Settings: Gmail](README.md#settings-gmail) |
-| ☑ | Reading pane |  |  | Yes | Yes | [Settings: Gmail](README.md#settings-gmail) |
-| ☑ | Theme |  |  | Yes | Yes | [Settings: Gmail](README.md#settings-gmail) |
-| ☑ | Conversation view (setting) |  |  | Yes |  | [Settings: Gmail](README.md#settings-gmail) |
-| ☑ | Stars |  |  | Yes |  | [Settings: Gmail](README.md#settings-gmail) |
-| ☑ | Smart features |  |  | Yes |  | [Settings: Gmail](README.md#settings-gmail) |
-| ☑ | Package tracking |  |  | Yes |  | [Settings: Gmail](README.md#settings-gmail) |
-| ☑ | Work offline |  |  | Yes |  | [Settings: Gmail](README.md#settings-gmail) |
-| ☑ | Own keyboard shortcuts |  |  | Yes |  | [Settings: Gmail](README.md#settings-gmail) |
-| ☑ | Notifications |  |  | Yes |  | [Settings: Gmail](README.md#settings-gmail) |
-| ☑ | Side panel apps |  |  | Yes |  | [Settings: Gmail](README.md#settings-gmail) |
-| ☑ | Chat and Meet |  |  | Yes |  | [Settings: Gmail](README.md#settings-gmail) |
-| ☑ | Working hours |  |  | Yes |  | [Settings: Gmail](README.md#settings-gmail) |
-| ☑ | Language |  |  | Yes |  | [Settings: Gmail](README.md#settings-gmail) |
-| ☑ | Default text style |  |  | Yes |  | [Settings: Gmail](README.md#settings-gmail) |
-| ☑ | Signatures |  |  | Yes |  | [Settings: Gmail](README.md#settings-gmail) |
-| ☑ | Templates (setting) |  |  | Yes |  | [Settings: Gmail](README.md#settings-gmail) |
-| ☑ | Smart Compose |  |  | Yes |  | [Settings: Gmail](README.md#settings-gmail) |
-| ☑ | Grammar, spelling and autocorrect |  |  | Yes |  | [Settings: Gmail](README.md#settings-gmail) |
-| ☑ | Send mail as |  |  | Yes |  | [Settings: Gmail](README.md#settings-gmail) |
-| ☑ | Default sender |  |  | Yes | Yes | [Settings: Gmail](README.md#settings-gmail) |
-| ☑ | Reply-to address |  |  | Yes |  | [Settings: Gmail](README.md#settings-gmail) |
-| ☑ | Labels (setting) |  |  | Yes |  | [Settings: Gmail](README.md#settings-gmail) |
-| ☑ | Filters |  |  | Yes |  | [Settings: Gmail](README.md#settings-gmail) |
-| ☑ | Blocked addresses |  |  | Yes |  | [Settings: Gmail](README.md#settings-gmail) |
-| ☑ | Delegate the mailbox to other people |  |  | Yes |  | [Settings: Gmail](README.md#settings-gmail) |
-| ☑ | POP and IMAP access |  |  | Yes | Yes | [Settings: Gmail](README.md#settings-gmail) |
-| ☑ | Profile picture |  |  | Yes |  | [Settings: Gmail](README.md#settings-gmail) |
-| ☑ | Focused Inbox |  |  |  | Yes | [Settings: Outlook](README.md#settings-outlook) |
-| ☑ | Density |  |  |  | Yes | [Settings: Outlook](README.md#settings-outlook) |
-| ☑ | Dark mode |  |  |  | Yes | [Settings: Outlook](README.md#settings-outlook) |
-| ☑ | Language and time zone |  |  |  | Yes | [Settings: Outlook](README.md#settings-outlook) |
-| ☑ | Conditional formatting |  |  |  | Yes, paid | [Settings: Outlook](README.md#settings-outlook) |
-| ☑ | Quick steps |  |  |  | Yes, paid | [Settings: Outlook](README.md#settings-outlook) |
-| ☑ | Search folders (setting) |  |  |  | Yes, paid | [Settings: Outlook](README.md#settings-outlook) |
-| ☑ | Read receipts |  |  |  | Yes | [Settings: Outlook](README.md#settings-outlook) |
-| ☑ | Addresses |  |  |  | Yes | [Settings: Outlook](README.md#settings-outlook) |
-| ☑ | Keep a copy of forwarded mail |  |  |  | Yes | [Settings: Outlook](README.md#settings-outlook) |
-| ☑ | Rules |  |  |  | Yes | [Settings: Outlook](README.md#settings-outlook) |
-| ☑ | Sweep rules |  |  |  | Yes | [Settings: Outlook](README.md#settings-outlook) |
-| ☑ | Categories and colors |  |  |  | Yes | [Settings: Outlook](README.md#settings-outlook) |
-| ☑ | Blocked and safe senders |  |  |  | Yes | [Settings: Outlook](README.md#settings-outlook) |
-| ☑ | Restore deleted mail |  |  |  | Yes | [Settings: Outlook](README.md#settings-outlook) |
+| ☑ | Load blocked images | Yes | Yes | Yes, not confirmed | Yes, not confirmed | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | See blocked trackers | Yes | Yes |  |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Unsubscribe | Yes | Yes, not confirmed | Yes | Yes, not confirmed | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Answer invitation | Yes | Yes | Yes, not confirmed | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Send read receipt | Yes |  |  | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Preview or download files | Yes | Yes | Yes | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Save file to Google Drive |  |  | Yes |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Save file to OneDrive |  |  |  | Yes, not confirmed | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Sender could not be verified | Yes |  |  |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | See encryption status | Yes |  |  |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Trust sender's key | Yes |  |  |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Message with an end date | Yes |  | Yes |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Track packages and purchases |  |  | Yes |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Summary cards and quick actions |  |  | Yes |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Choose sender address | Yes | Yes | Yes | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Cc and Bcc | Yes | Yes | Yes | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Attach files | Yes | Yes | Yes | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Insert from Google Drive |  |  | Yes |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Insert link from OneDrive |  |  |  | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Signature | Yes | Yes | Yes | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Choose between signatures |  |  | Yes | Yes, not confirmed | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Plain text | Yes |  | Yes, not confirmed | Yes, not confirmed | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Right to left text | Yes |  |  |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Send later | Yes |  | Yes | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Undo send | Yes | Yes, not confirmed | Yes | Yes, not confirmed | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Password for other readers | Yes |  |  |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Delete after a set time | Yes |  |  |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Confidential mode with end date and code |  |  | Yes |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Encrypt and stop forwarding |  |  |  | Yes, paid | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Ask for a read receipt | Yes |  | Yes, not confirmed | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Ask for a delivery receipt |  |  |  | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | High or low importance |  |  |  | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Attach my public key | Yes |  |  |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Use Hide My Email address | Yes, not confirmed | Yes, paid |  |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Write to a group or list | Yes, paid | Yes | Yes | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Templates |  |  | Yes |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Spelling check |  |  | Yes | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Help me write (Scribe) | Yes, paid |  |  |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Writing suggestions |  |  | Yes |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Picture with a description |  |  | Yes |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Dictation |  |  |  | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Link previews |  |  |  | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Polls and Loop components |  |  |  | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Add-ins |  |  |  | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Editor and Copilot |  |  |  | Yes, paid | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Tabs: Primary, Social, Promotions, Newsletters, Transactions, Updates | Yes |  |  |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Tabs: Primary, Transactions, Updates, Promotions |  | Yes |  |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Tabs: Primary, Social, Promotions, Updates, Forums |  |  | Yes |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Tabs: Focused and Other |  |  |  | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | VIP |  | Yes |  |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Favorites |  |  |  | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Important |  |  | Yes |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Snoozed | Yes |  | Yes | Yes, not confirmed | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Scheduled | Yes |  | Yes |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | All mail | Yes |  | Yes |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Newsletters and subscriptions | Yes |  | Yes |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Folders | Yes | Yes |  | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Labels | Yes |  | Yes |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Labels inside labels |  |  | Yes |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Search folders |  |  |  | Yes, paid | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Unread | Yes | Yes | Yes | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Has file | Yes | Yes, not confirmed | Yes | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Starred or flagged | Yes | Yes | Yes | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | To me or Cc me |  | Yes |  |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | From VIP |  | Yes |  |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Mentions me |  |  |  | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | High priority |  |  |  | Yes | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Removed by Cleanup |  | Yes |  |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Search message text | Yes |  |  |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Search by size |  |  | Yes |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Search without a word | Yes |  | Yes |  | [What every account has, and what a service may add](README.md#what-every-account-has-and-what-a-service-may-add) |
+| ☑ | Layout | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | List density | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Messages per page | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Group conversations | Yes | Yes, not confirmed |  | Yes | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Show sender images | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Unread count in tab icon | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Sort into categories | Yes | Yes |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Unread count per category | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Notify for categories | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Keyboard shortcuts | Yes | Yes |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Daily email notification | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Try new features early (beta) | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Load remote images | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Load embedded images | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Block email tracking | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Confirm links before opening | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Keep moved mail in Sent and Drafts | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Leave spam and trash out of All mail | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Empty spam and trash after 30 days | Yes, paid |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Sticky labels | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Unsubscribe when moved to spam | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Window size | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Format | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Text direction | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Font and size | Yes |  |  | Yes | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Undo send (setting) | Yes |  | Yes |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Remove image metadata | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Save new contacts automatically | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Writing assistant | Yes, paid |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Default address | Yes | Yes |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Add address | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Order, disable or delete addresses | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Short @pm.me address | Yes, paid |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Connect a Gmail address | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Hide-my-email aliases | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Own domain | Yes, paid, page not opened | Yes, paid, page not opened |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Catch-all address | Yes, paid |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Display name | Yes | Yes |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Signature (setting) | Yes | Yes |  | Yes | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Proton footer | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Folders and labels | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Filters and their order | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Sieve filter | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Spam, block and allow lists | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Forward mail | Yes, paid | Yes | Yes | Yes | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Automatic reply | Yes, paid | Yes | Yes | Yes | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Ask to trust keys | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Check keys with Key Transparency | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Sign mail to other services | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Attach public key | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | PGP format | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Post-quantum protection | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Email keys | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Account keys | Yes |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | IMAP and SMTP access | Yes, paid, page not opened |  |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Mail Privacy Protection |  | Yes |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | VIP people |  | Yes |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Cleanup suggestions |  | Yes |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Clean up old mail automatically |  | Yes, not confirmed |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | New mail notifications |  | Yes |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Email aliases |  | Yes |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Hide My Email addresses |  | Yes, paid |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | People on own domain |  | Yes, paid |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Receive all mail to own domain |  | Yes, paid |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Import mail to own domain |  | Yes, paid |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Recent addresses |  | Yes |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Folders (setting) |  | Yes |  | Yes | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Rules and their order |  | Yes |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Delete forwarded mail |  | Yes, not confirmed |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Reply dates and text |  | Yes |  |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Inbox type: default, important first, unread first, starred first, priority, multiple inboxes |  |  | Yes |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Category tabs |  |  | Yes |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Reading pane |  |  | Yes | Yes | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Theme |  |  | Yes | Yes | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Conversation view (setting) |  |  | Yes |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Stars |  |  | Yes |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Smart features |  |  | Yes |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Package tracking |  |  | Yes |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Work offline |  |  | Yes |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Own keyboard shortcuts |  |  | Yes |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Notifications |  |  | Yes |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Side panel apps |  |  | Yes |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Chat and Meet |  |  | Yes |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Working hours |  |  | Yes |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Language |  |  | Yes |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Default text style |  |  | Yes |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Signatures |  |  | Yes |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Templates (setting) |  |  | Yes |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Smart Compose |  |  | Yes |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Grammar, spelling and autocorrect |  |  | Yes |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Send mail as |  |  | Yes |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Default sender |  |  | Yes | Yes | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Reply-to address |  |  | Yes |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Labels (setting) |  |  | Yes |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Filters |  |  | Yes |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Blocked addresses |  |  | Yes |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Delegate the mailbox to other people |  |  | Yes |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | POP and IMAP access |  |  | Yes | Yes | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Profile picture |  |  | Yes |  | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Focused Inbox |  |  |  | Yes | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Density |  |  |  | Yes | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Dark mode |  |  |  | Yes | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Language and time zone |  |  |  | Yes | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Conditional formatting |  |  |  | Yes, paid | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Quick steps |  |  |  | Yes, paid | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Search folders (setting) |  |  |  | Yes, paid | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Read receipts |  |  |  | Yes | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Addresses |  |  |  | Yes | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Keep a copy of forwarded mail |  |  |  | Yes | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Rules |  |  |  | Yes | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Sweep rules |  |  |  | Yes | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Categories and colors |  |  |  | Yes | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Blocked and safe senders |  |  |  | Yes | [Settings of an account](README.md#settings-of-an-account) |
+| ☑ | Restore deleted mail |  |  |  | Yes | [Settings of an account](README.md#settings-of-an-account) |
 
 ## Calendar
 

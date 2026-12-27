@@ -15,7 +15,7 @@ Each crate says at the top of its `lib.rs` what it is for. In short:
 | --- | --- |
 | For every service | `account-guard`, `accounts-client` |
 | For every app | `app-ui`, `app-mcp`, `app-testkit` |
-| Proton | `proton-api` (calls), `proton-crypto` (keys), `proton-auth` (sign-in), `proton-drive` |
+| Proton | `proton-api` (calls), `proton-crypto` (keys), `proton-auth` (sign-in), `proton-drive`, `proton-mail` |
 | Tests against the real Proton | `proton-testkit` |
 | Apps | The folders in `apps/` |
 

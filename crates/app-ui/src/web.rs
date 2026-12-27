@@ -6,11 +6,13 @@
 //! It speaks plain HTTP: reach it from elsewhere through something that adds
 //! HTTPS, and tell it the address that has ([`Options::public`]).
 
+use std::fmt::Write;
 use std::io;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use axum::body::Body;
 use axum::extract::ws::WebSocketUpgrade;
 use axum::extract::{Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
@@ -21,6 +23,7 @@ use axum::{Form, Router};
 use dioxus_liveview::{LiveViewPool, interpreter_glue};
 use sha2::{Digest, Sha256};
 
+use crate::files::local_name;
 use crate::{Platform, Program, theme};
 
 /// How to serve an app.
@@ -285,4 +288,48 @@ async fn harden(mut response: Response) -> Response {
             .or_insert(HeaderValue::from_static(value));
     }
     response
+}
+
+/// A text for an address: everything unusual as `%XX`.
+#[must_use]
+pub fn encoded(text: &str) -> String {
+    let mut encoded = String::new();
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._".contains(&byte) {
+            encoded.push(char::from(byte));
+        } else {
+            let _ = write!(encoded, "%{byte:02X}");
+        }
+    }
+    encoded
+}
+
+/// An answer that a browser saves as a file with this name, or shows.
+#[must_use]
+pub fn with_name(name: &str, media_type: &'static str, show: bool, body: Body) -> Response {
+    let name = local_name(name);
+    let encoded = encoded(&name);
+    let how = if show { "inline" } else { "attachment" };
+    let how = HeaderValue::from_str(&format!("{how}; filename*=UTF-8''{encoded}"))
+        .unwrap_or(HeaderValue::from_static("attachment"));
+    let kind = HeaderValue::from_static(media_type);
+    (
+        [
+            (header::CONTENT_TYPE, kind),
+            (header::CONTENT_DISPOSITION, how),
+        ],
+        body,
+    )
+        .into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::encoded;
+
+    #[test]
+    fn names_are_safe_in_an_address() {
+        assert_eq!(encoded("a-B._9"), "a-B._9");
+        assert_eq!(encoded("\r\n\"&/=å"), "%0D%0A%22%26%2F%3D%C3%A5");
+    }
 }

@@ -241,6 +241,17 @@ impl AccountInfo {
     pub fn title(&self) -> String {
         format!("{} ({})", self.name, self.service.name())
     }
+
+    /// What goes under its name: the service, and the address if the name is
+    /// another one.
+    #[must_use]
+    pub fn subtitle(&self) -> String {
+        if self.name.eq_ignore_ascii_case(&self.email) {
+            self.service.name().to_owned()
+        } else {
+            format!("{}, {}", self.email, self.service.name())
+        }
+    }
 }
 
 /// A sign-in that has begun.
@@ -527,6 +538,30 @@ pub async fn write_line(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_account_is_told_apart_by_its_address_and_service() {
+        let mut account = AccountInfo {
+            id: AccountId("1".to_owned()),
+            service: Service::Proton,
+            name: "ada@example.org".to_owned(),
+            email: "ada@example.org".to_owned(),
+            profile: Profile::default(),
+            signed_in_at: 0,
+            ways: Vec::new(),
+            state: State::Active,
+            waiting_until: None,
+            in_combined: true,
+            apps: Vec::new(),
+            default_for: Vec::new(),
+            notify: true,
+        };
+        assert_eq!(account.title(), "ada@example.org (Proton)");
+        assert_eq!(account.subtitle(), "Proton");
+        account.name = "Work".to_owned();
+        assert_eq!(account.title(), "Work (Proton)");
+        assert_eq!(account.subtitle(), "ada@example.org, Proton");
+    }
 
     #[test]
     fn apps_are_named_as_in_a_sentence() {
