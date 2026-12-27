@@ -10,7 +10,7 @@ Google is in Mail only, as Gmail. Its calendar, contacts, tasks, notes, files an
 
 Every app can hold several accounts for each service. The sketches use two for each.
 
-- **See:** each app opens with everything from all accounts together. The sidebar lists every account, and a menu above the list narrows it to one. Drive opens the default account instead, because folders from different accounts do not mix well. It has combined views for recent, shared and deleted files.
+- **See:** each app opens with everything from all accounts together. The sidebar lists every account, and a menu above the list narrows it to one. Drive opens a list of the accounts instead, because folders from different accounts do not mix well. It has combined views for recent, shared and deleted files.
 - **Tell apart:** each item carries its account's name and service, such as "jo@example.org (Proton)", or "Work (Proton)" once the user has named it. The user can change the name in Connectivity.
 - **Create:** a new message, event, contact, task, note, upload or album shows which account it goes to, and the user can change it. Connectivity holds the default for each app. A reply uses the address that received the mail.
 - **Move:** something can be copied or moved to another account. The app first says what would be lost, because the services differ.
@@ -301,11 +301,17 @@ Proton Drive, iCloud Drive and OneDrive.
 
 ### Files and folders
 
+No account comes before the others. A press on a file opens it in the user's own program for it. The row says when it is on its way, and when it is on this computer. The copy is deleted when the program closes.
+
+New files are added by pasting them in the file explorer. The web page has "Upload", "New folder" and "Download" instead, because a browser can't use the file explorer.
+
 ![Files and folders, light](light/drive-1-files.png)
 
 ![Files and folders, dark](dark/drive-1-files.png)
 
 ### Sharing
+
+It opens over the list. It leaves out what the account's service does not have.
 
 ![Sharing, light](light/drive-2-sharing.png)
 
@@ -317,13 +323,13 @@ Proton Drive, iCloud Drive and OneDrive.
 
 ![Versions, trash and computers, dark](dark/drive-3-versions-trash.png)
 
-### Accounts in the file manager
+### Accounts in the file explorer
 
-The folder is read only, and nothing is saved on the computer. It works the same for every service, because it only needs a list of what is in a folder and the content of a file.
+Files can be opened, copied out and pasted in, and nothing is saved on the computer. It works the same for every service.
 
-![An account in the file manager, light](light/drive-5-file-manager.png)
+![An account in the file explorer, light](light/drive-5-file-explorer.png)
 
-![An account in the file manager, dark](dark/drive-5-file-manager.png)
+![An account in the file explorer, dark](dark/drive-5-file-explorer.png)
 
 ### Drive options for each service
 

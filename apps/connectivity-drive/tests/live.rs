@@ -508,7 +508,7 @@ async fn a_folder_is_copied_in_the_account() {
 
 #[tokio::test]
 #[ignore = "calls Proton, on the test account"]
-async fn an_account_is_a_folder_that_other_programs_read() {
+async fn an_account_is_a_folder_that_other_programs_use() {
     live(async |s| {
         let letters = s.make("Letters").await;
         s.file(&letters.id, "a.txt", "hello").await;
@@ -553,13 +553,21 @@ async fn an_account_is_a_folder_that_other_programs_read() {
             let all = std::fs::read(at.join("whole.bin")).expect("reads");
             eprintln!("9 MB read in {:?}", started.elapsed());
             let text = std::fs::read_to_string(at.join("Letters/a.txt")).expect("reads");
-            assert!(std::fs::write(at.join("new.txt"), "x").is_err());
+            // Files can be added, but what is there stays as it is.
+            std::fs::write(at.join("added.txt"), "from another program").expect("adds");
+            assert!(std::fs::write(at.join("whole.bin"), "x").is_err());
             assert!(std::fs::remove_file(at.join("whole.bin")).is_err());
             (all, text)
         });
         let (all, text) = read.await.expect("ends well");
         assert!(all == bytes, "other bytes");
         assert_eq!(text, "hello");
+        let inside = s.files.list(&s.folder.id).await.expect("lists");
+        let added = inside.iter().find(|item| item.name == "added.txt");
+        let added = added.expect("is uploaded");
+        assert_eq!(s.text(&added.id).await, "from another program");
+        let same = inside.iter().find(|item| item.name == "whole.bin");
+        assert_eq!(same.expect("is there").size, Some(9_000_000));
         // What is new shows up when the folder is opened again.
         s.file(&letters.id, "b.txt", "later").await;
         let at = folders.place(&s.account).join(&s.folder.name);

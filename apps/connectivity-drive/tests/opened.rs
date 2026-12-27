@@ -43,7 +43,11 @@ fn wait(file: &Path) -> String {
         {
             return text;
         }
-        assert!(started.elapsed() < Duration::from_secs(20), "{file:?}");
+        assert!(
+            started.elapsed() < Duration::from_secs(20),
+            "{}",
+            file.display()
+        );
         std::thread::sleep(Duration::from_millis(20));
     }
 }

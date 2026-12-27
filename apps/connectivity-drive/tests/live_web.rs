@@ -112,6 +112,9 @@ async fn a_browser_gets_files() {
             .get(&format!("{}show=1", id(dot.expect("is there"))))
             .await;
         assert_eq!(header_of(&shown, "content-type"), "image/png");
+        // A picture may hold scripts, which must not run.
+        let policy = header_of(&shown, "content-security-policy");
+        assert!(policy.starts_with("sandbox; default-src 'none'"));
         assert_eq!(shown.bytes().await.expect("bytes"), DOT);
 
         // A folder, and several items, come packed.

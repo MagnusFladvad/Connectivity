@@ -262,7 +262,7 @@ fn entry(program: &Path) -> String {
     }
     format!(
         "[Desktop Entry]\nType=Application\nName=Connectivity Drive folders\n\
-         Comment=Shows the accounts you chose in the file manager\n\
+         Comment=Shows the accounts you chose in the file explorer\n\
          Exec=\"{quoted}\" folders\nIcon={}\nNoDisplay=true\n",
         crate::APP_ID
     )

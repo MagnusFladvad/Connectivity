@@ -272,7 +272,11 @@ async fn the_file_explorer_opens_where_the_user_is() {
                 assert_eq!(std::path::Path::new(asked.trim_end()), place);
                 return std::fs::remove_file(&note).expect("forgets");
             }
-            assert!(started.elapsed().as_secs() < 10, "{place:?}: {}", asked);
+            assert!(
+                started.elapsed().as_secs() < 10,
+                "{} is not opened",
+                place.display()
+            );
             tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         }
     };

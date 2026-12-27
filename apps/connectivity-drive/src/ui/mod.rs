@@ -160,7 +160,7 @@ struct Shared {
     folder: Signal<Option<Here>>,
     question: Signal<Option<Question>>,
     /// What the open menu is for, and where the pointer was.
-    menu: Signal<Option<(Subject, Option<(f64, f64)>)>>,
+    menu: Signal<Option<(Subject, menu::Pointer)>>,
     transfers: Signal<Vec<Transfer>>,
     order: Signal<Order>,
     tiles: Signal<bool>,

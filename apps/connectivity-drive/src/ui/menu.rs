@@ -10,6 +10,9 @@ use super::{Here, Offer, Question, Said, Shared, explorer, send};
 use crate::services::{Feature, has};
 use crate::{Computer, Job, Kind};
 
+/// Where a right-click was, if the menu is from one.
+pub(super) type Pointer = Option<(f64, f64)>;
+
 /// What a menu is for.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Subject {
@@ -114,7 +117,7 @@ fn copy_link(shared: Shared, here: &Here) {
 
 /// Puts the menu beside its button or where the pointer was, inside the window,
 /// and lets the arrow keys walk through it.
-fn place(key: &str, at: Option<(f64, f64)>) -> String {
+fn place(key: &str, at: Pointer) -> String {
     format!(
         "const [key, at] = {};
         const menu = document.getElementById('item-menu');
@@ -145,7 +148,7 @@ fn place(key: &str, at: Option<(f64, f64)>) -> String {
 }
 
 #[component]
-pub fn ItemMenu(subject: Subject, at: Option<(f64, f64)>) -> Element {
+pub fn ItemMenu(subject: Subject, at: Pointer) -> Element {
     let mut shared = Shared::use_it();
     let key = subject.key();
     let mut close = move || shared.menu.set(None);
