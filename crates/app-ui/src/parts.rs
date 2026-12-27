@@ -19,6 +19,7 @@ pub enum Icon {
     Computer,
     Copy,
     Details,
+    Dots,
     Download,
     Edit,
     External,
@@ -32,6 +33,7 @@ pub enum Icon {
     More,
     Move,
     Next,
+    OnComputer,
     Pause,
     Person,
     Play,
@@ -59,6 +61,7 @@ impl Icon {
         Self::Computer,
         Self::Copy,
         Self::Details,
+        Self::Dots,
         Self::Download,
         Self::Edit,
         Self::External,
@@ -72,6 +75,7 @@ impl Icon {
         Self::More,
         Self::Move,
         Self::Next,
+        Self::OnComputer,
         Self::Pause,
         Self::Person,
         Self::Play,
@@ -99,6 +103,7 @@ impl Icon {
             Self::Computer => "M4 5h16v11H4zM9 20h6M12 16v4",
             Self::Copy => "M9 9h11v11H9zM15 9V4H4v11h5",
             Self::Details => "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 7.6v.1",
+            Self::Dots => "M12 5h.01M12 12h.01M12 19h.01",
             Self::Download => "M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14",
             Self::Edit => "M4 20l1-4L16 5l3 3L8 19zM14 7l3 3",
             Self::External => "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
@@ -112,6 +117,7 @@ impl Icon {
             Self::More => "M6 9.5l6 6 6-6",
             Self::Move => "M4 12h15M13.5 6.5L19 12l-5.5 5.5",
             Self::Next => "M9 5l7 7-7 7",
+            Self::OnComputer => "M4 5h16v11H4zM2 20h20M9 10.5l2 2 4-4",
             Self::Pause => "M8 5v14M16 5v14",
             Self::Person => "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4.5 20a7.5 7.5 0 0 1 15 0",
             Self::Play => "M8 5l11 7-11 7z",
@@ -206,6 +212,9 @@ pub fn Button(
     /// can say why.
     #[props(default)]
     disabled: bool,
+    /// Whether what it opens is open, for a button that opens a list.
+    #[props(default)]
+    expanded: Option<bool>,
     /// More about it, as a tooltip and for screen readers.
     #[props(default)]
     hint: Option<String>,
@@ -224,6 +233,7 @@ pub fn Button(
             title,
             "aria-label": name,
             "aria-disabled": if disabled { "true" },
+            "aria-expanded": expanded.map(|is| if is { "true" } else { "false" }),
             onmounted: move |event| itself.set(Some(event.data())),
             onclick: move |event| {
                 event.stop_propagation();
@@ -699,6 +709,9 @@ pub fn SideEntry(
     /// A number after it.
     #[props(default)]
     count: Option<usize>,
+    /// Under the name of an account: which service it is.
+    #[props(default)]
+    service: Option<String>,
 ) -> Element {
     rsx! {
         li {
@@ -709,7 +722,13 @@ pub fn SideEntry(
                 if let Some(icon) = icon {
                     Picture { icon }
                 }
-                span { class: "grow", "{label}" }
+                span { class: "grow",
+                    "{label}"
+                    if let Some(service) = service {
+                        " "
+                        span { class: "service", "{service}" }
+                    }
+                }
                 if let Some(count) = count {
                     strong { "{count}" }
                 }

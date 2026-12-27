@@ -11,7 +11,7 @@ use tokio::sync::Mutex;
 
 use crate::files::write_private;
 use crate::services::{self, Opening};
-use crate::{DriveService, Invitation, Item, Problem};
+use crate::{DriveService, Invitation, Item, Problem, SavedLink};
 
 /// A view of several accounts together.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -26,6 +26,14 @@ pub enum View {
     Deleted,
     /// What has these words in its name.
     Search(String),
+}
+
+/// Which accounts a question is for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Whom {
+    All,
+    /// Those that the user wants in views of several accounts.
+    InCombined,
 }
 
 /// What several accounts answered.
@@ -219,16 +227,17 @@ impl Hub {
         Ok(())
     }
 
-    /// Asks the accounts in combined views the same, all at once.
+    /// Asks several accounts the same, all at once.
     async fn ask<T, F>(
         &self,
+        whom: Whom,
         question: impl Fn(Arc<dyn DriveService>) -> F,
     ) -> Result<Together<T>, Problem>
     where
         F: Future<Output = Result<Vec<T>, Problem>>,
     {
         let mut accounts = self.accounts().await?;
-        accounts.retain(|account| account.in_combined);
+        accounts.retain(|account| whom == Whom::All || account.in_combined);
         let asked = accounts.into_iter().map(|account| {
             let question = &question;
             async move {
@@ -256,8 +265,13 @@ impl Hub {
 
     /// A view of all accounts together.
     pub async fn view(&self, view: &View) -> Result<Together<Item>, Problem> {
+        // The trash and what is shared have no other place in the app.
+        let whom = match view {
+            View::Recent | View::Search(_) => Whom::InCombined,
+            View::SharedByMe | View::SharedWithMe | View::Deleted => Whom::All,
+        };
         let mut together = self
-            .ask(|files| async move {
+            .ask(whom, |files| async move {
                 match view {
                     View::Recent => files.recent().await,
                     View::SharedByMe => files.shared_by_me().await,
@@ -285,7 +299,13 @@ impl Hub {
 
     /// The invitations to all accounts.
     pub async fn invitations(&self) -> Result<Together<Invitation>, Problem> {
-        self.ask(|files| async move { files.invitations().await })
+        self.ask(Whom::All, |files| async move { files.invitations().await })
+            .await
+    }
+
+    /// The links that all accounts saved.
+    pub async fn saved_links(&self) -> Result<Together<SavedLink>, Problem> {
+        self.ask(Whom::All, |files| async move { files.saved_links().await })
             .await
     }
 }

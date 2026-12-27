@@ -62,7 +62,7 @@ pub(crate) struct Samples {
     pub(crate) added: Mutex<Vec<(Item, Vec<u8>)>>,
 }
 
-const LONG: &str = "Minutes of the annual general meeting of the neighbourhood association, \
+pub(crate) const LONG: &str = "Minutes of the annual general meeting of the neighbourhood association, \
     second draft with comments (final).odt";
 
 impl Samples {
@@ -208,12 +208,18 @@ impl DriveService for Samples {
     }
     async fn download(
         &self,
-        _: &ItemId,
+        id: &ItemId,
         _: Option<&str>,
         out: &mut (dyn AsyncWrite + Send + Unpin),
     ) -> Result<(), Problem> {
         let text = "A line of text that is long enough to need several lines. ".repeat(20);
         out.write_all(text.as_bytes()).await?;
+        // One that never ends, to see how far it is.
+        if id.item == LONG {
+            out.write_all(&vec![0; 400_000]).await?;
+            out.flush().await?;
+            std::future::pending::<()>().await;
+        }
         Ok(())
     }
     async fn open_file(&self, id: &ItemId) -> Result<Arc<dyn OpenFile>, Problem> {

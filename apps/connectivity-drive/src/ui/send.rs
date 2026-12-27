@@ -1,41 +1,12 @@
-//! What a window and a browser do differently with files.
+//! What browsers do with files, and the clipboard.
 
 use std::fmt::Write;
 
 use dioxus::prelude::*;
 
 use super::{Here, Shared};
+use crate::Problem;
 use crate::web::encoded;
-use crate::{Job, Problem};
-
-/// The user's folder for downloads.
-fn downloads() -> std::path::PathBuf {
-    dirs::download_dir()
-        .or_else(dirs::home_dir)
-        .unwrap_or_else(|| ".".into())
-}
-
-/// Downloads into the user's folder, from a window.
-pub(super) fn download(shared: Shared, items: &[Here], version: Option<&str>) {
-    let Some(ready) = shared.ready.peek().clone() else {
-        return;
-    };
-    let to = downloads();
-    if let Err(error) = std::fs::create_dir_all(&to) {
-        let mut problem = shared.problem;
-        problem.set(Some(format!("{}: {error}", to.display())));
-        return;
-    }
-    for here in items {
-        let _ = ready.transfers.start(Job::Download {
-            account: here.account.id.clone(),
-            item: here.item.clone(),
-            version: version.map(ToOwned::to_owned),
-            to: to.clone(),
-        });
-    }
-    shared.say("Downloading. See Transfers for how far it is.");
-}
 
 /// The address a browser gets items from.
 pub(super) fn address(items: &[Here], version: Option<&str>, show: bool) -> String {

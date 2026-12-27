@@ -36,10 +36,10 @@ struct Inner {
 impl Backend {
     /// One that is connected already.
     #[cfg(test)]
-    pub(crate) fn with(hub: Hub, folders: Folders) -> Self {
+    pub(crate) fn with(hub: Hub, folders: Folders, opener: crate::opened::Opener) -> Self {
         let hub = Arc::new(hub);
         let ready = Ready {
-            transfers: Transfers::new(Arc::clone(&hub)),
+            transfers: Transfers::with(Arc::clone(&hub), opener),
             hub,
             folders,
         };

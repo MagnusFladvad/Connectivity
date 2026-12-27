@@ -1,18 +1,20 @@
-//! Versions, computers, transfers and storage (sketch drive-3).
+//! Versions, computers, transfers and settings.
 
 use accounts_client::{AccountId, AccountInfo};
-use app_ui::parts::{Button, Card, Icon, Line, LinkButton, Look, Progress, Switch, Weight};
+use app_ui::parts::{Button, Card, Dialog, Icon, Line, Look, Picture, Progress, Switch, Weight};
 use app_ui::{Platform, use_platform, words};
 use dioxus::prelude::*;
 
-use super::detail::{Download, Inside};
+use super::dialogs::close;
+use super::listing::{Crumbs, Dots};
 use super::load::use_loaded;
-use super::{Here, ManageAccounts, Page, Question, Shared};
-use crate::services::website;
-use crate::{IfTaken, ItemId, Job, Problem, Status, Transfer};
+use super::menu::{self, Subject};
+use super::{Here, ManageAccounts, Page, Problems, Shared, explorer, send};
+use crate::preview::Preview;
+use crate::{Computer, IfTaken, Job, Problem, Status, Transfer, Version};
 
 /// What to show until an answer is there, or when there is none.
-fn waiting<T>(answer: Option<&Result<T, Problem>>) -> Element {
+pub(super) fn waiting<T>(answer: Option<&Result<T, Problem>>) -> Element {
     match answer {
         Some(Err(problem)) => rsx! {
             div { class: "page", role: "alert",
@@ -25,91 +27,88 @@ fn waiting<T>(answer: Option<&Result<T, Problem>>) -> Element {
     }
 }
 
+/// The versions of a file, in a dialog.
 #[component]
-pub fn Versions(account: AccountId, item: ItemId) -> Element {
+pub fn Versions(here: Here) -> Element {
     let shared = Shared::use_it();
-    let mut shown = use_signal(|| None::<String>);
-    let read = use_loaded(move |ready| {
-        let (account, item) = (account.clone(), item.clone());
-        async move {
-            let info = ready.hub.find_account(&account.0).await?;
-            let files = ready.hub.files(&account).await?;
-            let (item, versions) = futures_util::join!(files.item(&item), files.versions(&item));
-            Ok::<_, Problem>((
-                Here {
-                    account: info,
-                    item: item?,
-                },
-                versions?,
-            ))
+    let read = use_loaded({
+        let here = here.clone();
+        move |ready| {
+            let (account, id) = (here.account.id.clone(), here.item.id.clone());
+            async move { ready.hub.files(&account).await?.versions(&id).await }
         }
     });
-    let answer = read.read();
-    let Some(Ok((here, versions))) = &*answer else {
-        return waiting(answer.as_ref());
-    };
-    let (here, versions) = (here.clone(), versions.clone());
-    let preview = shown();
     rsx! {
-        div { class: "page",
-            div { class: "heading",
-                h2 { "Version history: {here.item.name}" }
-                Button { label: "Go back", onclick: move |()| shared.back() }
+        Dialog {
+            title: "Version history of {here.item.name}",
+            onclose: move |()| close(shared),
+            actions: rsx! {
+                Button { label: "Close", onclick: move |()| close(shared) }
+            },
+            Problems {}
+            match &*read.read() {
+                Some(Ok(versions)) => rsx! {
+                    ul {
+                        for version in versions.clone() {
+                            li { key: "{version.id}", VersionLine { here: here.clone(), version } }
+                        }
+                    }
+                },
+                answer => waiting(answer.as_ref()),
             }
             p { class: "quiet", "How long older versions are kept depends on the account's plan and its settings at the service." }
-            div { class: "cards",
-                Card { title: "Versions",
-                    for version in versions {
-                        div { key: "{version.id}",
-                            Line {
-                                label: words::time(version.uploaded),
-                                value: about_version(&version),
-                            }
-                            div { class: "buttons",
-                                if !version.current {
-                                    Button {
-                                        label: "Restore version",
-                                        look: Look::Primary,
-                                        onclick: {
-                                            let (here, version) = (here.clone(), version.id.clone());
-                                            move |()| {
-                                                let (here, version) = (here.clone(), version.clone());
-                                                shared.act("Restored. The content it had is kept as a version.", async move |ready| {
-                                                    let files = ready.hub.files(&here.account.id).await?;
-                                                    files.restore_version(&here.item.id, &version).await
-                                                });
-                                                // The service may take a few seconds.
-                                                shared.say("Restoring.");
-                                            }
-                                        },
-                                    }
-                                }
-                                Button {
-                                    label: "Preview",
-                                    onclick: {
-                                        let id = version.id.clone();
-                                        move |()| shown.set(Some(id.clone()))
-                                    },
-                                }
-                                Download { items: vec![here.clone()], version: version.id.clone() }
-                            }
-                        }
-                    }
+        }
+    }
+}
+
+#[component]
+fn VersionLine(here: Here, version: Version) -> Element {
+    let shared = Shared::use_it();
+    let when = words::time(version.uploaded);
+    let on_web = use_platform() == Platform::Web;
+    let address = |show| send::address(std::slice::from_ref(&here), Some(&version.id), show);
+    let can_show = Preview::of(&here.item).is_some();
+    let restore = {
+        let (here, version) = (here.clone(), version.id.clone());
+        move |()| {
+            let (here, version) = (here.clone(), version.clone());
+            shared.act(
+                "Restored. The content it had is kept as a version.",
+                async move |ready| {
+                    let files = ready.hub.files(&here.account.id).await?;
+                    files.restore_version(&here.item.id, &version).await
+                },
+            );
+            // The service may take a few seconds.
+            shared.say("Restoring.");
+        }
+    };
+    rsx! {
+        Line { label: when.clone(), value: about_version(&version),
+            if on_web {
+                if can_show {
+                    a { class: "button", href: address(true), target: "_blank", rel: "noreferrer noopener", "Open" }
                 }
-                if let Some(version) = preview {
-                    Card { title: "Preview",
-                        div { class: "preview", role: "region", "aria-label": "Preview of the version", tabindex: "0",
-                            Inside { key: "{version}", here, version }
-                        }
-                    }
+                a { class: "button", href: address(false), download: "", "Download" }
+            } else {
+                Button {
+                    label: "Open",
+                    about: "the version of {when}",
+                    onclick: {
+                        let (here, version) = (here.clone(), version.id.clone());
+                        move |()| menu::open(shared, &here, Some(&version))
+                    },
                 }
+            }
+            if !version.current {
+                Button { label: "Restore", about: "the version of {when}", onclick: restore }
             }
         }
     }
 }
 
 /// Whether it is the current one, and its size.
-fn about_version(version: &crate::Version) -> String {
+fn about_version(version: &Version) -> String {
     let current = version.current.then(|| "Current".to_owned());
     let size = version.size.map(words::size);
     [current, size]
@@ -119,9 +118,9 @@ fn about_version(version: &crate::Version) -> String {
         .join(", ")
 }
 
+/// The computers in an account, each a folder.
 #[component]
 pub fn Computers(account: AccountId) -> Element {
-    let shared = Shared::use_it();
     let read = use_loaded(move |ready| {
         let account = account.clone();
         async move {
@@ -134,48 +133,56 @@ pub fn Computers(account: AccountId) -> Element {
     let Some(Ok((account, computers))) = &*answer else {
         return waiting(answer.as_ref());
     };
-    let (account, computers) = (account.clone(), computers.clone());
+    let top = Page::Folder(account.id.clone(), None);
+    let crumbs = vec![
+        ("All files".to_owned(), Some(Page::All)),
+        (account.name.clone(), Some(top)),
+        ("Computers".to_owned(), None),
+    ];
     rsx! {
-        div { class: "page",
-            h2 { "{account.title()}: Computers" }
+        section { class: "files", "aria-label": "Computers",
+            div { class: "bar", Crumbs { crumbs } }
             if computers.is_empty() {
-                p { class: "quiet", "No computer syncs its folders to this account." }
+                p { class: "page quiet", "No computer syncs its folders to this account." }
             }
-            div { class: "cards",
-                for computer in computers {
-                    Card { key: "{computer.id}", title: computer.name.clone(),
-                        Line {
-                            label: "Synced",
-                            value: computer.synced.map_or_else(|| "Not known".to_owned(), words::time),
-                        }
-                        div { class: "buttons",
-                            Button {
-                                label: "Show folders",
-                                look: Look::Primary,
-                                onclick: {
-                                    let page = Page::Folder(account.id.clone(), Some(computer.folder.clone()));
-                                    move |()| shared.go(page.clone())
-                                },
-                            }
-                            Button {
-                                label: "Rename computer",
-                                onclick: {
-                                    let (account, computer) = (account.clone(), computer.clone());
-                                    move |()| shared.ask(Question::RenameComputer(account.clone(), computer.clone()))
-                                },
-                            }
-                            Button {
-                                label: "Remove computer",
-                                look: Look::Danger,
-                                onclick: {
-                                    let (account, computer) = (account.clone(), computer.clone());
-                                    move |()| shared.ask(Question::RemoveComputer(account.clone(), computer.clone()))
-                                },
-                            }
-                        }
-                    }
+            ul {
+                for computer in computers.clone() {
+                    ComputerRow { key: "{computer.id}", account: account.clone(), computer }
                 }
             }
+        }
+    }
+}
+
+#[component]
+fn ComputerRow(account: AccountInfo, computer: Computer) -> Element {
+    let mut shared = Shared::use_it();
+    let subject = Subject::Computer(account.clone(), computer.clone());
+    let synced = match computer.synced {
+        Some(time) => format!("Synced {}", words::time(time)),
+        None => "Not known when it synced".to_owned(),
+    };
+    let page = Page::Folder(account.id.clone(), Some(computer.folder.clone()));
+    rsx! {
+        li {
+            class: "item computer",
+            "data-key": "{subject.key()}",
+            onclick: move |_| shared.go(page.clone()),
+            oncontextmenu: {
+                let subject = subject.clone();
+                move |event: MouseEvent| {
+                    event.prevent_default();
+                    let at = event.client_coordinates();
+                    shared.menu.set(Some((subject.clone(), Some((at.x, at.y)))));
+                }
+            },
+            span {}
+            Picture { icon: Icon::Computer }
+            div { class: "name",
+                button { r#type: "button", "{computer.name}" }
+                span { class: "quiet", "{synced}" }
+            }
+            Dots { subject: subject.clone(), name: computer.name.clone() }
         }
     }
 }
@@ -195,7 +202,9 @@ fn state(transfer: &Transfer) -> String {
 #[component]
 pub fn TransfersPage() -> Element {
     let shared = Shared::use_it();
-    let transfers = shared.transfers.read().clone();
+    let mut transfers = shared.transfers.read().clone();
+    // Nothing moves any more once a file is open.
+    transfers.retain(|transfer| transfer.status != Status::Open);
     let is_over = transfers
         .iter()
         .any(|t| matches!(t.status, Status::Done | Status::Cancelled));
@@ -215,7 +224,7 @@ pub fn TransfersPage() -> Element {
                 }
             }
             if transfers.is_empty() {
-                p { class: "quiet", "Uploads, downloads and copies appear here." }
+                p { class: "quiet", "Downloads and copies appear here while they run." }
             }
             div { class: "cards",
                 for transfer in transfers.into_iter().rev() {
@@ -236,9 +245,15 @@ fn OneTransfer(id: u64) -> Element {
     let what = match &transfer.job {
         Job::Upload { account: to, .. } => format!("Upload to {}", account(to)),
         Job::Download { account: from, .. } => format!("Download from {}", account(from)),
-        Job::Open { account: from, .. } => format!("Open from {}", account(from)),
+        Job::Open { account: from, .. } => {
+            format!(
+                "Download from {}. It opens when it is ready.",
+                account(from)
+            )
+        }
         Job::Copy { to, .. } => format!("Copy to {}", account(to)),
     };
+    let opens = matches!(transfer.job, Job::Open { .. });
     let over = transfer.status.is_over();
     let paused = transfer.status == Status::Paused;
     let taken = matches!(transfer.status, Status::Failed(Problem::NameTaken { .. }));
@@ -262,11 +277,10 @@ fn OneTransfer(id: u64) -> Element {
             if let Some(note) = &transfer.note {
                 p { class: "quiet", "{note}" }
             }
-            if let Some(path) = &transfer.result {
-                p { class: "quiet link", "{path.display()}" }
-            }
             div { class: "buttons",
-                if !over {
+                if !over && opens {
+                    Button { label: "Stop", about: "downloading {transfer.name}", onclick: act(crate::Transfers::cancel) }
+                } else if !over {
                     Button {
                         label: if paused { "Go on" } else { "Pause" },
                         icon: if paused { Icon::Play } else { Icon::Pause },
@@ -299,7 +313,7 @@ pub fn Overview() -> Element {
                     AccountCard { key: "{account.id}", account }
                 }
                 Card { title: "Accounts",
-                    p { "Sign in, choose the default account and which accounts appear in views of all accounts." }
+                    p { "Signing in and out is done in Connectivity." }
                     ManageAccounts {}
                 }
             }
@@ -329,50 +343,39 @@ fn AccountCard(account: AccountInfo) -> Element {
                     Line { label: "By files", value: words::size(storage.files) }
                 },
             }
-            InFileManager { account: account.clone() }
-            p { class: "quiet", "How long versions are kept, emails about shared files and imports from other services are set at the service." }
-            div { class: "buttons",
-                LinkButton { label: "Open in browser", href: website(account.service) }
-            }
+            InExplorer { account: account.clone() }
         }
     }
 }
 
-/// Whether the account is a folder in the file manager. That is on the computer
-/// Drive runs on, so a browser doesn't offer it.
+/// Whether the account is a folder in the file explorer. That is on the
+/// computer Drive runs on, so a browser doesn't offer it.
 #[component]
-fn InFileManager(account: AccountInfo) -> Element {
-    let mut shared = Shared::use_it();
+fn InExplorer(account: AccountInfo) -> Element {
+    let shared = Shared::use_it();
     // What the user just asked for, while it isn't done.
     let mut wanted = use_signal(|| None::<bool>);
+    // After every change, also one from a notice.
+    use_effect(move || {
+        let _ = shared.changes.read();
+        wanted.set(None);
+    });
     let ready = shared.ready.read().clone();
     let (Some(ready), Platform::Desktop) = (ready, use_platform()) else {
         return rsx! {};
     };
-    let folders = ready.folders;
-    let on = wanted().unwrap_or_else(|| folders.chosen().contains(&account.id));
-    let choose = move |on: bool| {
-        if wanted.peek().is_some() {
-            return;
-        }
-        wanted.set(Some(on));
-        shared.problem.set(None);
-        let (folders, account) = (folders.clone(), account.clone());
-        spawn(async move {
-            match folders.choose(&account, on).await {
-                Ok(()) if on => shared.say("The folder is in the file manager now."),
-                Ok(()) => shared.say("The folder is gone from the file manager."),
-                Err(problem) => shared.problem.set(Some(problem.to_string())),
-            }
-            wanted.set(None);
-        });
-    };
+    let on = wanted().unwrap_or_else(|| ready.folders.chosen().contains(&account.id));
     rsx! {
         Switch {
-            label: "Show in the file manager",
-            hint: "Browse the files online, read only. Nothing is saved on this computer. All your programs can read them.",
+            label: "Show in file explorer",
+            hint: "Browse the files online, and paste files to add them. Nothing is saved on this computer. All your programs can read them.",
             on,
-            onchange: choose,
+            onchange: move |on| {
+                if wanted.peek().is_none() {
+                    wanted.set(Some(on));
+                    explorer::choose(shared, &account, on);
+                }
+            },
         }
     }
 }

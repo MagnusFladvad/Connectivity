@@ -157,7 +157,7 @@ impl Tree {
 
 /// The items with the names they get on this computer, each once: a service may
 /// allow the same name twice, or a slash in it.
-fn named(mut items: Vec<Item>) -> Vec<(String, Item)> {
+pub(super) fn named(mut items: Vec<Item>) -> Vec<(String, Item)> {
     // The same order every time, so that numbers stay with their items.
     items.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
     let mut taken: HashSet<String> = HashSet::new();

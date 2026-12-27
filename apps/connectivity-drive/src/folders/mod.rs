@@ -9,6 +9,7 @@ mod choice;
 mod fuse;
 mod incoming;
 mod readers;
+mod reveal;
 mod tree;
 
 use std::collections::HashMap;
@@ -24,6 +25,7 @@ pub use self::choice::Folders;
 pub(crate) use self::fuse::KIND;
 use self::fuse::Session;
 pub(crate) use self::readers::saves_copies;
+pub(crate) use self::reveal::{open_folder, select};
 use self::tree::Tree;
 use crate::{Hub, Problem};
 

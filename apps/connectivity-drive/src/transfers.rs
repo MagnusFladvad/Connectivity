@@ -374,8 +374,10 @@ impl Transfers {
         self.change(id, |entry| entry.meter.pause(on));
     }
 
-    /// Stops a transfer. Files that are done stay.
+    /// Stops a transfer. Files that are done stay. One that was to open a file
+    /// goes off the list: opening the file again is as easy.
     pub fn cancel(&self, id: u64) {
+        let mut opens = false;
         self.change(id, |entry| {
             if entry.shown.status.is_over() {
                 return;
@@ -384,7 +386,11 @@ impl Transfers {
                 task.abort();
             }
             entry.shown.status = Status::Cancelled;
+            opens = matches!(entry.shown.job, Job::Open { .. });
         });
+        if opens {
+            self.remove(id);
+        }
     }
 
     /// Runs a transfer that stopped again, for what isn't done yet. `if_taken`
