@@ -59,6 +59,9 @@
 .detail h2 { overflow-wrap: anywhere; }
 .detail .button { background: var(--page); }
 .detail .button.primary { background: var(--accent); }
+.invitation { overflow-wrap: anywhere; }
+.person { display: flex; align-items: center; gap: .5rem; }
+.person > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .warning { background: var(--note); border: 1px solid var(--edge); border-radius: 6px; padding: .4rem .6rem; }
 
 .side .calendar { display: flex; align-items: center; gap: .5rem; padding: .1rem .7rem .1rem 2.4rem; }

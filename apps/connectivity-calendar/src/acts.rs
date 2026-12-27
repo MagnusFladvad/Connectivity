@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use calendar_data::Scope;
+use calendar_data::{Answer, Role, Scope};
 
 use crate::input::{Fields, read_color};
 use crate::{CalendarChange, Draft, Hub, Imported, NewCalendar, Place, Problem, Shown};
@@ -22,6 +22,8 @@ pub fn is_repeating(shown: &Shown) -> bool {
 fn scope_of(place: &Place, scope: Option<Scope>) -> Result<Scope, Problem> {
     match scope {
         Some(scope) => Ok(scope),
+        // An invitation goes as a whole.
+        None if matches!(place.entry.role, Role::Guest(_)) => Ok(Scope::All),
         None if is_repeating(&place.shown()) => Err(Problem::Other(
             "This event repeats. Say whether it is about this one, later ones or all.".to_owned(),
         )),
@@ -94,6 +96,25 @@ impl Hub {
         let start = place.entry.event.start;
         place.service.delete(calendar, id, start, scope).await?;
         Ok(place.shown())
+    }
+
+    /// Answers the invitation with this written ID.
+    pub async fn answer_event(&self, event: &str, answer: Answer) -> Result<Shown, Problem> {
+        self.answer(&self.place(event).await?.shown(), answer).await
+    }
+
+    /// Answers an invitation. Gives it as it is now.
+    pub async fn answer(&self, shown: &Shown, answer: Answer) -> Result<Shown, Problem> {
+        let service = self.service(&shown.account.id).await?;
+        let (calendar, id) = (&shown.calendar.id, &shown.entry.id);
+        service.answer(calendar, id, answer).await?;
+        let mut entry = service.event(calendar, id).await?;
+        let (start, end) = (shown.entry.event.start, shown.entry.event.end);
+        (entry.event.start, entry.event.end) = (start, end);
+        Ok(Shown {
+            entry,
+            ..shown.clone()
+        })
     }
 
     /// Makes a calendar, or follows `link`, in an account or the usual one.

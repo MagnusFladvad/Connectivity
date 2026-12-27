@@ -42,6 +42,7 @@ cargo test --workspace -- --ignored --test-threads=1
 - The tests use the installed app's sign-in, limits and pauses. If Proton objects to anything, the account stops, and so do the tests.
 - Each test that writes makes one new folder, works only in it, and deletes it for good by its ID, also when the test fails. The rest of the drive, and the rest of the trash, is not touched.
 - Calendar's tests work in one or two calendars that are kept from test to test, because Proton lets an app delete a calendar only for about a minute after the password. Each test starts with emptying its calendar. A free account has room for three calendars. If there is none left for a second one, a test that moves events uses the account's own calendar: it leaves what was there alone, and deletes what it added. The two `live_delete.rs`, in `proton-calendar` and in Calendar, make and delete calendars. They run right after the password, one test at a time, and start with deleting the calendars of the other tests. Some tests choose another default calendar for a moment, and then choose the old one again.
+- The two `live_people.rs` send emails, so somebody has to agree to get them first. `CONNECTIVITY_TEST_GUESTS` holds their addresses, with commas between them. The first gets about nine emails in one run, any other three. `an_invitation_is_answered` needs an event called "Connectivity test" that another account invited the test account to, by hand. It answers three times, and each answer is an email.
 - The tests of Drive and Calendar themselves refuse to run if the app may use any other account, because it shows all of them together. In Connectivity, turn the app off for the others.
 - `CONNECTIVITY_PICTURES` names a folder for pictures of the pages, for a person to look at.
 - They print Proton's status and code for each refusal (`ANSWER`), and what they could not reach (`NOT TESTED`). Add `--nocapture` to see it.
@@ -56,6 +57,7 @@ cargo test --workspace -- --ignored --test-threads=1
 | Drive's commands, MCP tools and pages, and the window's own version of the pages in a browser | `apps/connectivity-drive/tests/live*.rs` |
 | What the session for Calendar and the one for Mail may read | `crates/proton-testkit/tests/reach.rs` |
 | Events, every kind of repeat, changing one, later or all of them, changes from elsewhere, moving, files, calendars | `crates/proton-calendar/tests/live.rs` |
+| Inviting people, telling them about changes, answering invitations | `crates/proton-calendar/tests/live_people.rs` and `apps/connectivity-calendar/tests/live_people.rs`. They send emails: see below |
 | Deleting calendars, following a link, holidays | `crates/proton-calendar/tests/live_delete.rs`, and with the app itself `apps/connectivity-calendar/tests/live_delete.rs` |
 | Calendar's commands, MCP tools and pages, and the window's own version of the pages in a browser | `apps/connectivity-calendar/tests/live*.rs` |
 
@@ -105,7 +107,7 @@ CI never runs these tests, because it has no account to sign in with. They run o
 - **"Empty the trash".** The test account's trash holds other things. It deletes the items it lists, as "Delete forever" does, and that is tested.
 - **Online documents.** Only Proton's own page makes them.
 - **"Show more" in long folders.** It needs hundreds of files.
-- **Events with people in Calendar:** the invitations of others, and the buttons to write to them. It needs someone who invites the test account.
+- **Events with people in Calendar:** neither `live_people.rs` has run yet. Also untested: events with more than one page of answers, and moving an event that has people.
 - **Shared calendars.** They need a paid plan.
 - **Calendar's alerts as notices on the desktop.** When they are due is tested, but not that they appear.
 - **The desktop's own window for choosing files.**

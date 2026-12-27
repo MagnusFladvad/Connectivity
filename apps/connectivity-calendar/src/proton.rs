@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use calendar_data::{Event, Moment, Scope, Tz};
+use calendar_data::{Answer, Event, Moment, Scope, Tz};
 use chrono::NaiveDate;
 use proton_api::{ApiClient, ApiError};
 use proton_auth::AccountKeys;
@@ -47,6 +47,7 @@ fn entry(found: theirs::Found) -> Entry {
         event: found.event,
         unreadable: found.unreadable,
         doubt: found.doubt,
+        role: found.role,
     }
 }
 
@@ -58,17 +59,6 @@ impl CalendarService for Proton {
 
     fn addresses(&self) -> Vec<String> {
         self.0.addresses()
-    }
-
-    fn web_page(&self, entry: &Entry) -> String {
-        let start = entry.event.start.instant(Tz::UTC).timestamp();
-        // Both IDs are of letters that an address can have, but for `=`.
-        let safe = |id: &str| id.replace('=', "%3D");
-        format!(
-            "https://calendar.proton.me/event?Action=VIEW&CalendarID={}&EventID={}&RecurrenceID={start}",
-            safe(&entry.calendar.0),
-            safe(&entry.id.0)
-        )
     }
 
     async fn calendars(&self) -> Result<Vec<Calendar>, Problem> {
@@ -145,6 +135,16 @@ impl CalendarService for Proton {
     ) -> Result<(), Problem> {
         let (calendar, event) = (id(calendar), event_id(event));
         Ok(self.0.delete(&calendar, &event, shown, scope).await?)
+    }
+
+    async fn answer(
+        &self,
+        calendar: &CalendarId,
+        event: &EventId,
+        answer: Answer,
+    ) -> Result<(), Problem> {
+        let (calendar, event) = (id(calendar), event_id(event));
+        Ok(self.0.answer(&calendar, &event, answer).await?)
     }
 
     async fn move_to(
@@ -262,7 +262,14 @@ impl From<CalendarError> for Problem {
             CalendarError::NoCalendar => Self::CalendarGone,
             CalendarError::NoEvent => Self::EventGone,
             CalendarError::ReadOnly => Self::ReadOnly,
-            CalendarError::HasPeople => Self::HasPeople,
+            CalendarError::NobodyInvited(reason) => Self::Other(format!(
+                "The event is saved, but nobody was invited. Add the people again. {}",
+                Self::from(*reason)
+            )),
+            CalendarError::ToldOnly(reason) => Self::Other(format!(
+                "The emails are sent, but the event was not saved. Look at it and try again. {}",
+                Self::from(*reason)
+            )),
             CalendarError::Changed => Self::Changed,
             CalendarError::Partly { done, all, reason } => Self::Other(format!(
                 "{done} of {all} changes were made. Then: {}",

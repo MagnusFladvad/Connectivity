@@ -21,10 +21,3 @@ pub(crate) async fn open(
         }
     }
 }
-
-/// The service's own page for calendars.
-pub(crate) fn website(service: Service) -> &'static str {
-    match service {
-        Service::Proton => "https://calendar.proton.me/",
-    }
-}

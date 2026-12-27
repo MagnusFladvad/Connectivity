@@ -2,7 +2,7 @@
 //! the app knows only this.
 
 use async_trait::async_trait;
-use calendar_data::{Alert, Event, Moment, Scope, Tz};
+use calendar_data::{Alert, Answer, Event, Moment, Role, Scope, Tz};
 use chrono::NaiveDate;
 
 use crate::Problem;
@@ -69,6 +69,8 @@ pub struct Entry {
     pub unreadable: Option<String>,
     /// Why it may not be from whom it says.
     pub doubt: Option<String>,
+    /// Who the user is in it.
+    pub role: Role,
 }
 
 /// What is usual for a calendar's events.
@@ -150,8 +152,6 @@ pub trait CalendarService: Send + Sync {
     fn colors(&self) -> &'static [(&'static str, &'static str)];
     /// The addresses of the account that can have calendars.
     fn addresses(&self) -> Vec<String>;
-    /// An event's page at the service.
-    fn web_page(&self, entry: &Entry) -> String;
 
     /// The calendars, in the user's order.
     async fn calendars(&self) -> Result<Vec<Calendar>, Problem>;
@@ -171,10 +171,11 @@ pub trait CalendarService: Send + Sync {
     /// Asks what changed since the last look. Whether anything did.
     async fn refresh(&self) -> Result<bool, Problem>;
 
-    /// Adds an event, without its people.
+    /// Adds an event, and invites its people by email.
     async fn create(&self, calendar: &CalendarId, event: Event) -> Result<EventId, Problem>;
     /// Changes an event, or some of its repeats. `shown` is the start of the
-    /// repeat the user changed, as they saw it.
+    /// repeat the user changed, as they saw it. People who are added, for whom
+    /// something changes, or who are left out, are told by email.
     async fn change(
         &self,
         calendar: &CalendarId,
@@ -183,13 +184,21 @@ pub trait CalendarService: Send + Sync {
         changed: Event,
         scope: Scope,
     ) -> Result<EventId, Problem>;
-    /// Deletes an event, or some of its repeats.
+    /// Deletes an event, or some of its repeats, and tells its people by email.
+    /// An invitation goes as a whole.
     async fn delete(
         &self,
         calendar: &CalendarId,
         id: &EventId,
         shown: Moment,
         scope: Scope,
+    ) -> Result<(), Problem>;
+    /// Answers an invitation, and tells who invited by email.
+    async fn answer(
+        &self,
+        calendar: &CalendarId,
+        id: &EventId,
+        answer: Answer,
     ) -> Result<(), Problem>;
     /// Moves an event with all its repeats to another calendar of the account.
     async fn move_to(

@@ -19,11 +19,6 @@ pub enum Problem {
     /// The calendar can't be changed.
     #[error("This calendar can only be read.")]
     ReadOnly,
-    /// A change would have to tell people by email.
-    #[error(
-        "Other people are part of this event. Change it in the browser, which also tells them."
-    )]
-    HasPeople,
     /// It ends before it starts.
     #[error("The event ends before it starts.")]
     EndsFirst,

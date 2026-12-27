@@ -3,10 +3,12 @@
 use std::fmt::Write;
 
 use accounts_client::AccountInfo;
-use calendar_data::{Alert, Answer, By, Ends, Event, Every, Moment, Person, Repeat, Tz};
+use calendar_data::{
+    Alert, Answer, By, Ends, Event, Every, Moment, Person, Repeat, Role, Told, Tz,
+};
 use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, Weekday};
 
-use crate::{Calendar, Imported, Kind, View};
+use crate::{Calendar, Imported, Kind, Shown, View};
 
 /// A day, such as "Thu 14 January 2027".
 #[must_use]
@@ -230,6 +232,49 @@ pub fn person(person: &Person) -> String {
     format!("{name}{optional}: {}", answer(person.answer))
 }
 
+fn addresses(people: &[Person]) -> String {
+    let addresses: Vec<String> = people.iter().map(|one| one.email.clone()).collect();
+    listed(&addresses)
+}
+
+/// Who gets which email about a change, a sentence for each kind.
+#[must_use]
+pub fn told(told: &Told) -> Vec<String> {
+    let kinds = [
+        (&told.invited, "an invitation by email"),
+        (&told.updated, "an email about the change"),
+        (&told.withdrawn, "an email that the invitation is withdrawn"),
+    ];
+    let kinds = kinds.into_iter().filter(|(people, _)| !people.is_empty());
+    kinds
+        .map(|(people, what)| {
+            let get = if people.len() == 1 { "gets" } else { "get" };
+            format!("{} {get} {what}.", addresses(people))
+        })
+        .collect()
+}
+
+/// Who gets an email when an event is deleted, if anyone does.
+#[must_use]
+pub fn told_of_deletion(shown: &Shown) -> Option<String> {
+    let event = &shown.entry.event;
+    match shown.entry.role {
+        Role::Host => {
+            let people = Told::of(Some(event), None).withdrawn;
+            let get = if people.len() == 1 { "gets" } else { "get" };
+            let who = addresses(&people);
+            (!people.is_empty()).then(|| format!("{who} {get} an email that it is cancelled."))
+        }
+        Role::Guest(Answer::Yes | Answer::Maybe) if !event.is_over() && !event.cancelled => {
+            let organizer = &event.organizer.as_ref()?.email;
+            Some(format!(
+                "{organizer} gets an email that you are not coming."
+            ))
+        }
+        _ => None,
+    }
+}
+
 /// The title of an event, also of one that has none.
 #[must_use]
 pub fn title(event: &Event) -> &str {
@@ -416,6 +461,42 @@ mod tests {
             before: 1440,
         };
         assert_eq!(alert(mail, false), "1 day before, by email");
+    }
+
+    #[test]
+    fn it_is_said_who_gets_an_email() {
+        let mut shown = shown("Call", time("2037-01-14 18:00"), time("2037-01-14 19:00"));
+        assert_eq!(told_of_deletion(&shown), None);
+        let before = shown.entry.event.clone();
+        let mut after = before.clone();
+        after.people = ["a@example.org", "b@example.org"].map(Person::new).to_vec();
+        assert_eq!(
+            told(&Told::of(Some(&before), Some(&after))),
+            ["a@example.org and b@example.org get an invitation by email."]
+        );
+        let mut later = after.clone();
+        later.people.remove(0);
+        later.title = "Longer call".to_owned();
+        assert_eq!(
+            told(&Told::of(Some(&after), Some(&later))),
+            [
+                "b@example.org gets an email about the change.",
+                "a@example.org gets an email that the invitation is withdrawn."
+            ]
+        );
+        (shown.entry.event, shown.entry.role) = (later, Role::Host);
+        assert_eq!(
+            told_of_deletion(&shown).as_deref(),
+            Some("b@example.org gets an email that it is cancelled.")
+        );
+        shown.entry.event.organizer = Some(Person::new("c@example.org"));
+        shown.entry.role = Role::Guest(Answer::Maybe);
+        assert_eq!(
+            told_of_deletion(&shown).as_deref(),
+            Some("c@example.org gets an email that you are not coming.")
+        );
+        shown.entry.role = Role::Guest(Answer::No);
+        assert_eq!(told_of_deletion(&shown), None);
     }
 
     #[test]

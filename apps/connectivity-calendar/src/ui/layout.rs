@@ -10,7 +10,7 @@ use app_ui::Platform;
 use app_ui::web::{Options, Web};
 use connectivity::TestService;
 
-use crate::testing::{SAMPLE_DAY, Samples, time};
+use crate::testing::{INVITED, SAMPLE_DAY, Samples, time};
 use crate::{Backend, Event, Hub, Settings, words};
 
 struct Setup {
@@ -91,6 +91,28 @@ async fn walk(platform: Platform, scheme: Scheme) {
     page.click("button", &dinner).await;
     page.see("heading", "Dinner").await;
     look(&page, &name("event")).await;
+    page.click("button", "Delete").await;
+    page.see("dialog", "Delete event").await;
+    look(&page, &name("delete")).await;
+    page.press("Escape").await;
+    // Whoever is added gets an email, and the user sees that first.
+    page.click("button", "Edit").await;
+    page.see("heading", "Edit event").await;
+    page.write("textbox", "Email address", "three@example.org")
+        .await;
+    page.click("button", "Add person").await;
+    page.click("button", "Remove two@example.org").await;
+    page.write("textbox", "Email address", "four@example").await;
+    page.click("button", "Add person").await;
+    look(&page, &name("people")).await;
+    page.write("textbox", "Email address", "four@example.org")
+        .await;
+    page.click("button", "Save").await;
+    page.see("dialog", "Save and tell people").await;
+    look(&page, &name("tell")).await;
+    page.press("Escape").await;
+    page.click("button", "Cancel").await;
+    page.click("button", &dinner).await;
     page.click("button", "Copy or move").await;
     page.see("dialog", "Copy or move").await;
     look(&page, &name("copy")).await;
@@ -127,8 +149,13 @@ async fn walk(platform: Platform, scheme: Scheme) {
     page.write("searchbox", "Search events", "meeting").await;
     page.see("heading", "Search: meeting").await;
     look(&page, &name("search")).await;
-    page.click("button", "Invitations").await;
+    page.click("button", "Invitations 2").await;
+    let invited = format!("Show in calendar {INVITED}");
+    page.see("button", &invited).await;
     look(&page, &name("invitations")).await;
+    page.click("button", &invited).await;
+    page.see("heading", "Are you coming?").await;
+    look(&page, &name("answer")).await;
     page.click("button", "Settings").await;
     page.see("button", &format!("Edit {}", in_one("Personal")))
         .await;

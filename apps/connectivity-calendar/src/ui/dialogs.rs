@@ -2,7 +2,7 @@
 
 use accounts_client::AccountInfo;
 use app_ui::parts::{Button, Check, Choice, Dialog, Look, TextField};
-use calendar_data::Scope;
+use calendar_data::{Role, Scope, Told};
 use dioxus::prelude::*;
 
 use super::edit::{Editing, calendar_options, value_of, writable};
@@ -17,6 +17,8 @@ pub(super) enum Question {
     GoTo,
     /// Which repeats a change is for.
     Scope(Box<(Editing, Event)>),
+    /// Who gets an email when this is saved.
+    Tell(Box<(Editing, Event, Scope)>),
     Delete(Shown),
     /// Copy or move this somewhere.
     Send(Shown),
@@ -33,6 +35,9 @@ pub(super) fn Dialogs(question: Question) -> Element {
     match question {
         Question::GoTo => rsx! { GoTo {} },
         Question::Scope(change) => rsx! { WhichChange { editing: change.0, event: change.1 } },
+        Question::Tell(change) => rsx! {
+            Tell { editing: change.0, event: change.1, scope: change.2 }
+        },
         Question::Delete(shown) => rsx! { Delete { shown } },
         Question::Send(shown) => rsx! { SendTo { shown } },
         Question::NewCalendar(account) => rsx! { Make { account, follows: false } },
@@ -87,7 +92,7 @@ fn GoTo() -> Element {
 
 /// The buttons for "this, later or all".
 #[component]
-fn Scopes(onpick: EventHandler<Scope>, danger: bool, this: bool) -> Element {
+fn Scopes(onpick: EventHandler<Scope>, danger: bool, this: bool, later: bool) -> Element {
     let shared = Shared::use_it();
     let look = if danger { Look::Danger } else { Look::Plain };
     rsx! {
@@ -95,7 +100,9 @@ fn Scopes(onpick: EventHandler<Scope>, danger: bool, this: bool) -> Element {
         if this {
             Button { label: "This event", look, onclick: move |()| onpick.call(Scope::This) }
         }
-        Button { label: "This and later", look, onclick: move |()| onpick.call(Scope::Later) }
+        if later {
+            Button { label: "This and later", look, onclick: move |()| onpick.call(Scope::Later) }
+        }
         Button { label: "All events", look, onclick: move |()| onpick.call(Scope::All) }
     }
 }
@@ -106,6 +113,8 @@ fn WhichChange(editing: Editing, event: Event) -> Element {
     let before = editing.original.as_ref().map(|one| &one.entry.event);
     // One event alone has no rule.
     let same_rule = before.is_some_and(|before| before.repeat == event.repeat);
+    // Their calendars can't split a series.
+    let with_people = !event.people.is_empty() || before.is_some_and(Event::has_people);
     rsx! {
         Dialog {
             title: "Change repeating event",
@@ -114,9 +123,10 @@ fn WhichChange(editing: Editing, event: Event) -> Element {
                 Scopes {
                     danger: false,
                     this: same_rule,
+                    later: !with_people,
                     onpick: move |scope| {
                         close(shared);
-                        shared.save(&editing, event.clone(), scope);
+                        shared.tell_and_save(&editing, event.clone(), scope);
                     },
                 }
             },
@@ -128,11 +138,44 @@ fn WhichChange(editing: Editing, event: Event) -> Element {
     }
 }
 
+/// Says who gets which email, before anything is sent.
+#[component]
+fn Tell(editing: Editing, event: Event, scope: Scope) -> Element {
+    let shared = Shared::use_it();
+    let before = editing.original.as_ref().map(|one| &one.entry.event);
+    let told = Told::of(before, Some(&event));
+    rsx! {
+        Dialog {
+            title: if before.is_none() { "Save and invite people" } else { "Save and tell people" },
+            onclose: move |()| close(shared),
+            actions: rsx! {
+                Button { label: "Cancel", onclick: move |()| close(shared) }
+                Button {
+                    label: "Save and send",
+                    look: Look::Primary,
+                    onclick: move |()| {
+                        close(shared);
+                        shared.save(&editing, event.clone(), scope);
+                    },
+                }
+            },
+            for line in words::told(&told) {
+                p { "{line}" }
+            }
+        }
+    }
+}
+
 #[component]
 fn Delete(shown: Shown) -> Element {
     let mut shared = Shared::use_it();
     let title = words::title(&shown.entry.event).to_owned();
-    let repeats = is_repeating(&shown);
+    let role = shown.entry.role;
+    // An invitation goes as a whole.
+    let is_guest = matches!(role, Role::Guest(_));
+    let is_series = is_repeating(&shown);
+    let repeats = is_series && !is_guest;
+    let told = words::told_of_deletion(&shown);
     let delete = {
         let shown = shown.clone();
         move |scope| {
@@ -153,7 +196,7 @@ fn Delete(shown: Shown) -> Element {
             onclose: move |()| close(shared),
             actions: rsx! {
                 if repeats {
-                    Scopes { danger: true, this: true, onpick: delete }
+                    Scopes { danger: true, this: true, later: role == Role::Alone, onpick: delete }
                 } else {
                     Button { label: "Cancel", onclick: move |()| close(shared) }
                     Button {
@@ -164,6 +207,12 @@ fn Delete(shown: Shown) -> Element {
                 }
             },
             p { "{title}, {words::when(&shown.entry.event, shared.zone())}" }
+            if is_series && is_guest {
+                p { "All dates of it are deleted." }
+            }
+            if let Some(told) = told {
+                p { "{told}" }
+            }
             p { "It can't be restored." }
         }
     }
@@ -183,7 +232,12 @@ fn SendTo(shown: Shown) -> Element {
     });
     let event = &shown.entry.event;
     let is_whole = !is_repeating(&shown);
-    let can_move = shown.calendar.writable && !event.has_people();
+    // The people of an event know it as one of this account's.
+    let chosen_account = calendars
+        .iter()
+        .find(|(account, one)| value_of(&account.id, &one.id) == chosen());
+    let is_within = chosen_account.is_some_and(|(account, _)| account.id == shown.account.id);
+    let can_move = shown.can_delete() && (is_within || !event.has_people());
     let options = calendar_options(&calendars);
     let mut send = {
         let shown = shown.clone();

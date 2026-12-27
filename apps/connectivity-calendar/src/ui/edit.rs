@@ -2,7 +2,7 @@
 
 use accounts_client::{AccountId, AccountInfo};
 use app_ui::parts::{Button, Card, Check, Choice, Icon, Line, Look, Switch, TextField, Weight};
-use calendar_data::{Alert, By, Scope, Tz};
+use calendar_data::{Alert, By, Scope, Told, Tz};
 use chrono::{Datelike, NaiveDate};
 use dioxus::prelude::*;
 
@@ -12,7 +12,8 @@ use super::load::use_loaded;
 use super::{Page, Shared};
 use crate::draft::WEEK;
 use crate::{
-    Calendar, CalendarId, Draft, Ending, Event, Monthly, Rhythm, Shown, Usual, is_repeating, words,
+    Calendar, CalendarId, Draft, Ending, Event, Monthly, Problem, Rhythm, Shown, Usual,
+    is_repeating, words,
 };
 
 /// What the form was opened for.
@@ -95,6 +96,17 @@ impl Shared {
         }
     }
 
+    /// Stores an event from the form. If people get an email about it, the user
+    /// sees first who.
+    pub(super) fn tell_and_save(self, editing: &Editing, event: Event, scope: Scope) {
+        let before = editing.original.as_ref().map(|one| &one.entry.event);
+        if Told::of(before, Some(&event)).is_empty() {
+            self.save(editing, event, scope);
+        } else {
+            self.ask(Question::Tell(Box::new((editing.clone(), event, scope))));
+        }
+    }
+
     /// Stores an event from the form, and shows it in the calendar. If that
     /// fails, the form stays as it is.
     pub(super) fn save(mut self, editing: &Editing, event: Event, scope: Scope) {
@@ -165,6 +177,8 @@ pub(super) fn EditPage(editing: Editing) -> Element {
     let mut draft = use_signal(|| editing.draft.clone());
     let mut target = use_signal(|| (editing.account.clone(), editing.calendar.clone()));
     let mut wrong = use_signal(|| None::<String>);
+    // An address that was typed, but not added yet.
+    let address = use_signal(String::new);
     let calendars = writable(shared);
     let usual = use_loaded(move |hub| {
         let (account, calendar) = target();
@@ -179,7 +193,7 @@ pub(super) fn EditPage(editing: Editing) -> Element {
     };
     let save = {
         let editing = editing.clone();
-        move |()| match draft.peek().event() {
+        move |()| match with_address(draft, address) {
             Err(problem) => wrong.set(Some(problem.to_string())),
             Ok(event) => {
                 wrong.set(None);
@@ -192,7 +206,7 @@ pub(super) fn EditPage(editing: Editing) -> Element {
                 if editing.original.as_ref().is_some_and(is_repeating) {
                     shared.ask(Question::Scope(Box::new((editing, event))));
                 } else {
-                    shared.save(&editing, event, Scope::All);
+                    shared.tell_and_save(&editing, event, Scope::All);
                 }
             }
         }
@@ -299,11 +313,74 @@ pub(super) fn EditPage(editing: Editing) -> Element {
                         RepeatCard { draft }
                     }
                     AlertsCard { draft, usual }
-                    Card { title: "People and video calls",
-                        p { class: "quiet", "Inviting people and making links for video calls works only in the browser so far. A link you put in the place or the note gets a button to join." }
+                    PeopleCard { draft, address }
+                }
+            }
+        }
+    }
+}
+
+/// The event of the form, with the address that may still be in its field.
+fn with_address(mut draft: Signal<Draft>, mut address: Signal<String>) -> Result<Event, Problem> {
+    let typed = address.peek().trim().to_owned();
+    if !typed.is_empty() {
+        draft.write().invite(&typed)?;
+        address.set(String::new());
+    }
+    draft.peek().event()
+}
+
+/// Who is invited.
+#[component]
+fn PeopleCard(draft: Signal<Draft>, address: Signal<String>) -> Element {
+    let (mut draft, mut address) = (draft, address);
+    let mut wrong = use_signal(|| None::<String>);
+    let people = draft().people;
+    let mut add = move || {
+        let added = draft.write().invite(&address.peek());
+        match added {
+            Ok(()) => {
+                address.set(String::new());
+                wrong.set(None);
+            }
+            Err(problem) => wrong.set(Some(problem.to_string())),
+        }
+    };
+    rsx! {
+        Card { title: "People",
+            for person in people {
+                div { key: "{person.email}", class: "person",
+                    span {
+                        "{person.email}"
+                        br {}
+                        span { class: "quiet", "{words::answer(person.answer)}" }
+                    }
+                    Button {
+                        label: "Remove {person.email}",
+                        look: Look::Bare,
+                        icon: Icon::Close,
+                        icon_only: true,
+                        onclick: move |()| {
+                            draft.write().people.retain(|one| one.email != person.email);
+                        },
                     }
                 }
             }
+            TextField {
+                label: "Email address",
+                kind: "email",
+                value: address(),
+                error: wrong(),
+                oninput: move |text| {
+                    address.set(text);
+                    wrong.set(None);
+                },
+                onenter: move |()| add(),
+            }
+            div { class: "buttons",
+                Button { label: "Add person", icon: Icon::Add, onclick: move |()| add() }
+            }
+            p { class: "quiet", "They get an invitation by email when you save." }
         }
     }
 }

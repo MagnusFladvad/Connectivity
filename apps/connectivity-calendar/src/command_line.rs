@@ -12,7 +12,7 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 use connectivity_calendar::input::{Fields, read_alerts};
 use connectivity_calendar::mcp::CalendarTools;
 use connectivity_calendar::{
-    Backend, CalendarChange, Hub, Scope, Shown, Together, described, words, written,
+    Answer, Backend, CalendarChange, Hub, Scope, Shown, Together, described, words, written,
     written_calendar,
 };
 use serde_json::{Value, json};
@@ -58,6 +58,24 @@ impl From<ScopeName> for Scope {
             ScopeName::This => Self::This,
             ScopeName::Later => Self::Later,
             ScopeName::All => Self::All,
+        }
+    }
+}
+
+/// An answer to an invitation.
+#[derive(Clone, Copy, ValueEnum)]
+enum AnswerName {
+    Yes,
+    Maybe,
+    No,
+}
+
+impl From<AnswerName> for Answer {
+    fn from(name: AnswerName) -> Self {
+        match name {
+            AnswerName::Yes => Self::Yes,
+            AnswerName::Maybe => Self::Maybe,
+            AnswerName::No => Self::No,
         }
     }
 }
@@ -119,6 +137,8 @@ enum Command {
         #[command(flatten)]
         fields: Fields,
     },
+    /// Answer an invitation. Who invited gets an email
+    Answer { event: String, answer: AnswerName },
     /// Copy an event to a calendar, also of another account
     Cp { event: String, calendar: String },
     /// Move an event to a calendar, also of another account
@@ -278,8 +298,8 @@ impl Out {
     }
 
     /// Everything about an event.
-    fn whole(&self, hub: &Hub, shown: &Shown) {
-        self.show(&described::whole_event(hub, shown, self.zone), || {
+    fn whole(&self, shown: &Shown) {
+        self.show(&described::whole_event(shown, self.zone), || {
             self.event(shown);
             let event = &shown.entry.event;
             let line = |name: &str, value: &str| {
@@ -295,6 +315,9 @@ impl Out {
             let repeats = repeats.map(|repeat| words::repeats(repeat, event.start));
             line("Repeats", &repeats.unwrap_or_default());
             line("Where", &event.place);
+            let organizer = event.organizer.as_ref();
+            let organizer = organizer.map(|person| person.email.as_str());
+            line("Invited by", organizer.unwrap_or_default());
             for person in &event.people {
                 line("With", &words::person(person));
             }
@@ -361,6 +384,7 @@ pub async fn run(arguments: Arguments) -> Outcome {
     match command {
         command @ (Command::New { .. }
         | Command::Change { .. }
+        | Command::Answer { .. }
         | Command::Cp { .. }
         | Command::Mv { .. }
         | Command::Rm { .. }) => change(&hub, &out, command).await,
@@ -439,7 +463,7 @@ async fn show(hub: &Hub, out: &Out, command: Command) -> Outcome {
             let found = hub.events(first, last, out.zone, account.as_ref()).await?;
             out.events(&found);
         }
-        Command::Show { event } => out.whole(hub, &hub.place(&event).await?.shown()),
+        Command::Show { event } => out.whole(&hub.place(&event).await?.shown()),
         Command::Search { words } => {
             out.events(&hub.search(&words.join(" "), today, out.zone).await?);
         }
@@ -464,7 +488,7 @@ async fn show(hub: &Hub, out: &Out, command: Command) -> Outcome {
 async fn change(hub: &Hub, out: &Out, command: Command) -> Outcome {
     match command {
         Command::New { calendar, fields } => {
-            out.whole(hub, &hub.add_event(calendar.as_deref(), &fields).await?);
+            out.whole(&hub.add_event(calendar.as_deref(), &fields).await?);
         }
         Command::Change {
             event,
@@ -472,7 +496,10 @@ async fn change(hub: &Hub, out: &Out, command: Command) -> Outcome {
             fields,
         } => {
             let scope = scope.map(Scope::from);
-            out.whole(hub, &hub.change_event(&event, &fields, scope).await?);
+            out.whole(&hub.change_event(&event, &fields, scope).await?);
+        }
+        Command::Answer { event, answer } => {
+            out.whole(&hub.answer_event(&event, answer.into()).await?);
         }
         Command::Cp { event, calendar } => {
             let place = hub.place(&event).await?;
@@ -490,7 +517,7 @@ async fn change(hub: &Hub, out: &Out, command: Command) -> Outcome {
             out.done("Moved");
         }
         Command::Rm { event, scope, yes } => {
-            let question = "Delete the event for good?";
+            let question = "Delete the event for good, and tell its people if it has any?";
             if yes || agrees(question) {
                 hub.delete_event(&event, scope.map(Scope::from)).await?;
                 out.done("Deleted");

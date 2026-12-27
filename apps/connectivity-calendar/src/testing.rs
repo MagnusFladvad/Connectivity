@@ -3,8 +3,8 @@
 
 use account_guard::State;
 use accounts_client::{AccountId, AccountInfo, Profile, Service, Way};
-use calendar_data::{Alert, Event, Moment, Scope, Tz};
-use chrono::{NaiveDate, NaiveDateTime};
+use calendar_data::{Alert, Answer, Event, Moment, Person, Role, Scope, Tz};
+use chrono::{Duration, NaiveDate, NaiveDateTime};
 
 use crate::{
     Calendar, CalendarChange, CalendarId, CalendarService, Entry, EventId, Holidays, Imported,
@@ -69,6 +69,7 @@ pub(crate) fn shown(title: &str, start: Moment, end: Moment) -> Shown {
             event,
             unreadable: None,
             doubt: None,
+            role: Role::Alone,
         },
         calendar,
     }
@@ -83,6 +84,9 @@ pub(crate) struct Samples;
 pub(crate) const SAMPLE_DAY: &str = "2027-01-14";
 
 const ONE_WORD: &str = "Donaudampfschifffahrtselektrizitätenhauptbetriebswerkbauunterbeamten";
+/// The titles of the invitations.
+pub(crate) const INVITED: &str = "Choir";
+const LONG_INVITED: &str = "Planning of the summer party of the neighbourhood association";
 const LONG: &str = "Annual general meeting of the neighbourhood association, second attempt";
 
 impl Samples {
@@ -104,8 +108,15 @@ impl Samples {
         let all = Self::calendars();
         let at = |start: &str, end: &str| (time(start), time(end));
         let whole = |first: &str, after: &str| (Moment::Day(day(first)), Moment::Day(day(after)));
+        // Only what is still to come waits for an answer.
+        let soon = |days: i64| {
+            let day = chrono::Utc::now().date_naive() + Duration::days(days);
+            (time(&format!("{day} 12:00")), time(&format!("{day} 13:00")))
+        };
         let made: Vec<(&str, (Moment, Moment))> = if *of == all[0].id {
             vec![
+                (INVITED, soon(2)),
+                (LONG_INVITED, soon(3)),
                 ("Dinner", at("2027-01-14 18:00", "2027-01-14 20:00")),
                 ("Train", at("2027-01-14 18:30", "2027-01-14 19:00")),
                 ("Dentist", at("2027-01-05 09:00", "2027-01-05 09:30")),
@@ -128,6 +139,22 @@ impl Samples {
                 entry.id = EventId(format!("{number}-{}", of.0));
                 entry.event.place = "The hall behind the library, Storgata 1, Oslo".to_owned();
                 entry.event.note = format!("{LONG}. ").repeat(3);
+                let me = Person::new("one@example.org");
+                let mut other = Person::new(format!("{ONE_WORD}@example.org").to_lowercase());
+                match title {
+                    "Dinner" => {
+                        other.answer = Answer::Maybe;
+                        entry.role = Role::Host;
+                        entry.event.organizer = Some(me);
+                        entry.event.people = vec![other, Person::new("two@example.org")];
+                    }
+                    INVITED | LONG_INVITED => {
+                        entry.role = Role::Guest(Answer::None);
+                        entry.event.organizer = Some(other);
+                        entry.event.people = vec![me];
+                    }
+                    _ => {}
+                }
                 entry
             });
         entries.collect()
@@ -146,9 +173,6 @@ impl CalendarService for Samples {
             "one@example.org".to_owned(),
             "somebody.with.a.long.name@example.org".to_owned(),
         ]
-    }
-    fn web_page(&self, _: &Entry) -> String {
-        "https://calendar.example.org/".to_owned()
     }
     async fn calendars(&self) -> Result<Vec<Calendar>, Problem> {
         Ok(Self::calendars())
@@ -205,6 +229,9 @@ impl CalendarService for Samples {
         _: &EventId,
         _: &CalendarId,
     ) -> Result<EventId, Problem> {
+        Err(NOT_HERE)
+    }
+    async fn answer(&self, _: &CalendarId, _: &EventId, _: Answer) -> Result<(), Problem> {
         Err(NOT_HERE)
     }
     async fn create_calendar(&self, _: &NewCalendar) -> Result<CalendarId, Problem> {

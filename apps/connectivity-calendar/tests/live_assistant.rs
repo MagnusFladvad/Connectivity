@@ -70,8 +70,10 @@ async fn an_assistant_works_with_events() {
         let whole = does(&tools, "get_event", json!({ "event": id })).await;
         assert_eq!(whole["note"], "New");
         assert_eq!(whole["writable"], true);
-        let page = whole["web_page"].as_str().expect("a link");
-        assert!(page.starts_with("https://calendar.proton.me/"), "{page}");
+        assert_eq!(
+            (&whole["organizer"], &whole["people"]),
+            (&json!(null), &json!([]))
+        );
         does(
             &tools,
             "delete_event",

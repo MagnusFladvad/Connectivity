@@ -3,6 +3,7 @@
 use app_ui::parts::{Button, Icon, LinkButton, Look};
 use dioxus::prelude::*;
 
+use super::answers::Answers;
 use super::dialogs::Question;
 use super::edit::Editing;
 use super::{Page, Shared, send};
@@ -28,9 +29,7 @@ pub(super) fn Detail(shown: Shown) -> Element {
     let zone = shared.zone();
     let second = shared.settings.read().second_zone();
     let event = &shown.entry.event;
-    let writable = shown.calendar.writable && shown.entry.unreadable.is_none();
-    let has_people = event.has_people();
-    let href = shared.web_page().unwrap_or_default();
+    let can_change = shown.can_change() && shown.entry.unreadable.is_none();
     let repeats = match (&event.repeat, event.replaces) {
         (Some(repeat), _) => words::repeats(repeat, event.start),
         (None, Some(_)) => "One of a series, changed by itself".to_owned(),
@@ -68,6 +67,12 @@ pub(super) fn Detail(shown: Shown) -> Element {
             if let Some(why) = &shown.entry.doubt {
                 p { role: "note", class: "warning", "It may not be from whom it says: {why}" }
             }
+            if shown.own_answer().is_some() {
+                section { class: "card",
+                    h3 { "Are you coming?" }
+                    Answers { shown: shown.clone() }
+                }
+            }
             dl { class: "facts",
                 Fact { name: "When", text: words::when(event, zone) }
                 Fact { name: "There", text: words::other_zone(event, zone).unwrap_or_default() }
@@ -88,7 +93,7 @@ pub(super) fn Detail(shown: Shown) -> Element {
                 if let Some(call) = event.call() {
                     LinkButton { label: "Join call", look: Look::Primary, href: call }
                 }
-                if writable && !has_people {
+                if can_change {
                     Button {
                         label: "Edit",
                         onclick: {
@@ -126,7 +131,7 @@ pub(super) fn Detail(shown: Shown) -> Element {
                         },
                     }
                 }
-                if shown.calendar.writable && !has_people {
+                if shown.can_delete() {
                     Button {
                         label: "Delete",
                         look: Look::Danger,
@@ -135,14 +140,6 @@ pub(super) fn Detail(shown: Shown) -> Element {
                             move |()| shared.ask(Question::Delete(shown.clone()))
                         },
                     }
-                }
-            }
-            if has_people {
-                p { class: "quiet",
-                    "Other people are part of this event. Answer, change or delete it in the browser, which also tells them."
-                }
-                div { class: "buttons",
-                    LinkButton { label: "Answer or change in browser", href }
                 }
             }
         }

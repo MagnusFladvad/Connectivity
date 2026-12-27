@@ -1,11 +1,11 @@
 //! What Calendar knows as JSON, for scripts and assistants alike.
 
 use accounts_client::{AccountInfo, App};
-use calendar_data::{Alert, Moment, Tz};
+use calendar_data::{Alert, Moment, Role, Tz};
 use serde_json::{Value, json};
 
 use crate::input::written_alert;
-use crate::{Calendar, Hub, Kind, Shown, Together, Usual, words, written, written_calendar};
+use crate::{Calendar, Kind, Shown, Together, Usual, words, written, written_calendar};
 
 /// An account.
 #[must_use]
@@ -109,7 +109,7 @@ pub fn event(shown: &Shown, zone: Tz) -> Value {
 
 /// Everything about an event.
 #[must_use]
-pub fn whole_event(hub: &Hub, shown: &Shown, zone: Tz) -> Value {
+pub fn whole_event(shown: &Shown, zone: Tz) -> Value {
     let one = &shown.entry.event;
     let mut value = event(shown, zone);
     value["note"] = json!(one.note);
@@ -136,9 +136,11 @@ pub fn whole_event(hub: &Hub, shown: &Shown, zone: Tz) -> Value {
     value["alerts"] = json!(one.alerts.as_ref().map(|all| alerts(all, one.all_day())));
     value["color"] = json!(one.color);
     value["video_call"] = json!(one.call());
-    value["writable"] = json!(shown.calendar.writable && !one.has_people());
+    value["writable"] = json!(shown.can_change());
     value["doubt"] = json!(shown.entry.doubt);
-    value["web_page"] = json!(hub.web_page(shown));
+    if let Role::Guest(answer) = shown.entry.role {
+        value["your_answer"] = json!(words::answer(answer));
+    }
     value
 }
 

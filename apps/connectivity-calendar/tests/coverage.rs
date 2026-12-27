@@ -11,18 +11,14 @@ const TESTS: &str = concat!(
     include_str!("live_assistant.rs"),
     include_str!("live_delete.rs"),
     include_str!("live_pages.rs"),
+    include_str!("live_people.rs"),
     include_str!("live_terminal.rs"),
     include_str!("live_window.rs"),
     include_str!("offline.rs"),
 );
 
-const INVITED: &str = "it needs an event with people, and only Proton's own app invites them";
-
 /// What no test uses, and why. `docs/testing.md` says so too.
 const UNTESTED: &[(&str, &str)] = &[
-    ("Email people", INVITED),
-    ("Copy addresses", INVITED),
-    ("Answer or change in browser", INVITED),
     (
         "Invitation address",
         "it is only there for an account with several addresses",

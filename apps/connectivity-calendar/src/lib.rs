@@ -22,7 +22,7 @@ pub mod words;
 
 pub use acts::{is_repeating, read_calendar_file};
 pub use backend::Backend;
-pub use calendar_data::{Alert, Answer, By, Event, Moment, Person, Scope, Tz};
+pub use calendar_data::{Alert, Answer, By, Event, Moment, Person, Role, Scope, Told, Tz};
 pub use draft::{Draft, Ending, Monthly, Repeats, Rhythm};
 pub use hub::{Hub, Sent, Shown, Together};
 pub use place::{Place, written, written_calendar};

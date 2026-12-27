@@ -1,7 +1,7 @@
 //! An event as it is written in a form, before it is one. The window, the
 //! command line and assistants all make and change events with it.
 
-use calendar_data::{Alert, Ends, Event, Every, Moment, Repeat, Tz, WeekdayOf};
+use calendar_data::{Alert, Ends, Event, Every, Moment, Person, Repeat, Tz, WeekdayOf};
 use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, Weekday};
 
 use crate::Problem;
@@ -100,6 +100,8 @@ pub struct Draft {
     pub repeats: Repeats,
     /// Its own color.
     pub color: Option<String>,
+    /// Who is invited.
+    pub people: Vec<Person>,
     /// `None` for what is usual in the calendar.
     pub alerts: Option<Vec<Alert>>,
     /// The start as it was last whole, while the user types another.
@@ -150,6 +152,7 @@ impl Draft {
             zone: zone.name().to_owned(),
             repeats: Repeats::default(),
             color: None,
+            people: Vec::new(),
             alerts: None,
             was: start,
             base: None,
@@ -180,6 +183,7 @@ impl Draft {
         draft.note.clone_from(&event.note);
         draft.color.clone_from(&event.color);
         draft.alerts.clone_from(&event.alerts);
+        draft.people.clone_from(&event.people);
         draft.repeats = Repeats::of(event);
         draft.base = Some(Box::new(event.clone()));
         draft
@@ -189,9 +193,9 @@ impl Draft {
     #[must_use]
     pub fn duplicate(event: &Event, zone: Tz) -> Self {
         let mut draft = Self::of(event, zone);
+        draft.people.clear();
         if let Some(base) = &mut draft.base {
             base.organizer = None;
-            base.people.clear();
             base.replaces = None;
             base.except.clear();
         }
@@ -228,6 +232,36 @@ impl Draft {
             self.repeats.weekdays[of(before)] = false;
             self.repeats.weekdays[of(now)] = true;
         }
+    }
+
+    /// Adds someone to invite. Whoever is there already stays as they are.
+    pub fn invite(&mut self, email: &str) -> Result<(), Problem> {
+        let email = email.trim();
+        let parts = email.split_once('@');
+        let is_address = parts.is_some_and(|(name, place)| {
+            !name.is_empty() && place.contains('.') && !place.contains('@')
+        });
+        if !is_address || email.contains(|c: char| c.is_whitespace() || "<>,;\"".contains(c)) {
+            return Err(Problem::input(
+                "Email address",
+                email,
+                "someone@example.org",
+            ));
+        }
+        if !self.people.iter().any(|person| person.is(email)) {
+            self.people.push(Person::new(email));
+        }
+        Ok(())
+    }
+
+    /// Takes someone out who was invited.
+    pub fn uninvite(&mut self, email: &str) -> Result<(), Problem> {
+        let before = self.people.len();
+        self.people.retain(|person| !person.is(email.trim()));
+        if self.people.len() == before {
+            return Err(Problem::Other(format!("{email} is not invited.")));
+        }
+        Ok(())
     }
 
     /// The start on the clock; midnight for whole days.
@@ -282,6 +316,7 @@ impl Draft {
         event.note.clone_from(&self.note);
         event.color.clone_from(&self.color);
         event.alerts.clone_from(&self.alerts);
+        event.people.clone_from(&self.people);
         let untouched = base.is_some_and(|base| {
             self.repeats == Repeats::of(base) && base.start.clock().date() == start.clock().date()
         });
@@ -564,6 +599,29 @@ mod tests {
             draft.event().expect("is fine").end,
             time("2027-01-15 02:00")
         );
+    }
+
+    #[test]
+    fn people_are_added_once_and_need_an_address() {
+        let mut draft = Draft::of(&dinner(), Tz::UTC);
+        draft.invite(" a@example.org ").expect("an address");
+        draft.people[0].answer = calendar_data::Answer::Yes;
+        draft.invite("A@example.org").expect("an address");
+        assert_eq!(draft.people.len(), 1);
+        for wrong in [
+            "",
+            "a",
+            "@example.org",
+            "a@b",
+            "a@b@c.org",
+            "A <a@example.org>",
+        ] {
+            assert!(draft.invite(wrong).is_err(), "{wrong}");
+        }
+        assert_eq!(draft.event().expect("is fine").people, draft.people);
+        assert!(draft.uninvite("b@example.org").is_err());
+        draft.uninvite("A@EXAMPLE.org").expect("is there");
+        assert!(draft.people.is_empty());
     }
 
     #[test]

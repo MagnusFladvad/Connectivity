@@ -52,6 +52,14 @@ pub struct Fields {
     /// allowed
     #[arg(long = "alert")]
     pub alerts: Option<Vec<String>>,
+    /// Someone to invite, by their email address. Several are allowed. They get
+    /// an email
+    #[arg(long)]
+    pub invite: Option<Vec<String>>,
+    /// Someone who needn't come any more, by their email address. They get an
+    /// email
+    #[arg(long)]
+    pub uninvite: Option<Vec<String>>,
     /// A color of its own, as Fern, or none. Some services need a paid plan for it
     #[arg(long)]
     pub color: Option<String>,
@@ -235,6 +243,12 @@ impl Fields {
             draft.end_time = time.unwrap_or_default();
         }
         self.apply_repeats(draft)?;
+        for email in self.invite.iter().flatten() {
+            draft.invite(email)?;
+        }
+        for email in self.uninvite.iter().flatten() {
+            draft.uninvite(email)?;
+        }
         if let Some(alerts) = &self.alerts {
             draft.alerts = read_alerts(alerts)?;
         }
@@ -363,6 +377,8 @@ mod tests {
             on: some("mon,thu"),
             times: Some(5),
             alerts: Some(vec!["10m".to_owned(), "email:1d".to_owned()]),
+            invite: Some(vec!["a@example.org".to_owned(), "b@example.org".to_owned()]),
+            uninvite: Some(vec!["A@example.org".to_owned()]),
             color: some("fern"),
             ..Fields::default()
         };
@@ -374,6 +390,7 @@ mod tests {
         assert_eq!(rule, "FREQ=WEEKLY;COUNT=5;INTERVAL=2;BYDAY=MO,TH");
         assert_eq!(event.alerts.expect("alerts").len(), 2);
         assert_eq!(event.color.as_deref(), Some("#3CBB3A"));
+        assert_eq!(event.people, [crate::Person::new("b@example.org")]);
     }
 
     #[test]

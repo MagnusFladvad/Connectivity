@@ -9,6 +9,7 @@
     reason = "`Shared` is a handful of handles, and handlers need their own"
 )]
 
+mod answers;
 mod detail;
 mod dialogs;
 mod edit;
@@ -43,7 +44,7 @@ use self::load::use_loaded;
 use self::manage::SettingsPage;
 use crate::{
     Backend, Calendar, CalendarChange, Draft, Hub, Problem, Settings, Shown, Together, View,
-    notices, services::website, words,
+    notices, words,
 };
 
 /// How often changes from elsewhere are looked for. Proton's web app does
@@ -105,6 +106,10 @@ struct Shared {
     question: Signal<Option<Question>>,
     /// The form's event is on its way.
     saving: Signal<bool>,
+    /// What the user did last is on its way.
+    busy: Signal<bool>,
+    /// How many invitations wait for an answer.
+    waiting: Signal<usize>,
     /// Counts up when something changed, so that what is shown is read again.
     changes: Signal<u64>,
     /// What went wrong last.
@@ -132,6 +137,8 @@ impl Shared {
             picked: signal(None),
             question: signal(None),
             saving: signal(false),
+            busy: signal(false),
+            waiting: signal(0),
             changes: signal(0),
             problem: signal(None),
             said: signal(String::new()),
@@ -174,11 +181,13 @@ impl Shared {
         };
         self.problem.set(None);
         self.said.set(String::new());
+        self.busy.set(true);
         dioxus::core::spawn_forever(async move {
             match action(hub).await {
                 Ok(done) => self.said.set(done),
                 Err(problem) => self.problem.set(Some(problem.to_string())),
             }
+            self.busy.set(false);
             self.refresh();
         });
     }
@@ -227,25 +236,6 @@ impl Shared {
 
     fn say(mut self, text: impl Into<String>) {
         self.said.set(text.into());
-    }
-
-    fn default_account(self) -> Option<AccountInfo> {
-        let accounts = self.accounts.read();
-        let default = accounts.iter().find(|a| a.is_default(App::Calendar));
-        default.or(accounts.first()).cloned()
-    }
-
-    /// The page at the service for what is shown.
-    fn web_page(self) -> Option<String> {
-        let picked = self.picked.read();
-        let hub = self.hub.read();
-        let event = picked.as_ref().zip(hub.as_ref());
-        event
-            .and_then(|(picked, hub)| hub.web_page(picked))
-            .or_else(|| {
-                let account = self.default_account()?;
-                Some(website(account.service).to_owned())
-            })
     }
 
     /// Opens the form for a new event on the day that is shown.
@@ -366,6 +356,15 @@ fn Root() -> Element {
             && *shared.calendars.peek() != *found
         {
             shared.calendars.set(found.clone());
+        }
+    });
+    let invitations = use_loaded(move |hub| {
+        let (today, zone) = (shared.today(), shared.zone());
+        async move { hub.invitations(today, zone).await }
+    });
+    use_effect(move || {
+        if let Some(Ok(answer)) = &*invitations.read() {
+            shared.waiting.set(answer.found.len());
         }
     });
     let page = (shared.page)();
@@ -571,6 +570,7 @@ fn Side() -> Element {
             SideEntry {
                 label: "Invitations",
                 current: page == Page::Invitations,
+                count: Some((shared.waiting)()).filter(|waiting| *waiting > 0),
                 onclick: move |()| shared.go(Page::Invitations),
             }
         }

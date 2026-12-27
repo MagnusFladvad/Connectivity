@@ -6,7 +6,7 @@ use std::sync::{Arc, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use accounts_client::{AccountId, AccountInfo, Accounts, App};
-use calendar_data::{Answer, Event, Scope, Tz, occurrences, write_file};
+use calendar_data::{Answer, Event, Role, Scope, Tz, occurrences, write_file};
 use chrono::{Duration, NaiveDate};
 use futures_util::future::join_all;
 use tokio::sync::Mutex;
@@ -27,6 +27,31 @@ pub struct Shown {
     pub calendar: Calendar,
     /// The event.
     pub entry: Entry,
+}
+
+impl Shown {
+    /// Whether the user may change it. An invitation is of whoever invites.
+    #[must_use]
+    pub fn can_change(&self) -> bool {
+        self.calendar.writable && matches!(self.entry.role, Role::Alone | Role::Host)
+    }
+
+    /// Whether the user may delete it.
+    #[must_use]
+    pub fn can_delete(&self) -> bool {
+        self.calendar.writable && self.entry.role != Role::Onlooker
+    }
+
+    /// The user's answer, if they can give another one.
+    #[must_use]
+    pub fn own_answer(&self) -> Option<Answer> {
+        match self.entry.role {
+            Role::Guest(answer) if self.calendar.writable && !self.entry.event.cancelled => {
+                Some(answer)
+            }
+            _ => None,
+        }
+    }
 }
 
 /// What several accounts answered.
@@ -196,15 +221,6 @@ impl Hub {
             .retain(|id, _| listed.iter().any(|account| account.id == *id));
     }
 
-    /// An event's page at its service. Nothing is opened for it.
-    #[must_use]
-    pub fn web_page(&self, shown: &Shown) -> Option<String> {
-        let slot = Arc::clone(self.slots().get(&shown.account.id)?);
-        // Taken only while the account is opened for the first time.
-        let slot = slot.try_lock().ok()?;
-        Some(slot.service.as_ref()?.web_page(&shown.entry))
-    }
-
     /// Asks accounts the same, all at once: the ones in combined views, or
     /// only one.
     async fn ask<T, F>(
@@ -352,9 +368,8 @@ impl Hub {
         let mut together = self
             .events_of(None, |service, calendar| async move {
                 let last = today + Duration::days(AHEAD);
-                let mine = service.addresses();
                 let mut found = service.events(&calendar, today, last, zone).await?;
-                found.retain(|entry| waits(&entry.event, &mine));
+                found.retain(waits);
                 Ok(found)
             })
             .await?;
@@ -413,6 +428,9 @@ impl Hub {
                 &usual.alerts
             };
             event.alerts.get_or_insert_with(|| usual.clone());
+            // Nobody is invited to a copy.
+            event.organizer = None;
+            event.people.clear();
             event
         };
         let without_people = whole.has_people();
@@ -463,7 +481,9 @@ impl Hub {
             });
         }
         if place.entry.event.has_people() {
-            return Err(Problem::HasPeople);
+            return Err(Problem::Other(
+                "An event with other people can only move within its account.".to_owned(),
+            ));
         }
         let sent = self.copy(place, account, calendar).await?;
         let start = place.entry.event.start;
@@ -527,17 +547,9 @@ fn to_next(event: &mut Event, today: NaiveDate, zone: Tz) {
     }
 }
 
-/// Whether an event waits for an answer from one of these addresses.
-fn waits(event: &Event, mine: &[String]) -> bool {
-    let is_mine = |email: &str| mine.iter().any(|one| one.eq_ignore_ascii_case(email));
-    let invited = event
-        .organizer
-        .as_ref()
-        .is_some_and(|organizer| !is_mine(&organizer.email));
-    let mut people = event.people.iter();
-    invited
-        && !event.cancelled
-        && people.any(|person| is_mine(&person.email) && person.answer == Answer::None)
+/// Whether an event waits for the user's answer.
+fn waits(entry: &Entry) -> bool {
+    entry.role == Role::Guest(Answer::None) && !entry.event.cancelled
 }
 
 fn find_account(listed: Vec<AccountInfo>, given: &str) -> Result<AccountInfo, Problem> {
@@ -667,19 +679,20 @@ mod tests {
     }
 
     #[test]
-    fn only_others_invitations_wait_for_an_answer() {
-        let mut event = shown("Call", time("2027-01-14 18:00"), time("2027-01-14 19:00"))
-            .entry
-            .event;
-        let mine = ["Me@example.org".to_owned()];
-        event.people = vec![person("me@example.org", Answer::None)];
-        assert!(!waits(&event, &mine), "nobody invited the user");
-        event.organizer = Some(person("other@example.org", Answer::Yes));
-        assert!(waits(&event, &mine));
-        event.people[0].answer = Answer::Maybe;
-        assert!(!waits(&event, &mine));
-        event.people[0].answer = Answer::None;
-        event.organizer = Some(person("me@example.org", Answer::Yes));
-        assert!(!waits(&event, &mine), "the user's own event");
+    fn only_open_invitations_wait_for_an_answer() {
+        let shown = shown("Call", time("2027-01-14 18:00"), time("2027-01-14 19:00"));
+        let mut entry = shown.entry;
+        for (role, open) in [
+            (Role::Alone, false),
+            (Role::Host, false),
+            (Role::Onlooker, false),
+            (Role::Guest(Answer::Maybe), false),
+            (Role::Guest(Answer::None), true),
+        ] {
+            entry.role = role;
+            assert_eq!(waits(&entry), open, "{role:?}");
+        }
+        entry.event.cancelled = true;
+        assert!(!waits(&entry));
     }
 }
