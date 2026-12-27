@@ -50,6 +50,8 @@ use crate::{
 /// How often changes from elsewhere are looked for. Proton's web app does
 /// it this often, and no other service was measured yet.
 const LOOK: Duration = Duration::from_secs(60);
+/// How long the count of invitations waits for what the page shows.
+const COUNT_AFTER: Duration = Duration::from_secs(3);
 /// How often alerts are looked at.
 const TICK: Duration = Duration::from_secs(20);
 
@@ -360,7 +362,12 @@ fn Root() -> Element {
     });
     let invitations = use_loaded(move |hub| {
         let (today, zone) = (shared.today(), shared.zone());
-        async move { hub.invitations(today, zone).await }
+        async move {
+            // Counting reads half a year of events. What the user looks at is
+            // read first.
+            tokio::time::sleep(COUNT_AFTER).await;
+            hub.invitations(today, zone).await
+        }
     });
     use_effect(move || {
         if let Some(Ok(answer)) = &*invitations.read() {

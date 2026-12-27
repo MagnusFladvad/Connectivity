@@ -185,6 +185,8 @@ Proton, iCloud, Gmail and Outlook.
 
 For any service. An account shows its address and its service, and only the settings its service has. The services in the pictures are examples.
 
+The pictures of a month, a week, inviting people, invitations and sharing come from the clickable sketch that was approved on 2026-12-27. Where the older pictures below them differ, these count.
+
 ### See your calendars
 
 ![See your calendars, light](light/calendar-1-month.png)
@@ -196,6 +198,24 @@ For any service. An account shows its address and its service, and only the sett
 ![Week and day view, light](light/calendar-1-week.png)
 
 ![Week and day view, dark](dark/calendar-1-week.png)
+
+### Invite people
+
+![Invite people, light](light/calendar-2-invite.png)
+
+![Invite people, dark](dark/calendar-2-invite.png)
+
+### Invitations
+
+![Invitations, light](light/calendar-6-invitations.png)
+
+![Invitations, dark](dark/calendar-6-invitations.png)
+
+### Share a calendar
+
+![Share a calendar, light](light/calendar-7-share.png)
+
+![Share a calendar, dark](dark/calendar-7-share.png)
 
 ### Create or edit an event
 
@@ -225,7 +245,8 @@ For any service. An account shows its address and its service, and only the sett
 
 - Copying and moving are behind one button, "Copy or move", for all calendars, not only those of other accounts.
 - The settings of calendars are on the app's Settings page.
-- Invitations have no number beside them, because counting reads half a year of events in every account.
+- Accounts are equal and fold away at the side. There is no filter for one account, and no "Open in browser".
+- A press on an empty day or half hour starts a new event there.
 
 ## Contacts
 
