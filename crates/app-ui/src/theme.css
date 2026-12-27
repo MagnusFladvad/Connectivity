@@ -75,6 +75,9 @@ button { cursor: pointer; }
   padding: .3rem .6rem; border: 2px solid transparent; border-radius: 6px;
   background: none; text-align: start;
 }
+.side .account { margin-top: .2rem; }
+.side .account > [aria-expanded="true"] > svg { transform: rotate(90deg); }
+.side .service { display: block; color: var(--quiet); font-size: .875rem; line-height: 1.2; }
 .side button .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .side button:hover { background: var(--chosen); }
 .side button[aria-current] { background: var(--chosen); border-color: var(--accent); font-weight: 600; }

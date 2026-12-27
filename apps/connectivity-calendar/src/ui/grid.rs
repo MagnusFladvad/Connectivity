@@ -30,55 +30,14 @@ pub(super) fn zones() -> impl Iterator<Item = Tz> {
     })
 }
 
-/// A choice in a bar, without a name beside it.
-#[component]
-pub(super) fn Pick(
-    label: String,
-    options: Vec<(String, String)>,
-    chosen: String,
-    onchange: EventHandler<String>,
-) -> Element {
-    rsx! {
-        select {
-            class: "input",
-            "aria-label": "{label}",
-            onchange: move |event| onchange.call(event.value()),
-            for (value , words) in options {
-                option { key: "{value}", value: "{value}", selected: value == chosen, "{words}" }
-            }
-        }
-    }
-}
-
-/// The time zone everything is shown in, for now.
-#[component]
-fn ZonePick() -> Element {
-    let mut shared = Shared::use_it();
-    let zone = shared.zone();
-    let mut options: Vec<(String, String)> = zones()
-        .map(|zone| (zone.name().to_owned(), zone.name().to_owned()))
-        .collect();
-    if !options.iter().any(|(name, _)| name == zone.name()) {
-        options.insert(0, (zone.name().to_owned(), zone.name().to_owned()));
-    }
-    rsx! {
-        Pick {
-            label: "Time zone",
-            options,
-            chosen: zone.name(),
-            onchange: move |name: String| shared.other_zone.set(calendar_data::zone(&name)),
-        }
-    }
-}
-
 #[component]
 pub(super) fn CalendarPage() -> Element {
     let mut shared = Shared::use_it();
     let loaded = use_loaded(move |hub| {
         let starts = shared.settings.read().week_starts;
         let (first, last) = (shared.view)().days((shared.day)(), starts);
-        let (zone, only) = (shared.zone(), (shared.only)());
-        async move { hub.events(first, last, zone, only.as_ref()).await }
+        let zone = shared.zone();
+        async move { hub.events(first, last, zone, None).await }
     });
     // What the user picked may have changed, or be gone.
     use_effect(move || {
@@ -139,13 +98,6 @@ fn CalendarBar() -> Element {
     let starts = shared.settings.read().week_starts;
     let heading = words::heading(view, day, starts);
     let unit = view.name().to_lowercase();
-    let accounts = shared.accounts.read().clone();
-    let mut options = vec![(String::new(), "All accounts".to_owned())];
-    options.extend(
-        accounts
-            .iter()
-            .map(|one| (one.id.0.clone(), one.name.clone())),
-    );
     rsx! {
         div { class: "bar",
             h2 { "aria-live": "polite", "{heading}" }
@@ -172,20 +124,6 @@ fn CalendarBar() -> Element {
             }
             Button { label: "Go to date", onclick: move |()| shared.ask(Question::GoTo) }
             span { class: "push" }
-            if accounts.len() > 1 {
-                Pick {
-                    label: "Accounts shown",
-                    options,
-                    chosen: (shared.only)().map(|id| id.0).unwrap_or_default(),
-                    onchange: move |id: String| {
-                        let id = accounts.iter().find(|one| one.id.0 == id);
-                        shared.only.set(id.map(|one| one.id.clone()));
-                    },
-                }
-            }
-            if view != View::Month {
-                ZonePick {}
-            }
             div { class: "views", role: "group", "aria-label": "View",
                 for one in View::ALL {
                     button {
@@ -327,7 +265,13 @@ fn MonthDay(date: NaiveDate, events: Vec<Shown>) -> Element {
         class.push_str("other");
     }
     rsx! {
-        td { class, onclick: move |_| shared.day.set(date),
+        // The mouse's short way to "New event", which starts on the chosen day.
+        td {
+            class,
+            onclick: move |_| {
+                shared.day.set(date);
+                shared.new_event();
+            },
             button {
                 class: "date",
                 r#type: "button",
@@ -469,16 +413,32 @@ fn DayHours(date: NaiveDate, events: Vec<Shown>) -> Element {
     let rem = |minutes: i64| minutes as f64 / 60.0 * HOUR;
     #[expect(clippy::cast_precision_loss, reason = "few events are at once")]
     let share = |lane: usize, lanes: usize| lane as f64 * 100.0 / lanes as f64;
+    let shared = Shared::use_it();
     rsx! {
-        ul { class: "hour-events", "aria-label": "{words::day(date)}",
-            for one in placed {
-                li {
-                    key: "{crate::written(&events[one.index])}",
-                    style: "top: {rem(one.top)}rem; height: {rem(one.height)}rem; left: {share(one.lane, one.lanes)}%; width: {share(1, one.lanes)}%",
-                    EventButton { shown: events[one.index].clone(), zone,
-                        strong { "{words::title(&events[one.index].entry.event)}" }
-                        span { "{hours(&events[one.index], zone)}" }
-                        span { "{events[one.index].calendar.name}" }
+        div { class: "hour-events",
+            // The mouse's short way to "New event".
+            div { class: "slots", "aria-hidden": "true",
+                for half in 0..48u32 {
+                    div {
+                        key: "{half}",
+                        onclick: move |_| {
+                            if let Some(start) = date.and_hms_opt(half / 2, half % 2 * 30, 0) {
+                                shared.new_event_at(start);
+                            }
+                        },
+                    }
+                }
+            }
+            ul { "aria-label": "{words::day(date)}",
+                for one in placed {
+                    li {
+                        key: "{crate::written(&events[one.index])}",
+                        style: "top: {rem(one.top)}rem; height: {rem(one.height)}rem; left: {share(one.lane, one.lanes)}%; width: {share(1, one.lanes)}%",
+                        EventButton { shown: events[one.index].clone(), zone,
+                            strong { "{words::title(&events[one.index].entry.event)}" }
+                            span { "{hours(&events[one.index], zone)}" }
+                            span { "{events[one.index].calendar.name}" }
+                        }
                     }
                 }
             }

@@ -28,11 +28,11 @@ use std::time::Duration;
 use account_guard::State;
 use accounts_client::{AccountId, AccountInfo, App};
 use app_ui::parts::{
-    Announcement, Button, Card, Check, Frame, Icon, LinkButton, Look, Search, SideEntry, Weight,
+    Announcement, Button, Card, Check, Frame, Icon, Look, Search, SideAccount, SideEntry, Weight,
 };
 use app_ui::{Platform, Program, use_platform};
 use calendar_data::Tz;
-use chrono::{NaiveDate, Timelike, Utc};
+use chrono::{NaiveDate, NaiveDateTime, Timelike, Utc};
 use dioxus::prelude::*;
 
 use self::dialogs::{Dialogs, Question};
@@ -94,16 +94,12 @@ struct Shared {
     accounts: Signal<Vec<AccountInfo>>,
     calendars: Signal<Calendars>,
     settings: Signal<Settings>,
-    /// Another time zone than the settings', chosen for now.
-    other_zone: Signal<Option<Tz>>,
     page: Signal<Page>,
     /// The page before, to go back to.
     before: Signal<Page>,
     view: Signal<View>,
     /// The day the view is around, where new events go.
     day: Signal<NaiveDate>,
-    /// Shows only this account.
-    only: Signal<Option<AccountId>>,
     /// The event the user picked.
     picked: Signal<Option<Shown>>,
     question: Signal<Option<Question>>,
@@ -130,11 +126,9 @@ impl Shared {
             calendars: signal(Together::default()),
             view: signal(settings.opens_in),
             settings: signal(settings),
-            other_zone: signal(None),
             page: signal(Page::Calendar),
             before: signal(Page::Calendar),
             day: signal(today),
-            only: signal(None),
             picked: signal(None),
             question: signal(None),
             saving: signal(false),
@@ -150,8 +144,7 @@ impl Shared {
 
     /// The time zone everything is shown in.
     fn zone(self) -> Tz {
-        let other = *self.other_zone.read();
-        other.unwrap_or_else(|| self.settings.read().zone())
+        self.settings.read().zone()
     }
 
     fn today(self) -> NaiveDate {
@@ -266,7 +259,12 @@ impl Shared {
         } else {
             9
         };
-        let start = day.and_hms_opt(hour, 0, 0).unwrap_or(now);
+        self.new_event_at(day.and_hms_opt(hour, 0, 0).unwrap_or(now));
+    }
+
+    /// Opens the form for a new event that starts then.
+    fn new_event_at(self, start: NaiveDateTime) {
+        let zone = self.zone();
         let Some(hub) = self.hub.peek().clone() else {
             return;
         };
@@ -415,9 +413,6 @@ fn ProblemCard(problem: String) -> Element {
             Card { title: "That did not work", weight: Weight::Danger,
                 p { "{problem}" }
                 div { class: "buttons",
-                    if let Some(href) = shared.web_page() {
-                        LinkButton { label: "Open in browser", href }
-                    }
                     Button { label: "Close", icon: Icon::Close, onclick: move |()| shared.problem.set(None) }
                 }
             }
@@ -520,18 +515,6 @@ fn Actions() -> Element {
             }
         }
         Button {
-            label: "Refresh",
-            look: Look::Bare,
-            icon: Icon::Refresh,
-            icon_only: true,
-            onclick: move |()| {
-                shared.act("Refreshed.", |hub| async move { hub.refresh().await.map(drop) });
-            },
-        }
-        if let Some(href) = shared.web_page() {
-            LinkButton { label: "Open in browser", href }
-        }
-        Button {
             label: "Settings",
             icon: Icon::Settings,
             onclick: move |()| shared.go(Page::Settings),
@@ -554,6 +537,17 @@ fn show_calendar(shared: Shared, account: &AccountId, calendar: &Calendar, shown
     });
 }
 
+/// Folds an account away, or unfolds it, also for the next time.
+fn fold(shared: Shared, account: &str) {
+    shared.set(|settings| {
+        let before = settings.folded.len();
+        settings.folded.retain(|one| one != account);
+        if settings.folded.len() == before {
+            settings.folded.push(account.to_owned());
+        }
+    });
+}
+
 /// The entries at the side.
 #[component]
 fn Side() -> Element {
@@ -561,6 +555,7 @@ fn Side() -> Element {
     let page = (shared.page)();
     let accounts = shared.accounts.read().clone();
     let calendars = shared.calendars.read().found.clone();
+    let folded = shared.settings.read().folded.clone();
     if accounts.is_empty() {
         return rsx! {
             ManageAccounts {}
@@ -569,7 +564,7 @@ fn Side() -> Element {
     rsx! {
         ul {
             SideEntry {
-                label: "All calendars",
+                label: "Calendar",
                 current: page == Page::Calendar,
                 onclick: move |()| shared.go(Page::Calendar),
             }
@@ -579,22 +574,23 @@ fn Side() -> Element {
                 onclick: move |()| shared.go(Page::Invitations),
             }
         }
+        h2 { "Accounts" }
         for account in accounts {
-            section { key: "{account.id}", "aria-label": "{account.title()}",
-                h2 {
-                    "{account.name}"
-                    span { class: "service", "{words::service(&account)}" }
-                    if account.state != State::Active {
-                        " "
-                        span { class: "badge", "Stopped" }
-                    }
-                }
+            SideAccount {
+                key: "{account.id}",
+                name: account.name.clone(),
+                service: words::service(&account),
+                open: !folded.contains(&account.id.0),
+                ontoggle: {
+                    let id = account.id.0.clone();
+                    move |()| fold(shared, &id)
+                },
+                badge: (account.state != State::Active).then(|| "Stopped".to_owned()),
                 for (_ , calendar) in calendars.iter().filter(|(of, _)| of.id == account.id).cloned() {
                     CalendarCheck { key: "{calendar.id.0}", account: account.id.clone(), calendar }
                 }
             }
         }
-        div { class: "last", ManageAccounts {} }
     }
 }
 

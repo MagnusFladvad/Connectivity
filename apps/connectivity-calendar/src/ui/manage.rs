@@ -1,7 +1,7 @@
 //! Settings of the app, and the calendars of each account.
 
 use accounts_client::AccountInfo;
-use app_ui::parts::{Button, Card, Choice, Line, LinkButton, Look, Switch};
+use app_ui::parts::{Button, Card, Choice, Icon, Line, Look, Switch};
 use app_ui::use_platform;
 use calendar_data::Alert;
 use chrono::Weekday;
@@ -10,12 +10,12 @@ use dioxus::prelude::*;
 use super::dialogs::Question;
 use super::edit::{ZoneChoice, alert_times};
 use super::load::use_loaded;
-use super::{ManageAccounts, Shared, keys, send, website};
+use super::{ManageAccounts, Shared, keys, send};
 use crate::{Calendar, Kind, Settings, UsualChange, View, words};
 
 impl Shared {
     /// Changes the user's choices, and keeps them.
-    fn set(mut self, change: impl FnOnce(&mut Settings)) {
+    pub(super) fn set(mut self, change: impl FnOnce(&mut Settings)) {
         let mut settings = self.settings.peek().clone();
         change(&mut settings);
         if let Err(error) = settings.write(&crate::files::data_folder()) {
@@ -76,7 +76,7 @@ pub(super) fn SettingsPage() -> Element {
 /// How the app itself shows the calendars, on this computer.
 #[component]
 fn AppCard() -> Element {
-    let mut shared = Shared::use_it();
+    let shared = Shared::use_it();
     let settings = shared.settings.read().clone();
     let views = View::ALL.map(|view| (view.name().to_owned(), view.name().to_owned()));
     let days = [Weekday::Mon, Weekday::Sat, Weekday::Sun];
@@ -114,7 +114,6 @@ fn AppCard() -> Element {
                 first: (String::new(), format!("This computer's ({})", local.name())),
                 chosen: settings.zone.unwrap_or_default(),
                 onchange: move |zone: String| {
-                    shared.other_zone.set(None);
                     shared.set(|settings| settings.zone = Some(zone).filter(|zone| !zone.is_empty()));
                 },
             }
@@ -132,6 +131,16 @@ fn AppCard() -> Element {
                 hint: keys::HINT,
                 on: settings.shortcuts,
                 onchange: move |on| shared.set(|settings| settings.shortcuts = on),
+            }
+            div { class: "buttons",
+                Button {
+                    label: "Refresh",
+                    icon: Icon::Refresh,
+                    hint: "Changes from elsewhere appear within a minute by themselves.",
+                    onclick: move |()| {
+                        shared.act("Refreshed.", |hub| async move { hub.refresh().await.map(drop) });
+                    },
+                }
             }
         }
     }
@@ -152,12 +161,6 @@ fn AddCard(account: AccountInfo) -> Element {
                 Button { label: "New calendar", onclick: ask(Question::NewCalendar) }
                 Button { label: "Public holidays", onclick: ask(Question::Holidays) }
                 Button { label: "Subscribe from a link", onclick: ask(Question::Follow) }
-            }
-            p { class: "quiet",
-                "Sharing, booking pages and importing from another service work only in the browser so far."
-            }
-            div { class: "buttons",
-                LinkButton { label: "Open {name} in browser", href: website(account.service) }
             }
         }
     }

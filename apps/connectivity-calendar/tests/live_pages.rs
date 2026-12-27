@@ -226,7 +226,9 @@ async fn the_views_show_what_is_there() {
         page.see("button", &short).await;
         page.check("a full day").await;
         // In Tokyo it is the afternoon.
+        page.click("button", "Settings").await;
         page.set("combobox", "Time zone", "Asia/Tokyo").await;
+        page.click("button", "Calendar").await;
         let there = s.button("Short", "Wed 17 March 2027, 16:30 to 16:35");
         page.click("button", &there).await;
         page.read("08:30 in Europe/Oslo").await;
@@ -254,7 +256,7 @@ async fn the_views_show_what_is_there() {
         page.read("No event has these words.").await;
 
         // What changes elsewhere appears, at the latest after a refresh.
-        page.click("button", "All calendars").await;
+        page.click("button", "Calendar").await;
         s.add(event(
             "Late",
             time("2027-03-17 21:00"),
@@ -262,7 +264,9 @@ async fn the_views_show_what_is_there() {
         ))
         .await;
         page.click("button", "Next day").await;
+        page.click("button", "Settings").await;
         page.click("button", "Refresh").await;
+        page.click("button", "Calendar").await;
         page.see(
             "button",
             &s.button("Late", "Thu 18 March 2027, 05:00 to 06:00"),

@@ -730,6 +730,46 @@ pub fn SideEntry(
     }
 }
 
+/// An account at the side, which folds away what is under it. All accounts look
+/// the same: none is the main one.
+#[component]
+pub fn SideAccount(
+    /// Its address or name.
+    name: String,
+    /// The service it's at.
+    service: String,
+    /// Whether what is under it shows.
+    open: bool,
+    /// Called when the user folds or unfolds it.
+    ontoggle: EventHandler<()>,
+    /// What needs attention, such as "Stopped".
+    #[props(default)]
+    badge: Option<String>,
+    /// What is under it.
+    children: Element,
+) -> Element {
+    rsx! {
+        section { class: "account", "aria-label": "{name} ({service})",
+            button {
+                r#type: "button",
+                "aria-expanded": if open { "true" } else { "false" },
+                onclick: move |_| ontoggle.call(()),
+                Picture { icon: Icon::Next }
+                span { class: "grow",
+                    "{name}"
+                    span { class: "service", "{service}" }
+                }
+                if let Some(badge) = badge {
+                    span { class: "badge", "{badge}" }
+                }
+            }
+            if open {
+                {children}
+            }
+        }
+    }
+}
+
 /// The frame of every app: its name, a search field, its main actions, the side,
 /// whose width the user can change, and the page. While `dialog` is given, only it can be used.
 #[component]

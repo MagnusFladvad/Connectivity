@@ -97,6 +97,18 @@ async fn the_calendar_works_while_the_service_cannot_be_reached() {
         .await;
     page.see("button", "Try again").await;
     page.check("a month").await;
+    // An account folds away, and is still folded the next time.
+    let is = |states: &str| {
+        format!(
+            r#"[...document.querySelectorAll(".account > button")]
+            .map((one) => one.ariaExpanded).join(" ") === "{states}""#
+        )
+    };
+    page.until("both unfolded", &is("true true")).await;
+    page.click("button", "one@example.org Proton").await;
+    page.until("one folded", &is("false true")).await;
+    let (_site, again) = setup.open(Scheme::Light).await;
+    again.until("still folded", &is("false true")).await;
 
     page.click("button", "Go to date").await;
     page.see("dialog", "Go to date").await;
@@ -115,7 +127,6 @@ async fn the_calendar_works_while_the_service_cannot_be_reached() {
     page.see("heading", "Fri 15 January 2027").await;
     page.click("button", "Week").await;
     page.see("heading", "11 to 17 January 2027").await;
-    page.set("combobox", "Time zone", "Asia/Tokyo").await;
     page.check("a week").await;
     page.click("button", "Work week").await;
     page.see("heading", "11 to 15 January 2027").await;
@@ -130,9 +141,6 @@ async fn the_calendar_works_while_the_service_cannot_be_reached() {
     page.see("heading", "4 to 10 January 2027").await;
     page.click("button", "Today").await;
     page.gone("heading", "4 to 10 January 2027").await;
-    page.set("combobox", "Accounts shown", "two@example.org")
-        .await;
-    page.gone("heading", "never there").await;
     page.click("button", "Month").await;
 
     page.click("button", "Invitations").await;
@@ -143,12 +151,12 @@ async fn the_calendar_works_while_the_service_cannot_be_reached() {
     page.write("searchbox", "Search events", "dinner").await;
     page.see("heading", "Search: dinner").await;
     page.check("a search").await;
-    page.click("button", "All calendars").await;
+    page.click("button", "Calendar").await;
 
     page.click("button", "New event").await;
     page.see("heading", "That did not work").await;
-    page.see("link", "Open in browser").await;
     page.click("button", "Close").await;
+    page.click("button", "Settings").await;
     page.click("button", "Refresh").await;
 }
 
@@ -180,7 +188,6 @@ async fn settings_are_kept() {
     drop((site, page));
 
     let (_site, page) = setup.open(Scheme::Light).await;
-    page.see("combobox", "Time zone").await;
     page.see("button", "Next week").await;
     page.read("New York").await;
     page.check("a week with two clocks").await;
@@ -226,7 +233,7 @@ async fn single_keys_are_shortcuts() {
     page.focus("searchbox", "Search events").await;
     page.press("j").await;
     page.see("heading", "Search: j").await;
-    page.click("button", "All calendars").await;
+    page.click("button", "Calendar").await;
     page.see("heading", "January 2027").await;
     page.press("t").await;
     page.gone("heading", "January 2027").await;

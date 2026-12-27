@@ -103,6 +103,22 @@ async fn walk(platform: Platform, scheme: Scheme) {
     look(&page, &name("work-week")).await;
     page.click("button", "Day").await;
     look(&page, &name("day")).await;
+    // A press where there is nothing adds an event there.
+    let press = |what: &str| format!("(document.querySelector('{what}').click(), true)");
+    let is = |value: &str| {
+        format!("[...document.querySelectorAll('input')].some((one) => one.value === '{value}')")
+    };
+    let half_past_two = press(".slots > :nth-child(30)");
+    page.until("an empty half hour", &half_past_two).await;
+    page.see("heading", "New event").await;
+    page.until("it starts then", &is("14:30")).await;
+    page.until("on that day", &is(SAMPLE_DAY)).await;
+    page.click("button", "Cancel").await;
+    page.click("button", "Month").await;
+    page.until("an empty day", &press(".month tbody td")).await;
+    page.see("heading", "New event").await;
+    page.until("on the day pressed", &is("2026-12-28")).await;
+    page.click("button", "Cancel").await;
 
     page.click("button", "New event").await;
     page.see("heading", "New event").await;

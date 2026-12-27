@@ -6,9 +6,9 @@
 
 ## What it does
 
-- **See:** a month, a week, the work week, three days or one, with the calendars of all accounts together. Hide a calendar, or show one account only. When one account fails, the others go on.
-- **Time zones:** see your day as it is somewhere else, put a second clock beside the hours, and give an event a time zone of its own.
-- **Events:** add, change, duplicate and delete them, also repeating ones: this one, this and later ones, or all.
+- **See:** a month, a week, the work week, three days or one, with the calendars of all accounts together. Hide a calendar, or fold an account's calendars away. When one account fails, the others go on.
+- **Time zones:** see your day as it is somewhere else (in Settings), put a second clock beside the hours, and give an event a time zone of its own.
+- **Events:** add, change, duplicate and delete them, also repeating ones: this one, this and later ones, or all. A press on an empty day or half hour starts a new event there.
 - **Several accounts:** search in all of them, and copy or move events to another calendar or account.
 - **Calendars:** make, change and delete them, follow a link, add public holidays, and choose where new events go, how long they are and when you are told.
 - **Alerts:** as notices on the desktop while the window is open. Alerts by email come from Proton itself.

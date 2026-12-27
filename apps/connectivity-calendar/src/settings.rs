@@ -100,6 +100,8 @@ pub struct Settings {
     pub second_zone: Option<String>,
     /// Whether single keys do something.
     pub shortcuts: bool,
+    /// The IDs of the accounts whose calendars are folded away.
+    pub folded: Vec<String>,
 }
 
 impl Default for Settings {
@@ -111,6 +113,7 @@ impl Default for Settings {
             zone: None,
             second_zone: None,
             shortcuts: true,
+            folded: Vec::new(),
         }
     }
 }
@@ -216,6 +219,7 @@ mod tests {
             zone: Some("Asia/Tokyo".to_owned()),
             second_zone: Some("Europe/Oslo".to_owned()),
             shortcuts: false,
+            folded: vec!["one".to_owned()],
         };
         chosen.write(folder.path()).expect("writes");
         assert_eq!(Settings::read(folder.path()), chosen);

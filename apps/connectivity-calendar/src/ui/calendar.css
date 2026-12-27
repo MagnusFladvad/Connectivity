@@ -44,6 +44,9 @@
 .whole li { padding: 0 .15rem; min-width: 0; }
 .clock li { height: 3rem; padding-right: .5rem; text-align: end; color: var(--quiet); font-size: .9rem; line-height: 1; transform: translateY(-.45rem); scroll-margin-top: 2.6rem; }
 .hour-events { position: relative; height: 72rem; border-left: 1px solid var(--line); background: repeating-linear-gradient(var(--line) 0 1px, transparent 1px 3rem); }
+.slots { position: absolute; inset: 0; display: grid; grid-template-rows: repeat(48, 1fr); cursor: copy; }
+.slots > :hover { background: var(--chosen); }
+.month td { cursor: copy; }
 .hour-events li { position: absolute; padding: 0 2px; }
 /* Many at once lie over each other a little, rather than get too small to press. */
 .hour-events .event { height: 100%; min-width: 1.5rem; display: flex; flex-direction: column; justify-content: flex-start; font-size: .9rem; line-height: 1.25; }
@@ -58,9 +61,7 @@
 .detail .button.primary { background: var(--accent); }
 .warning { background: var(--note); border: 1px solid var(--edge); border-radius: 6px; padding: .4rem .6rem; }
 
-.side .service { display: block; font-weight: 400; }
-.side .last { margin-top: .8rem; padding-top: .4rem; border-top: 1px solid var(--line); }
-.side .calendar { display: flex; align-items: center; gap: .5rem; padding: .1rem .7rem; }
+.side .calendar { display: flex; align-items: center; gap: .5rem; padding: .1rem .7rem .1rem 2.4rem; }
 .side .calendar .check { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .swatch { width: .8rem; height: .8rem; flex: none; border: 1px solid var(--edge); border-radius: 50%; }
 
