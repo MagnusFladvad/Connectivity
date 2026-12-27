@@ -22,6 +22,10 @@ async fn a_service_answers_what_the_app_asks() {
         assert!(addresses.contains(&s.account.email));
         assert!(addresses.contains(&s.calendar.address));
 
+        let usual = s.service.usual(&s.calendar.id).await.expect("reads");
+        let lately = s.service.usual_lately(&s.calendar.id).await;
+        assert_eq!(lately.expect("knows"), usual);
+
         // What this app wrote itself is read again without a refresh.
         let word = new_word();
         s.add(event(

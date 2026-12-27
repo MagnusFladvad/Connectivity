@@ -54,7 +54,7 @@ pub(crate) async fn since(hub: &Hub, from: DateTime<Utc>, to: DateTime<Utc>) -> 
             let Ok(service) = hub.service(&shown.account.id).await else {
                 continue;
             };
-            let Ok(usual) = service.usual(&shown.calendar.id).await else {
+            let Ok(usual) = service.usual_lately(&shown.calendar.id).await else {
                 continue;
             };
             known.push((shown.clone(), usual.clone()));

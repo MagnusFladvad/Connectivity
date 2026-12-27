@@ -215,6 +215,8 @@ One address does all three changes, told apart by the entry in `Events`:
 
 An event moves to another calendar as a **create** there, with `SourceCalendarID` and `SharedEventID` of the old one, and then a **delete** of the old one with `DeletionReason` 1. A repeat that was changed alone can't move: it is refused with code 2000, "Cannot change calendar for single edit" (tested 2026-12-26). Proton's web app drops such changes; our client makes them again in the new calendar.
 
+What is usual in a calendar (`DefaultEventDuration` and the two lists of alerts) comes with its `bootstrap`. The change feed of a calendar lists only events, as far as we read it, so our client reads the bootstrap again to see such a change.
+
 An event's own `Color` is kept on a free account too (tested 2026-12-26), though Proton's own apps offer it only in paid plans. A free account has room for three calendars, where followed ones count too; one more is refused with 422, code 2011.
 
 An event is split into `SharedEventContent` and `CalendarEventContent`, each a list of parts with `Type`, `Data` and `Signature`.

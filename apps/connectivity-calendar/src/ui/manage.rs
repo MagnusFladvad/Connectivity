@@ -11,7 +11,7 @@ use super::dialogs::Question;
 use super::edit::{ZoneChoice, alert_times};
 use super::load::use_loaded;
 use super::{ManageAccounts, Shared, keys, send, website};
-use crate::{Calendar, Kind, Settings, Usual, View, words};
+use crate::{Calendar, Kind, Settings, UsualChange, View, words};
 
 impl Shared {
     /// Changes the user's choices, and keeps them.
@@ -273,12 +273,14 @@ fn UsualChoices(account: AccountInfo, calendar: Calendar, called: String) -> Ele
         }
         Some(Ok(usual)) => usual.clone(),
     };
+    // Only what the user changed is sent: an earlier change may still be on its
+    // way.
     let change = {
         let (account, id) = (account.id.clone(), calendar.id.clone());
-        move |usual: Usual| {
+        move |change: UsualChange| {
             let (account, id) = (account.clone(), id.clone());
             shared.act("Changed.", move |hub| async move {
-                hub.service(&account).await?.set_usual(&id, &usual).await
+                hub.service(&account).await?.set_usual(&id, &change).await
             });
         }
     };
@@ -292,34 +294,33 @@ fn UsualChoices(account: AccountInfo, calendar: Calendar, called: String) -> Ele
         .map(|minutes| (minutes.to_string(), format!("{minutes} minutes")))
         .collect();
     let set_length = {
-        let (usual, change) = (usual.clone(), change.clone());
+        let change = change.clone();
         move |minutes: String| {
             if let Ok(minutes) = minutes.parse() {
-                change(Usual {
-                    minutes,
-                    ..usual.clone()
+                change(UsualChange {
+                    minutes: Some(minutes),
+                    ..UsualChange::default()
                 });
             }
         }
     };
     let set_alert = {
-        let (usual, change) = (usual.clone(), change.clone());
+        let change = change.clone();
         move |value: String| {
             if let Some(alerts) = chosen_alert(&value) {
-                change(Usual {
-                    alerts,
-                    ..usual.clone()
+                change(UsualChange {
+                    alerts: Some(alerts),
+                    ..UsualChange::default()
                 });
             }
         }
     };
     let set_day_alert = {
-        let usual = usual.clone();
         move |value: String| {
             if let Some(day_alerts) = chosen_alert(&value) {
-                change(Usual {
-                    day_alerts,
-                    ..usual.clone()
+                change(UsualChange {
+                    day_alerts: Some(day_alerts),
+                    ..UsualChange::default()
                 });
             }
         }

@@ -1,6 +1,7 @@
 //! Proton Calendar as a [`CalendarService`], and its errors as [`Problem`]s.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use calendar_data::{Event, Moment, Scope, Tz};
@@ -13,7 +14,7 @@ use proton_calendar::{CalendarError, Calendars};
 use crate::problem::sentence;
 use crate::{
     Calendar, CalendarChange, CalendarId, CalendarService, Entry, EventId, Holidays, Imported,
-    Kind, NewCalendar, Problem, Usual,
+    Kind, NewCalendar, Problem, Usual, UsualChange,
 };
 
 /// An account's calendars at Proton.
@@ -193,21 +194,21 @@ impl CalendarService for Proton {
     }
 
     async fn usual(&self, calendar: &CalendarId) -> Result<Usual, Problem> {
-        let defaults = self.0.defaults(&id(calendar)).await?;
-        Ok(Usual {
-            minutes: defaults.minutes,
-            alerts: defaults.alerts,
-            day_alerts: defaults.day_alerts,
-        })
+        Ok(usual(self.0.defaults(&id(calendar)).await?))
     }
 
-    async fn set_usual(&self, calendar: &CalendarId, usual: &Usual) -> Result<(), Problem> {
-        let defaults = theirs::Defaults {
-            minutes: usual.minutes,
-            alerts: usual.alerts.clone(),
-            day_alerts: usual.day_alerts.clone(),
+    async fn usual_lately(&self, calendar: &CalendarId) -> Result<Usual, Problem> {
+        let known = self.0.defaults_within(&id(calendar), LATELY).await?;
+        Ok(usual(known))
+    }
+
+    async fn set_usual(&self, calendar: &CalendarId, change: &UsualChange) -> Result<(), Problem> {
+        let change = theirs::DefaultsChange {
+            minutes: change.minutes,
+            alerts: change.alerts.clone(),
+            day_alerts: change.day_alerts.clone(),
         };
-        Ok(self.0.set_defaults(&id(calendar), &defaults).await?)
+        Ok(self.0.set_defaults(&id(calendar), &change).await?)
     }
 
     async fn holidays(&self) -> Result<Vec<Holidays>, Problem> {
@@ -239,6 +240,17 @@ impl CalendarService for Proton {
 
     async fn export(&self, calendar: &CalendarId, zone: Tz) -> Result<(String, usize), Problem> {
         Ok(self.0.export(&id(calendar), zone).await?)
+    }
+}
+
+/// How old the usual alerts may be when alerts are looked for.
+const LATELY: Duration = Duration::from_mins(5);
+
+fn usual(defaults: theirs::Defaults) -> Usual {
+    Usual {
+        minutes: defaults.minutes,
+        alerts: defaults.alerts,
+        day_alerts: defaults.day_alerts,
     }
 }
 

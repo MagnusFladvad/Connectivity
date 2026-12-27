@@ -14,7 +14,9 @@ mod store;
 mod transfer;
 
 pub use error::CalendarError;
-pub use manage::{CalendarDetails, CalendarInfo, Defaults, Holidays, Kind, NewCalendarDetails};
+pub use manage::{
+    CalendarDetails, CalendarInfo, Defaults, DefaultsChange, Holidays, Kind, NewCalendarDetails,
+};
 pub use proton_api::{CalendarEventId, CalendarId};
 pub use store::{Calendars, Found};
 pub use transfer::Imported;

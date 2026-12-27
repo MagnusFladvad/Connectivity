@@ -13,7 +13,7 @@ use tokio::sync::OnceCell;
 
 use crate::draft::read_day;
 use crate::input::{Fields, read_alerts};
-use crate::{CalendarChange, Hub, Problem, described, words};
+use crate::{CalendarChange, Hub, Problem, UsualChange, described, words};
 
 /// The most events of one listing.
 const MOST_EVENTS: usize = 500;
@@ -478,20 +478,20 @@ impl CalendarTools {
         match tool {
             "get_usual" => Ok(described::usual(&service.usual(&calendar.id).await?)),
             "set_usual" => {
-                let mut usual = service.usual(&calendar.id).await?;
-                if let Some(minutes) = optional(arguments, "minutes")? {
-                    usual.minutes = minutes;
-                }
+                let mut change = UsualChange {
+                    minutes: optional(arguments, "minutes")?,
+                    ..UsualChange::default()
+                };
                 for (name, field) in [
-                    ("alerts", &mut usual.alerts),
-                    ("whole_day_alerts", &mut usual.day_alerts),
+                    ("alerts", &mut change.alerts),
+                    ("whole_day_alerts", &mut change.day_alerts),
                 ] {
                     if let Some(given) = optional::<Vec<String>>(arguments, name)? {
-                        *field = read_alerts(&given)?.unwrap_or_default();
+                        *field = Some(read_alerts(&given)?.unwrap_or_default());
                     }
                 }
-                service.set_usual(&calendar.id, &usual).await?;
-                Ok(described::usual(&usual))
+                service.set_usual(&calendar.id, &change).await?;
+                Ok(described::usual(&service.usual(&calendar.id).await?))
             }
             "set_default_calendar" => {
                 service.set_default(&calendar.id).await?;

@@ -583,18 +583,20 @@ async fn within(hub: &Hub, out: &Out, command: Command) -> Outcome {
         Command::Usual(asked) => {
             let (account, calendar) = hub.find_calendar(Some(&asked.calendar)).await?;
             let service = hub.service(&account.id).await?;
-            let before = service.usual(&calendar.id).await?;
-            let mut usual = before.clone();
-            usual.minutes = asked.minutes.unwrap_or(usual.minutes);
-            if let Some(alerts) = asked.alerts {
-                usual.alerts = read_alerts(&alerts)?.unwrap_or_default();
+            let read = |alerts: Option<Vec<String>>| {
+                let read = alerts.map(|alerts| read_alerts(&alerts));
+                read.transpose()
+                    .map(|read| read.map(Option::unwrap_or_default))
+            };
+            let change = connectivity_calendar::UsualChange {
+                minutes: asked.minutes,
+                alerts: read(asked.alerts)?,
+                day_alerts: read(asked.day_alerts)?,
+            };
+            if change != connectivity_calendar::UsualChange::default() {
+                service.set_usual(&calendar.id, &change).await?;
             }
-            if let Some(alerts) = asked.day_alerts {
-                usual.day_alerts = read_alerts(&alerts)?.unwrap_or_default();
-            }
-            if usual != before {
-                service.set_usual(&calendar.id, &usual).await?;
-            }
+            let usual = service.usual(&calendar.id).await?;
             out.show(&described::usual(&usual), || {
                 println!("New events are {} minutes long", usual.minutes);
                 println!("Alerts: {}", words::alerts(&usual.alerts, false));

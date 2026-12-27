@@ -8,7 +8,7 @@ use chrono::{NaiveDate, NaiveDateTime};
 
 use crate::{
     Calendar, CalendarChange, CalendarId, CalendarService, Entry, EventId, Holidays, Imported,
-    Kind, NewCalendar, Problem, Shown, Usual,
+    Kind, NewCalendar, Problem, Shown, Usual, UsualChange,
 };
 
 pub(crate) fn day(text: &str) -> NaiveDate {
@@ -226,7 +226,10 @@ impl CalendarService for Samples {
             day_alerts: vec![Alert::notification(900)],
         })
     }
-    async fn set_usual(&self, _: &CalendarId, _: &Usual) -> Result<(), Problem> {
+    async fn usual_lately(&self, id: &CalendarId) -> Result<Usual, Problem> {
+        self.usual(id).await
+    }
+    async fn set_usual(&self, _: &CalendarId, _: &UsualChange) -> Result<(), Problem> {
         Err(NOT_HERE)
     }
     async fn holidays(&self) -> Result<Vec<Holidays>, Problem> {

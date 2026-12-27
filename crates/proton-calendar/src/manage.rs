@@ -1,5 +1,7 @@
 //! The calendars themselves: listing, making, changing and deleting them.
 
+use std::time::Duration;
+
 use calendar_data::Alert;
 use proton_api::{
     CalendarId, CalendarKind, HolidaysCalendar, JoinCalendar, MemberChange, NewCalendar,
@@ -56,6 +58,17 @@ pub struct Defaults {
     pub alerts: Vec<Alert>,
     /// Alerts for events of whole days.
     pub day_alerts: Vec<Alert>,
+}
+
+/// A change of what is usual. What is `None` stays as it is.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DefaultsChange {
+    /// How long a new event is, in minutes.
+    pub minutes: Option<u32>,
+    /// Alerts for events with a time.
+    pub alerts: Option<Vec<Alert>>,
+    /// Alerts for events of whole days.
+    pub day_alerts: Option<Vec<Alert>>,
 }
 
 /// What can be changed about a calendar. What is `None` stays as it is.
@@ -180,10 +193,20 @@ impl Calendars {
         Ok(())
     }
 
-    /// What is usual for a calendar's events.
+    /// What is usual for a calendar's events, as it is now.
     pub async fn defaults(&self, id: &CalendarId) -> Result<Defaults, CalendarError> {
+        self.defaults_within(id, Duration::ZERO).await
+    }
+
+    /// The same, as it was at most this long ago.
+    pub async fn defaults_within(
+        &self,
+        id: &CalendarId,
+        age: Duration,
+    ) -> Result<Defaults, CalendarError> {
         let opened = self.opened(id).await?;
-        let opened = opened.lock().await;
+        let mut opened = opened.lock().await;
+        opened.settings_within(&self.api, age).await?;
         Ok(Defaults {
             minutes: opened.settings.default_event_duration,
             alerts: opened.usual_alerts(false),
@@ -195,35 +218,37 @@ impl Calendars {
     pub async fn set_defaults(
         &self,
         id: &CalendarId,
-        defaults: &Defaults,
+        change: &DefaultsChange,
     ) -> Result<(), CalendarError> {
         /// The most Proton's web app allows.
         const ALERTS: usize = 5;
-        if defaults.alerts.len().max(defaults.day_alerts.len()) > ALERTS {
+        let given = [&change.alerts, &change.day_alerts];
+        if given.into_iter().flatten().any(|one| one.len() > ALERTS) {
             let what = "Proton takes at most 5 usual alerts for a calendar";
             return Err(CalendarError::Limit(what.to_owned()));
         }
-        let written = |alerts: &[Alert], all_day| {
-            let alerts = alerts.iter();
-            Some(
-                alerts
-                    .map(|alert| parts::write_alert(*alert, all_day))
-                    .collect(),
-            )
+        let written = |alerts: &Option<Vec<Alert>>, all_day| {
+            let alerts = alerts.as_ref()?.iter();
+            let written = alerts.map(|alert| parts::write_alert(*alert, all_day));
+            Some(written.collect())
         };
         let change = SettingsChange {
-            default_event_duration: Some(defaults.minutes),
-            default_part_day_notifications: written(&defaults.alerts, false),
-            default_full_day_notifications: written(&defaults.day_alerts, true),
+            default_event_duration: change.minutes,
+            default_part_day_notifications: written(&change.alerts, false),
+            default_full_day_notifications: written(&change.day_alerts, true),
         };
         self.api.change_calendar_settings(id, &change).await?;
         let opened = self.opened(id).await?;
         let settings = &mut opened.lock().await.settings;
-        settings.default_event_duration = defaults.minutes;
-        settings.default_part_day_notifications =
-            change.default_part_day_notifications.unwrap_or_default();
-        settings.default_full_day_notifications =
-            change.default_full_day_notifications.unwrap_or_default();
+        if let Some(minutes) = change.default_event_duration {
+            settings.default_event_duration = minutes;
+        }
+        if let Some(alerts) = change.default_part_day_notifications {
+            settings.default_part_day_notifications = alerts;
+        }
+        if let Some(alerts) = change.default_full_day_notifications {
+            settings.default_full_day_notifications = alerts;
+        }
         Ok(())
     }
 

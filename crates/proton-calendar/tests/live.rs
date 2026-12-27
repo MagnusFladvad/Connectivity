@@ -12,7 +12,8 @@ use accounts_client::App;
 use calendar_data::{Alert, By, Ends, Event, Moment, Property, Repeat, Scope, Tz};
 use chrono::{Duration, NaiveDate, NaiveDateTime};
 use proton_calendar::{
-    CalendarDetails, CalendarError, CalendarEventId, CalendarId, Calendars, Defaults, Found, Kind,
+    CalendarDetails, CalendarError, CalendarEventId, CalendarId, Calendars, Defaults,
+    DefaultsChange, Found, Kind,
 };
 use proton_testkit::{TestAccount, in_test_calendar, with_second_calendar};
 
@@ -589,6 +590,11 @@ async fn a_calendar_can_be_changed() {
         assert!(!changed.shown);
 
         let usual = calendars.defaults(id).await.expect("reads");
+        let all = |defaults: &Defaults| DefaultsChange {
+            minutes: Some(defaults.minutes),
+            alerts: Some(defaults.alerts.clone()),
+            day_alerts: Some(defaults.day_alerts.clone()),
+        };
         assert!(usual.minutes > 0);
         let defaults = Defaults {
             minutes: 90,
@@ -596,16 +602,30 @@ async fn a_calendar_can_be_changed() {
             day_alerts: vec![Alert::notification(900)],
         };
         calendars
-            .set_defaults(id, &defaults)
+            .set_defaults(id, &all(&defaults))
             .await
             .expect("changes");
         let read = reader().await.defaults(id).await;
+        // One alone leaves the others as they are, also if another program
+        // changes it.
+        let shorter = DefaultsChange {
+            minutes: Some(45),
+            ..DefaultsChange::default()
+        };
+        let alone = reader().await.set_defaults(id, &shorter).await;
+        let after = calendars.defaults(id).await;
         // As they were, for the next test.
         calendars
-            .set_defaults(id, &usual)
+            .set_defaults(id, &all(&usual))
             .await
             .expect("changes back");
         assert_eq!(read.expect("reads"), defaults);
+        alone.expect("changes one");
+        let expected = Defaults {
+            minutes: 45,
+            ..defaults
+        };
+        assert_eq!(after.expect("reads"), expected);
         // An event without alerts of its own keeps saying so.
         let made = calendars.create(id, dinner()).await.expect("makes");
         let read = reader().await.event(id, &made).await.expect("reads");

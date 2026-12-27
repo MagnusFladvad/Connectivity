@@ -16,7 +16,7 @@ use app_mcp::Tools;
 use app_testkit::Site;
 use connectivity_calendar::mcp::CalendarTools;
 use connectivity_calendar::{
-    Calendar, CalendarId, CalendarService, Event, Hub, Moment, Settings, Shown, Tz,
+    Calendar, CalendarId, CalendarService, Event, Hub, Moment, Settings, Shown, Tz, UsualChange,
     written_calendar,
 };
 use futures_util::FutureExt;
@@ -140,6 +140,11 @@ impl Live {
         let usual = self.service.usual(&self.calendar.id).await;
         let usual = usual.expect("reads the usual");
         let outcome = AssertUnwindSafe(part()).catch_unwind().await;
+        let usual = UsualChange {
+            minutes: Some(usual.minutes),
+            alerts: Some(usual.alerts),
+            day_alerts: Some(usual.day_alerts),
+        };
         let back = self.service.set_usual(&self.calendar.id, &usual).await;
         back.expect("the usual is as it was");
         if let Err(panic) = outcome {

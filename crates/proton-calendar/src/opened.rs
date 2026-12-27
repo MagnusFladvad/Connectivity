@@ -1,6 +1,7 @@
 //! A calendar whose keys are open, and the events read from it.
 
 use std::collections::{BTreeMap, HashMap};
+use std::time::Instant;
 
 use calendar_data::{Moment, Occurrence, Tz, occurrences, same};
 use chrono::{Duration, NaiveDate};
@@ -38,6 +39,8 @@ pub(crate) struct Opened {
     /// The calendar's keys, the one for new events first.
     pub keys: Vec<PrivateKey>,
     pub settings: CalendarSettings,
+    /// When the settings were read.
+    settings_read: Instant,
     /// Where to ask for changes from.
     cursor: Option<String>,
     /// The days whose events were read, first and last, not overlapping.
@@ -93,11 +96,26 @@ impl Opened {
             writable: listed.may_write() && calendar.kind == CalendarKind::Personal,
             keys,
             settings: start.calendar_settings,
+            settings_read: Instant::now(),
             cursor: None,
             loaded: Vec::new(),
             everything: false,
             events: BTreeMap::new(),
         })
+    }
+
+    /// Reads the settings again if what is known is older than this. Proton
+    /// doesn't list changes of them with those of the events.
+    pub async fn settings_within(
+        &mut self,
+        api: &ApiClient,
+        age: std::time::Duration,
+    ) -> Result<(), CalendarError> {
+        if self.settings_read.elapsed() > age {
+            self.settings = api.calendar_bootstrap(&self.id).await?.calendar_settings;
+            self.settings_read = Instant::now();
+        }
+        Ok(())
     }
 
     /// The key new events are encrypted to.

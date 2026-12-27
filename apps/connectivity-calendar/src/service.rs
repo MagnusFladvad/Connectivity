@@ -82,6 +82,17 @@ pub struct Usual {
     pub day_alerts: Vec<Alert>,
 }
 
+/// A change of what is usual. What is `None` stays as it is.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct UsualChange {
+    /// How long a new event is, in minutes.
+    pub minutes: Option<u32>,
+    /// Alerts for events with a time.
+    pub alerts: Option<Vec<Alert>>,
+    /// Alerts for events of whole days.
+    pub day_alerts: Option<Vec<Alert>>,
+}
+
 /// A calendar to make.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NewCalendar {
@@ -200,10 +211,12 @@ pub trait CalendarService: Send + Sync {
     async fn delete_calendar(&self, calendar: &CalendarId) -> Result<(), Problem>;
     /// Sends new events of the account there.
     async fn set_default(&self, calendar: &CalendarId) -> Result<(), Problem>;
-    /// What is usual for a calendar's events.
+    /// What is usual for a calendar's events, as it is now.
     async fn usual(&self, calendar: &CalendarId) -> Result<Usual, Problem>;
+    /// The same, for looking often: it may be some minutes old.
+    async fn usual_lately(&self, calendar: &CalendarId) -> Result<Usual, Problem>;
     /// Changes what is usual.
-    async fn set_usual(&self, calendar: &CalendarId, usual: &Usual) -> Result<(), Problem>;
+    async fn set_usual(&self, calendar: &CalendarId, change: &UsualChange) -> Result<(), Problem>;
     /// The calendars of public holidays that can be added.
     async fn holidays(&self) -> Result<Vec<Holidays>, Problem>;
     /// Adds a calendar of public holidays.
