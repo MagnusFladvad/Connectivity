@@ -2,7 +2,7 @@
 
 use std::io::{IsTerminal, Write};
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use accounts_client::AccountInfo;
@@ -42,6 +42,15 @@ impl Arguments {
     /// Whether to open the window: without a command.
     pub fn is_window(&self) -> bool {
         self.command.is_none()
+    }
+
+    /// The folder and the name of a file to show to the user's program for it.
+    /// That needs none of the rest.
+    pub fn opened(&self) -> Option<(&Path, &str)> {
+        match &self.command {
+            Some(Command::Opened { under, name }) => Some((under, name)),
+            _ => None,
+        }
     }
 }
 
@@ -243,6 +252,14 @@ enum Command {
     /// Show the accounts chosen in Settings as folders. The window starts it
     #[command(hide = true)]
     Folders,
+    /// Show a file in the user's program for it. The window starts it
+    #[command(hide = true)]
+    Opened {
+        /// The folder to show it under
+        under: PathBuf,
+        /// Its name
+        name: String,
+    },
     /// Write the files a package needs
     #[command(hide = true)]
     PackageFiles {

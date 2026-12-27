@@ -1,11 +1,13 @@
 //! Accounts as folders on this computer, for the file manager and every other
-//! program. They can only be read, and nothing of them is saved on disk.
+//! program. What is in them can be read, and files and folders can be added.
+//! Nothing of them is saved on disk.
 //!
 //! One program in the background, `connectivity-drive folders`, shows the
 //! accounts that the user chose. It runs only while there are any.
 
 mod choice;
 mod fuse;
+mod incoming;
 mod readers;
 mod tree;
 
@@ -19,7 +21,9 @@ use tokio::signal::unix::{SignalKind, signal};
 
 use self::choice::Alone;
 pub use self::choice::Folders;
+pub(crate) use self::fuse::KIND;
 use self::fuse::Session;
+pub(crate) use self::readers::saves_copies;
 use self::tree::Tree;
 use crate::{Hub, Problem};
 
@@ -68,7 +72,8 @@ impl Shown {
             }
             let at = self.under.join(&name);
             let tree = Tree::new(Arc::clone(hub), id.clone());
-            let shown = std::fs::create_dir_all(&at).and_then(|()| fuse::show(tree, &at));
+            let shown = std::fs::create_dir_all(&at)
+                .and_then(|()| fuse::show(tree, &at, hub.folder().join("adding")));
             match shown {
                 Ok(session) => drop(self.now.insert(id.clone(), (name, session))),
                 Err(error) => tracing::error!(%error, "can't show an account as a folder"),

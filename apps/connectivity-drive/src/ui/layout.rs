@@ -34,7 +34,7 @@ async fn start(platform: Platform) -> Setup {
     let accounts = Accounts::at(service.socket(), App::Drive);
     let hub = Hub::new(accounts, folder.path().join("drive"));
     for id in &ids {
-        hub.put(id, Arc::new(Samples));
+        hub.put(id, Arc::new(Samples::default()));
     }
     let options = Options {
         address: ([127, 0, 0, 1], 0).into(),

@@ -6,6 +6,7 @@ pub mod files;
 pub mod folders;
 mod hub;
 pub mod mcp;
+pub mod opened;
 mod place;
 pub mod preview;
 mod problem;

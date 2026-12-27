@@ -4,7 +4,7 @@
 const INDEXERS: &[&str] = &["baloo_file", "tracker-", "localsearch"];
 
 /// Whether the program saves copies of what it reads.
-pub(super) fn saves_copies(pid: u32) -> bool {
+pub(crate) fn saves_copies(pid: u32) -> bool {
     let command = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
     is_one(&command)
 }

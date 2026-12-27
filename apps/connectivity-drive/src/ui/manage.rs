@@ -186,6 +186,7 @@ fn state(transfer: &Transfer) -> String {
         Status::Running => format!("{} percent", transfer.percent()),
         Status::Paused => format!("Paused at {} percent", transfer.percent()),
         Status::Done => "Done".to_owned(),
+        Status::Open => "On this computer".to_owned(),
         Status::Failed(_) => "Failed".to_owned(),
         Status::Cancelled => "Cancelled".to_owned(),
     }
@@ -235,6 +236,7 @@ fn OneTransfer(id: u64) -> Element {
     let what = match &transfer.job {
         Job::Upload { account: to, .. } => format!("Upload to {}", account(to)),
         Job::Download { account: from, .. } => format!("Download from {}", account(from)),
+        Job::Open { account: from, .. } => format!("Open from {}", account(from)),
         Job::Copy { to, .. } => format!("Copy to {}", account(to)),
     };
     let over = transfer.status.is_over();

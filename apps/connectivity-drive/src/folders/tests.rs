@@ -33,7 +33,7 @@ async fn setup() -> Setup {
     let hub = Hub::new(accounts, folder.path().join("data"));
     let accounts = hub.accounts().await.expect("lists");
     for account in &accounts {
-        hub.put(&account.id, Arc::new(Samples));
+        hub.put(&account.id, Arc::new(Samples::default()));
     }
     let at = folder.path();
     Setup {
@@ -51,7 +51,7 @@ async fn setup() -> Setup {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_accounts_files_can_be_read_and_nothing_else() {
+async fn an_accounts_files_can_be_read_and_not_changed() {
     let s = setup().await;
     let mut shown = Shown {
         under: s.folders.under().to_owned(),
@@ -93,11 +93,15 @@ async fn an_accounts_files_can_be_read_and_nothing_else() {
 
         assert!(std::fs::read(folder.join("missing")).is_err());
         assert!(std::fs::read(folder.join("Plans")).is_err());
-        assert!(std::fs::write(folder.join("new.txt"), "x").is_err());
         assert!(std::fs::write(folder.join("notes.txt"), "x").is_err());
         assert!(std::fs::remove_file(folder.join("notes.txt")).is_err());
         assert!(std::fs::rename(folder.join("notes.txt"), folder.join("x")).is_err());
-        assert!(std::fs::create_dir(folder.join("x")).is_err());
+        assert!(std::fs::remove_dir(folder.join("Documents")).is_err());
+        // Desktops ask how much room there is, and leave files of their own.
+        let room = nix::sys::statvfs::statvfs(&folder).expect("answers");
+        assert_eq!(room.blocks_free() * room.fragment_size() / 10_000_000, 349);
+        assert!(std::fs::write(folder.join(".directory"), "x").is_err());
+        assert!(std::fs::create_dir(folder.join(".Trash-1000")).is_err());
     })
     .await;
 
@@ -108,6 +112,101 @@ async fn an_accounts_files_can_be_read_and_nothing_else() {
     drop(shown);
     let left = std::fs::read_dir(s.folders.under()).expect("lists").count();
     assert_eq!(left, 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn files_and_folders_can_be_added() {
+    let s = setup().await;
+    let samples = Arc::new(Samples::default());
+    s.hub.put(&s.accounts[0].id, samples.clone());
+    let mut shown = Shown {
+        under: s.folders.under().to_owned(),
+        now: HashMap::new(),
+    };
+    shown.update(&s.hub, &[s.accounts[0].id.clone()], &s.accounts);
+    let folder = s.folders.place(&s.accounts[0]);
+    let from = s.folder.path().join("from");
+    let old = std::time::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    program(move || {
+        std::fs::create_dir(&from).expect("makes");
+        let big: Vec<u8> = (0..3_000_000_u32).map(|n| (n % 251) as u8).collect();
+        std::fs::write(from.join("big.bin"), &big).expect("writes");
+        let file = std::fs::File::open(from.join("big.bin")).expect("opens");
+        file.set_modified(old).expect("dates");
+
+        // As a file manager copies a folder with a file, with its date.
+        std::fs::create_dir(folder.join("Trip")).expect("makes a folder");
+        let copied = std::process::Command::new("cp")
+            .arg("-p")
+            .arg(from.join("big.bin"))
+            .arg(folder.join("Trip"))
+            .status();
+        assert!(copied.expect("runs").success());
+        let there = folder.join("Trip/big.bin").metadata().expect("is there");
+        assert_eq!(there.len(), 3_000_000);
+        assert_eq!(there.modified().expect("a date"), old);
+
+        std::fs::write(folder.join("empty"), "").expect("adds");
+        // As file managers copy from the network, and as they replace a file.
+        std::fs::write(folder.join("trip.txt.part"), "By train").expect("adds");
+        std::fs::rename(folder.join("trip.txt.part"), folder.join("trip.txt")).expect("renames");
+        assert!(std::fs::write(folder.join("budget.ods.part"), "x").is_err());
+        // The program is told that it did not work.
+        std::fs::write(from.join("refused"), "x").expect("writes");
+        let refused = std::process::Command::new("cp")
+            .arg(from.join("refused"))
+            .arg(&folder)
+            .output();
+        assert!(!refused.expect("runs").status.success());
+        // A copy that was cancelled: its program takes it away, or is stopped.
+        std::fs::write(folder.join("half"), "x").expect("adds");
+        std::fs::remove_file(folder.join("half")).expect("takes away");
+        let mut stopped = std::process::Command::new("sh")
+            .args(["-c", "exec cat > stopped"])
+            .current_dir(&folder)
+            .stdin(std::process::Stdio::piped())
+            .spawn()
+            .expect("runs");
+        let mut to = stopped.stdin.take().expect("is piped");
+        std::io::Write::write_all(&mut to, b"half").expect("writes");
+        let written = || {
+            folder
+                .join("stopped")
+                .metadata()
+                .is_ok_and(|a| a.len() == 4)
+        };
+        while !written() {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        stopped.kill().expect("stops");
+        stopped.wait().expect("ends");
+    })
+    .await;
+    // The empty one is added a moment after it is closed.
+    for _ in 0..100 {
+        if samples.added.lock().expect("no panic").len() == 4 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let added = samples.added.lock().expect("no panic");
+    let mut names: Vec<&str> = added.iter().map(|(one, _)| &*one.name).collect();
+    // The empty one comes when it wants.
+    names[2..].sort_unstable();
+    assert_eq!(names, ["Trip", "big.bin", "empty", "trip.txt"]);
+    assert_eq!(added[1].0.parent.as_ref(), Some(&added[0].0.id));
+    assert_eq!(added[1].0.changed, 1_700_000_000);
+    assert!(
+        added[1]
+            .1
+            .iter()
+            .zip(0_u32..)
+            .all(|(b, n)| u32::from(*b) == n % 251)
+    );
+    drop(added);
+    // Nothing waits on the disk by a name.
+    let waiting = std::fs::read_dir(s.hub.folder().join("adding")).expect("lists");
+    assert_eq!(waiting.count(), 0);
 }
 
 #[tokio::test(flavor = "multi_thread")]

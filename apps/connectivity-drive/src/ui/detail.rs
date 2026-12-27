@@ -10,7 +10,7 @@ use super::load::{by_account, settle, use_loaded, web_page};
 use super::{Here, Page, Question, Shared, send};
 use crate::preview::Preview;
 use crate::services::{Feature, has};
-use crate::{IfTaken, Job, Kind, Problem, Ready};
+use crate::{IfTaken, Job, Kind};
 
 /// The most of a text that is shown.
 const MOST_TEXT: u64 = 200_000;
@@ -63,20 +63,16 @@ fn copy_link(shared: Shared, here: &Here) {
     });
 }
 
-/// Opens a copy of a file in the user's program for it.
-fn open(shared: Shared, here: &Here) {
-    let here = here.clone();
-    shared.act(
-        "Opened a copy that can only be read. To change the file, download it and upload it again.",
-        async move |ready: Ready| {
-            let path = ready.copy_to_open(&here.account.id, &here.item).await?;
-            if app_ui::desktop::open(&path.to_string_lossy()) {
-                Ok(())
-            } else {
-                Err(Problem::Local("there is no program to open it".to_owned()))
-            }
-        },
-    );
+/// Opens a file in the user's program for it. Its copy is deleted once it is
+/// closed there.
+pub(super) fn open(shared: Shared, here: &Here, version: Option<&str>) {
+    if let Some(ready) = shared.ready.peek().as_ref() {
+        let _ = ready.transfers.start(Job::Open {
+            account: here.account.id.clone(),
+            item: here.item.clone(),
+            version: version.map(ToOwned::to_owned),
+        });
+    }
 }
 
 /// "Download", which a browser does itself.
@@ -125,7 +121,7 @@ fn Open(here: Here) -> Element {
             }
         }
         Kind::File if platform == Platform::Desktop => rsx! {
-            Button { label: "Open", look: Look::Primary, onclick: move |()| open(shared, &here) }
+            Button { label: "Open", look: Look::Primary, onclick: move |()| open(shared, &here, None) }
         },
         Kind::File if Preview::of(&here.item).is_some() => {
             let href = send::address(std::slice::from_ref(&here), None, true);

@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use accounts_client::AccountId;
 
 use crate::files::{local_name, numbered};
-use crate::{Hub, Item, ItemId, OpenFile, Problem};
+use crate::{DriveService, Hub, Item, ItemId, OpenFile, Problem};
 
 /// The number of the top folder, by the kernel's rule.
 pub(super) const TOP: u64 = 1;
@@ -89,6 +89,26 @@ impl Tree {
         files.open_file(&item.id).await
     }
 
+    /// The account's files, and a folder's ID among them.
+    pub(super) async fn folder(
+        &self,
+        number: u64,
+    ) -> Result<(Arc<dyn DriveService>, ItemId), Problem> {
+        let files = self.hub.files(&self.account).await?;
+        let id = if number == TOP {
+            files.top()
+        } else {
+            self.item(number).ok_or(Problem::Gone)?.1.id
+        };
+        Ok((files, id))
+    }
+
+    /// Has a folder be asked for again, because something was added to it.
+    pub(super) async fn outdate(&self, folder: u64) {
+        let slot = Arc::clone(lock(&self.listings).entry(folder).or_default());
+        slot.lock().await.take();
+    }
+
     /// The listing read last if it will do, else a new one.
     async fn listing(
         &self,
@@ -102,12 +122,7 @@ impl Tree {
         {
             return Ok(Arc::clone(listing));
         }
-        let files = self.hub.files(&self.account).await?;
-        let id = if folder == TOP {
-            files.top()
-        } else {
-            self.item(folder).ok_or(Problem::Gone)?.1.id
-        };
+        let (files, id) = self.folder(folder).await?;
         let entries = self.take_in(folder, files.list(&id).await?);
         let listing = Arc::new(Listing {
             read: Instant::now(),

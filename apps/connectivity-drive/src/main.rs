@@ -14,13 +14,22 @@ fn main() -> ExitCode {
         .with_writer(std::io::stderr)
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_env("CONNECTIVITY_LOG")
-                .unwrap_or_else(|_| "warn,connectivity_drive=info".into()),
+                .unwrap_or_else(|_| "warn,fuser=error,connectivity_drive=info".into()),
         )
         .init();
     let arguments = command_line::Arguments::parse();
     if arguments.is_window() {
         // The window needs the main thread and brings its own runtime.
         app_ui::desktop::run(&connectivity_drive::ui::program(Backend::default()));
+    }
+    if let Some((under, name)) = arguments.opened() {
+        return match connectivity_drive::opened::serve(under, name) {
+            Ok(code) => ExitCode::from(code),
+            Err(error) => {
+                eprintln!("{error}");
+                ExitCode::FAILURE
+            }
+        };
     }
     let runtime = match tokio::runtime::Runtime::new() {
         Ok(runtime) => runtime,
