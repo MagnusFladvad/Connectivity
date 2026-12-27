@@ -361,11 +361,11 @@ The steps of signing in happen in the browser, so the sketch only names them. **
 | ☑ | Search events | Yes | Yes, not confirmed |  | Yes | [See your calendars](README.md#see-your-calendars) |
 | ☑ | Show and hide calendars | Yes | Yes |  | Yes | [See your calendars](README.md#see-your-calendars) |
 | ☑ | Event details | Yes | Yes |  | Yes | [See your calendars](README.md#see-your-calendars) |
-| ☑ | Join a video call | Yes |  |  | Yes | [See your calendars](README.md#see-your-calendars) |
-| ☑ | Answer invitations | Yes | Yes |  | Yes | [See your calendars](README.md#see-your-calendars) |
+| ☑ | Join a video call | Yes |  |  | Yes | [Event options for each service](README.md#event-options-for-each-service) |
+| ☑ | Answer invitations | Yes | Yes |  | Yes | [Invitations](README.md#invitations) |
 | ☑ | Day and week view | Yes | Yes |  | Yes | [Week and day view](README.md#week-and-day-view) |
 | ☑ | 3-day and work week view |  |  |  | Yes | [Week and day view](README.md#week-and-day-view) |
-| ☑ | Choose time zone in the calendar | Yes | Yes |  |  | [Week and day view](README.md#week-and-day-view) |
+| ☑ | Choose time zone in the calendar | Yes | Yes |  |  | [Booking pages and settings](README.md#booking-pages-and-settings) |
 | ☑ | Title, place, all day, start and end | Yes | Yes |  | Yes | [Create or edit an event](README.md#create-or-edit-an-event) |
 | ☑ | Booking pages: length, times, notice, place, note | Yes, paid |  |  |  | [Booking pages and settings](README.md#booking-pages-and-settings) |
 | ☑ | Booking pages: calendars that block times | Yes, paid |  |  |  | [Booking pages and settings](README.md#booking-pages-and-settings) |
