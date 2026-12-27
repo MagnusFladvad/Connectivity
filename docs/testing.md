@@ -59,7 +59,7 @@ cargo test --workspace -- --ignored --test-threads=1
 | Deleting calendars, following a link, holidays | `crates/proton-calendar/tests/live_delete.rs`, and with the app itself `apps/connectivity-calendar/tests/live_delete.rs` |
 | Calendar's commands, MCP tools and pages, and the window's own version of the pages in a browser | `apps/connectivity-calendar/tests/live*.rs` |
 
-**The tests of Calendar itself have not all passed yet.** Those of `proton-calendar` have, on 2026-12-26, but for two whose own mistakes are fixed since.
+**Tests of Calendar:** every live test of `proton-calendar` and of Calendar has passed on the real Proton, on 2026-12-26 and 2026-12-27, except Calendar's own `live_delete.rs`, which has not run yet: it needs a sign-in with the password just before. The tests did not all run on the same commit.
 
 ### Someone who receives
 
