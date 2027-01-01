@@ -146,6 +146,8 @@ async fn the_look_and_the_claude_app_are_set_without_the_window() {
     let entry = &written["mcpServers"]["connectivity"];
     assert_eq!(entry["command"], env!("CARGO_BIN_EXE_connectivity"));
     assert_eq!(entry["args"], json!(["mcp"]));
+    let shown = run(&["claude"]).await;
+    assert!(String::from_utf8_lossy(&shown.stdout).starts_with("Added, with"));
     let removed = run(&["claude", "off"]).await;
     assert_eq!(String::from_utf8_lossy(&removed.stdout).trim(), "Not added");
 }

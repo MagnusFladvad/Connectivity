@@ -87,14 +87,16 @@ button { cursor: pointer; }
 .row strong { font-weight: 600; overflow-wrap: anywhere; }
 .row .quiet { overflow-wrap: anywhere; }
 
-.page, .stack, .card, .field, .dialog { grid-template-columns: minmax(0, 1fr); }
+.page, .field, .dialog { grid-template-columns: minmax(0, 1fr); }
 .page { padding: 1.25rem 1.35rem; display: grid; gap: 1rem; align-content: start; }
 /* What wraps goes to the right: a menu there opens to the left, and has room. */
 .heading { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .6rem; }
 .heading h2 { flex: 1 1 auto; overflow-wrap: anywhere; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; align-items: start; }
-.stack { display: grid; gap: 1rem; align-content: start; }
-.card { border: 1px solid var(--line); border-radius: 8px; padding: .9rem 1.05rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; }
+/* Not grids: WebKit keeps the old heights of a grid in a grid when the window gets
+   another width, and text then runs out of its card. */
+.stack { display: flex; flex-direction: column; gap: 1rem; }
+.card { border: 1px solid var(--line); border-radius: 8px; padding: .9rem 1.05rem; display: flex; flex-direction: column; gap: .6rem; }
 .card.strong { border-color: var(--edge); }
 .card.danger { border: 2px solid var(--danger); }
 .line { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; min-height: 2.6rem; padding: .35rem 0; border-bottom: 1px solid var(--line); }

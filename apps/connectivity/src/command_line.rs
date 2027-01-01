@@ -169,8 +169,8 @@ enum Command {
     },
     /// Let the Claude app on this computer use the apps, or not
     Claude {
-        /// Whether it may
-        allowed: Switch,
+        /// Whether it may. Without it, this only shows if it may now
+        allowed: Option<Switch>,
     },
     /// Show Connectivity in a browser, for a server or another device
     Web {
@@ -205,8 +205,9 @@ pub async fn run(arguments: Arguments) -> Outcome {
         Command::Look { look } => return Ok(Look::from(look).keep()?),
         Command::Claude { allowed } => {
             match allowed {
-                Switch::On => claude::add()?,
-                Switch::Off => claude::remove()?,
+                Some(Switch::On) => claude::add()?,
+                Some(Switch::Off) => claude::remove()?,
+                None => {}
             }
             println!("{}", claude::state().text());
             return Ok(());

@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use account_guard::{Reason, Refusal, State};
-use accounts_client::{App, Failure, Service, SignInState};
+use accounts_client::{AccountInfo, App, Failure, Service, SignInState};
 use app_testkit::{Page, Scheme, Site};
 use proton_testkit::TestAccount;
 use tokio::process::Command;
@@ -154,7 +154,7 @@ async fn the_page_pauses_checks_and_resumes() {
     )
     .await;
     let page = Page::open(site.link(), Scheme::Light).await;
-    page.click("button", &account.info.title()).await;
+    page.click("button", &at_the_side(&account.info)).await;
     page.see("heading", &account.info.name).await;
     page.click("button", "Refresh").await;
     page.click("button", "Pause").await;
@@ -166,4 +166,9 @@ async fn the_page_pauses_checks_and_resumes() {
     page.gone("heading", "This account is paused").await;
     page.see("button", "Pause").await;
     assert!(!page.has("heading", "That did not work").await);
+}
+
+/// What a screen reader calls the account at the side.
+fn at_the_side(account: &AccountInfo) -> String {
+    format!("{} {}", account.name, account.subtitle())
 }

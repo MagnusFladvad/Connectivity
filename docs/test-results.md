@@ -10,6 +10,9 @@ Proton showed no sign of a block or a limit in any of these runs.
 
 | Commit | What | Result |
 | --- | --- | --- |
+| `b4ad7ef` | Connectivity: `live`, on the second test account | **6 of 7.** `the_page_pauses_checks_and_resumes`: the test looked for the account under its old name at the side. Corrected after it. `a_sign_in_waits_for_approval_and_can_be_given_up` did not run |
+| `b4ad7ef` | Connectivity's window with Settings, on a screen that nobody sees | The look changes at once, and in an open Drive window when it is used next. Settings is at the far right at every width. **A fault:** after the window got narrower, text ran out of its card. WebKit keeps the old heights of a grid in a grid, so cards are no grids any more. Not tried: the order of accounts, which takes two |
+| `b4ad7ef` | Connectivity: the apps added to the Claude app and removed again, in a copy of the file that Claude app 20.12914.0 had written | Worked. Everything else in the file stayed the same, and after removing it was the same byte for byte. Started as written there, `connectivity` lists 6 tools and `connectivity-drive` 34. Not tried: the Claude app itself reading it |
 | `9579117` | Calendar: a calendar of one's own deleted in the window, with the password typed by a person | Worked. Only that calendar was gone, and the session had no `locked` afterwards. Not yet done for a followed calendar |
 | `9579117` | Calendar: `deleting_a_calendar_asks_for_the_password`, after `locked` was given back | 1 of 1. Without that, `locked` had lasted at least 20 minutes after the sign-in |
 | `a5874e3` | Drive, again what the two corrections touch: two of `live_pages`, three of `live`, and `files_of_every_size_come_back_the_same` of `proton-drive` | 6 of 6. A 60 MB upload was held at 40 percent, and went on evenly from there |
