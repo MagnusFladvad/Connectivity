@@ -182,14 +182,21 @@ pub(super) fn EditPage(editing: Editing) -> Element {
     let calendars = writable(shared);
     let usual = use_loaded(move |hub| {
         let (account, calendar) = target();
-        async move {
-            let service = hub.service(&account).await?;
-            Ok((service.usual(&calendar).await?, service.colors()))
-        }
+        async move { hub.service(&account).await?.usual(&calendar).await }
     });
-    let (usual, colors) = match &*usual.read() {
-        Some(Ok((usual, colors))) => (Some(usual.clone()), *colors),
-        _ => (None, &[][..]),
+    let usual = match &*usual.read() {
+        Some(Ok(usual)) => Some(usual.clone()),
+        _ => None,
+    };
+    // Apart from what is usual, which the service is asked for: the colors are
+    // known at once.
+    let colors = use_loaded(move |hub| {
+        let (account, _) = target();
+        async move { Ok(hub.service(&account).await?.colors()) }
+    });
+    let colors = match &*colors.read() {
+        Some(Ok(colors)) => *colors,
+        _ => &[][..],
     };
     let save = {
         let editing = editing.clone();

@@ -113,34 +113,34 @@ async fn the_calendar_works_while_the_service_cannot_be_reached() {
     page.click("button", "Go to date").await;
     page.see("dialog", "Go to date").await;
     page.check("go to date").await;
-    page.set("Date", "Date", "2027-01-14").await;
+    page.set("Date", "Date", "2021-01-14").await;
     page.click("button", "Show").await;
-    page.see("heading", "January 2027").await;
+    page.see("heading", "January 2021").await;
     page.see("rowheader", "53").await;
     page.click("button", "Next month").await;
-    page.see("heading", "February 2027").await;
+    page.see("heading", "February 2021").await;
     page.click("button", "Previous month").await;
-    page.click("button", "Thu 14 January 2027").await;
-    page.see("heading", "Thu 14 January 2027").await;
+    page.click("button", "Thu 14 January 2021").await;
+    page.see("heading", "Thu 14 January 2021").await;
     page.check("a day").await;
     page.click("button", "Next day").await;
-    page.see("heading", "Fri 15 January 2027").await;
+    page.see("heading", "Fri 15 January 2021").await;
     page.click("button", "Week").await;
-    page.see("heading", "11 to 17 January 2027").await;
+    page.see("heading", "11 to 17 January 2021").await;
     page.check("a week").await;
     page.click("button", "Work week").await;
-    page.see("heading", "11 to 15 January 2027").await;
+    page.see("heading", "11 to 15 January 2021").await;
     page.click("button", "3 days").await;
-    page.see("heading", "15 to 17 January 2027").await;
+    page.see("heading", "15 to 17 January 2021").await;
     page.check("three days").await;
     page.click("button", "Next 3 days").await;
-    page.see("heading", "18 to 20 January 2027").await;
+    page.see("heading", "18 to 20 January 2021").await;
     page.click("button", "Previous 3 days").await;
     page.click("button", "Week").await;
     page.click("button", "Previous week").await;
-    page.see("heading", "4 to 10 January 2027").await;
+    page.see("heading", "4 to 10 January 2021").await;
     page.click("button", "Today").await;
-    page.gone("heading", "4 to 10 January 2027").await;
+    page.gone("heading", "4 to 10 January 2021").await;
     page.click("button", "Month").await;
 
     page.click("button", "Invitations").await;
@@ -209,22 +209,22 @@ async fn single_keys_are_shortcuts() {
     page.see("button", "Next month").await;
     page.press("g").await;
     page.see("dialog", "Go to date").await;
-    page.set("Date", "Date", "2027-01-14").await;
+    page.set("Date", "Date", "2021-01-14").await;
     // Not while a question is open.
     page.focus("button", "Show").await;
     page.press("1").await;
     page.click("button", "Show").await;
-    page.see("heading", "January 2027").await;
+    page.see("heading", "January 2021").await;
     page.press("j").await;
-    page.see("heading", "February 2027").await;
+    page.see("heading", "February 2021").await;
     page.press("k").await;
-    page.see("heading", "January 2027").await;
+    page.see("heading", "January 2021").await;
     for (key, heading) in [
-        ("1", "Thu 14 January 2027"),
-        ("2", "14 to 16 January 2027"),
-        ("3", "11 to 15 January 2027"),
-        ("4", "11 to 17 January 2027"),
-        ("5", "January 2027"),
+        ("1", "Thu 14 January 2021"),
+        ("2", "14 to 16 January 2021"),
+        ("3", "11 to 15 January 2021"),
+        ("4", "11 to 17 January 2021"),
+        ("5", "January 2021"),
     ] {
         page.press(key).await;
         page.see("heading", heading).await;
@@ -234,9 +234,10 @@ async fn single_keys_are_shortcuts() {
     page.press("j").await;
     page.see("heading", "Search: j").await;
     page.click("button", "Calendar").await;
-    page.see("heading", "January 2027").await;
+    page.see("heading", "January 2021").await;
+    // To today: a past month, so that this works on every day.
     page.press("t").await;
-    page.gone("heading", "January 2027").await;
+    page.gone("heading", "January 2021").await;
     page.press("n").await;
     page.see("heading", "That did not work").await;
 }

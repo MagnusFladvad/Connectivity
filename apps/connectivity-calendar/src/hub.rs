@@ -142,25 +142,20 @@ impl Hub {
         Ok(self.accounts.list().await?)
     }
 
-    /// The account for new events: the default one, else the first that is
-    /// signed in for calendars.
-    pub async fn default_account(&self) -> Result<AccountInfo, Problem> {
+    /// The account for new events if none is named: the first in the user's
+    /// order that is signed in for calendars.
+    pub async fn first_account(&self) -> Result<AccountInfo, Problem> {
         let mut listed = self.accounts().await?;
-        let default = listed
+        let first = listed
             .iter()
-            .position(|a| a.is_default(App::Calendar))
-            .or_else(|| {
-                listed
-                    .iter()
-                    .position(|a| a.is_signed_in_for(App::Calendar))
-            });
+            .position(|a| a.is_signed_in_for(App::Calendar));
         if listed.is_empty() {
             return Err(Problem::Account(
                 "There is no account yet. Add one in Connectivity, or let Calendar use one there."
                     .to_owned(),
             ));
         }
-        Ok(listed.swap_remove(default.unwrap_or(0)))
+        Ok(listed.swap_remove(first.unwrap_or(0)))
     }
 
     /// The account with this name, address or ID. Two services can have the

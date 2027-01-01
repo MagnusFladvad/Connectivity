@@ -188,6 +188,11 @@ async fn repeats_are_made_changed_and_deleted_in_the_page() {
         page.click("button", "Delete").await;
         page.click("button", "All events").await;
         page.gone("button", &run("Tue 2 March 2027")).await;
+        page.gone(
+            "button",
+            &s.button("Swim", "Fri 5 March 2027, 07:00 to 08:00"),
+        )
+        .await;
         assert_eq!(s.march().await, []);
     })
     .await;

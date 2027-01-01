@@ -1,6 +1,6 @@
 //! What Calendar knows as JSON, for scripts and assistants alike.
 
-use accounts_client::{AccountInfo, App};
+use accounts_client::AccountInfo;
 use calendar_data::{Alert, Moment, Role, Tz};
 use serde_json::{Value, json};
 
@@ -16,7 +16,6 @@ pub fn account(account: &AccountInfo) -> Value {
         "address": account.email,
         "service": account.service.name(),
         "usable": account.state == account_guard::State::Active,
-        "default": account.is_default(App::Calendar),
         "in_combined_views": account.in_combined,
     })
 }

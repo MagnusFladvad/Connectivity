@@ -46,7 +46,7 @@ pub(super) fn SettingsPage() -> Element {
             div { class: "cards",
                 AppCard {}
                 Card { title: "Accounts",
-                    p { "Sign in, choose the default account and which accounts appear in views of all accounts." }
+                    p { "Sign in, and choose the order of the accounts and which of them appear in views of all accounts." }
                     ManageAccounts {}
                 }
             }

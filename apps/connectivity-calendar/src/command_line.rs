@@ -426,9 +426,7 @@ async fn show(hub: &Hub, out: &Out, command: Command) -> Outcome {
             let values: Vec<Value> = listed.iter().map(described::account).collect();
             out.show(&Value::Array(values), || {
                 for account in &listed {
-                    let default = account.is_default(accounts_client::App::Calendar);
-                    let mark = if default { "  (default)" } else { "" };
-                    println!("{}  {}{mark}", account.name, account.email);
+                    println!("{}  {}", account.name, account.email);
                 }
             });
         }

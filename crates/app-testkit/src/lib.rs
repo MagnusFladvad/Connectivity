@@ -416,20 +416,28 @@ impl Page {
             }
             return true;
         }";
-        let node = self.find(role, name).await;
-        let object = ResolveNodeParams::builder().backend_node_id(node).build();
-        let object = self.tab.execute(object).await.expect("it is there");
-        let id = object.result.object.object_id.clone().expect("it is there");
-        let call = CallFunctionOnParams::builder()
-            .function_declaration(SET)
-            .object_id(id)
-            .argument(CallArgument::builder().value(value).build())
-            .return_by_value(true)
-            .build()
-            .expect("the call is whole");
-        let set = self.tab.execute(call).await.expect("it is set");
-        let set = set.result.result.value.clone();
-        assert_eq!(set, Some(true.into()), "\"{name}\" has no {value}");
+        // Choices may come from a service, a moment after the field.
+        let set = tokio::time::timeout(PATIENCE, async {
+            loop {
+                let node = self.find(role, name).await;
+                let object = ResolveNodeParams::builder().backend_node_id(node).build();
+                let object = self.tab.execute(object).await.expect("it is there");
+                let id = object.result.object.object_id.clone().expect("it is there");
+                let call = CallFunctionOnParams::builder()
+                    .function_declaration(SET)
+                    .object_id(id)
+                    .argument(CallArgument::builder().value(value).build())
+                    .return_by_value(true)
+                    .build()
+                    .expect("the call is whole");
+                let set = self.tab.execute(call).await.expect("it is set");
+                if set.result.result.value == Some(true.into()) {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        });
+        assert!(set.await.is_ok(), "\"{name}\" has no {value}");
     }
 
     /// Chooses a file in the file field with this ID, as the browser's own

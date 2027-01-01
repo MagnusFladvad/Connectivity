@@ -147,7 +147,7 @@ impl Hub {
     ) -> Result<accounts_client::AccountInfo, Problem> {
         match given {
             Some(given) => self.find_account(given).await,
-            None => self.default_account().await,
+            None => self.first_account().await,
         }
     }
 

@@ -78,7 +78,7 @@ impl Hub {
     ) -> Result<(AccountInfo, Calendar), Problem> {
         let given = given.map(str::trim).filter(|given| !given.is_empty());
         let Some(given) = given else {
-            let account = self.default_account().await?;
+            let account = self.first_account().await?;
             let calendars = self.service(&account.id).await?.calendars().await?;
             let mut usable: Vec<Calendar> = calendars
                 .into_iter()

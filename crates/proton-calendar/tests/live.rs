@@ -447,6 +447,64 @@ async fn all_repeats_can_change_and_go() {
     .await;
 }
 
+/// Someone else who has the calendar open must see all of it go, at once.
+#[tokio::test]
+#[ignore = "calls Proton, on the test account"]
+async fn a_repeat_changed_alone_goes_with_all_others() {
+    in_test_calendar(async |calendars, id| {
+        let made = calendars.create(id, weekly(Ends::After(6))).await;
+        let made = made.expect("makes");
+        let (first, last) = (day("2030-01-01"), day("2030-03-31"));
+        let follower = reader().await;
+        let seen = async || {
+            follower.refresh().await.expect("asks for changes");
+            let found = follower.events(id, first, last, ZONE).await;
+            let mut found: Vec<(String, String)> = found
+                .expect("reads")
+                .iter()
+                .map(|one| {
+                    (
+                        starts(std::slice::from_ref(one)).remove(0),
+                        one.event.title.clone(),
+                    )
+                })
+                .collect();
+            found.sort();
+            found
+        };
+        assert_eq!(seen().await.len(), 6);
+        let second = opened(calendars, id, "2030-01-17 18:00").await;
+        let mut alone = second.event.clone();
+        alone.title = "Alone".to_owned();
+        let changed = calendars.change(id, &made, second.event.start, alone, Scope::This);
+        changed.await.expect("changes one");
+        assert_eq!(seen().await.len(), 6);
+        let fourth = opened(calendars, id, "2030-01-31 18:00").await;
+        let gone = calendars.delete(id, &made, fourth.event.start, Scope::Later);
+        gone.await.expect("deletes the later ones");
+        assert_eq!(seen().await.len(), 3);
+
+        let gone = calendars
+            .delete(id, &made, dinner().start, Scope::All)
+            .await;
+        let at_once = seen().await;
+        let there = starts(&stored(id).await);
+        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+        let later = seen().await;
+        let there_later = starts(&stored(id).await);
+        assert!(
+            gone.is_ok()
+                && at_once.is_empty()
+                && there.is_empty()
+                && later.is_empty()
+                && there_later.is_empty(),
+            "deleted: {gone:?}. The follower saw {at_once:?}, then {later:?}. \
+             Proton had {there:?}, then {there_later:?}"
+        );
+    })
+    .await;
+}
+
 /// Not a promise of Proton's, but what the app shows depends on it: whether
 /// asking for a month tells of a repeat that was moved out of it.
 #[tokio::test]
