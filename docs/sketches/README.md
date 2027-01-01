@@ -10,9 +10,9 @@ Google is in Mail only, as Gmail. Its calendar, contacts, tasks, notes, files an
 
 Every app can hold several accounts for each service. The sketches use two for each.
 
-- **See:** each app opens with everything from all accounts together. The sidebar lists every account, and a menu above the list narrows it to one. Drive opens the default account instead, because folders from different accounts do not mix well. It has combined views for recent, shared and deleted files.
+- **See:** each app opens with everything from all accounts together. The sidebar lists every account, and a menu above the list narrows it to one. Drive keeps the accounts apart in folders, because folders from different accounts do not mix well. It has combined views for recent, shared and deleted files.
 - **Tell apart:** each item carries its account's name and service, such as "jo@example.org (Proton)", or "Work (Proton)" once the user has named it. The user can change the name in Connectivity.
-- **Create:** a new message, event, contact, task, note, upload or album shows which account it goes to, and the user can change it. Connectivity holds the default for each app. A reply uses the address that received the mail.
+- **Create:** a new message, event, contact, task, note, upload or album is made in a pop-up that shows which account it goes to, and the user can change it there. There is no default account to set up. A reply uses the address that received the mail.
 - **Move:** something can be copied or moved to another account. The app first says what would be lost, because the services differ.
 - **Settings:** they belong to one account at a time.
 - **Problems:** when one account fails, the others keep working.
@@ -73,6 +73,8 @@ One sign-in with the password covers every app the service has something for. Pr
 
 ### One account
 
+The name, the place in the list and the combined views are set here. Every app lists the accounts in that order.
+
 ![One account, light](light/connectivity-3-account.png)
 
 ![One account, dark](dark/connectivity-3-account.png)
@@ -97,12 +99,6 @@ For iCloud, Google and Microsoft, Connectivity uses the login that is already in
 ![Use a login from your browser, light](light/connectivity-5-browser-login.png)
 
 ![Use a login from your browser, dark](dark/connectivity-5-browser-login.png)
-
-### Default account for each app
-
-![Default account for each app, light](light/connectivity-6-default-accounts.png)
-
-![Default account for each app, dark](dark/connectivity-6-default-accounts.png)
 
 ### Account protection
 

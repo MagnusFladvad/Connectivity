@@ -29,7 +29,6 @@ fn described(account: &AccountInfo) -> Value {
         "state": words::state(account.service, account.state),
         "usable": account.state == account_guard::State::Active,
         "apps": account.apps,
-        "default_for": account.default_for,
         "in_combined_views": account.in_combined,
         "used_bytes": account.profile.used_space,
         "all_bytes": account.profile.max_space,
@@ -92,13 +91,6 @@ impl Tools for AccountTools {
                 &["account", "app", "allowed"],
             ),
             Tool::new(
-                "set_default_account",
-                Kind::Changes,
-                "Chooses the account an app uses for new things.",
-                json!({ "account": account_argument(), "app": app_argument() }),
-                &["account", "app"],
-            ),
-            Tool::new(
                 "set_combined_views",
                 Kind::Changes,
                 "Shows an account in views of several accounts together, or not.",
@@ -156,11 +148,6 @@ async fn run(tool: &str, arguments: &Value) -> Result<Value, String> {
             let app = argument(arguments, "app")?;
             let allowed = argument(arguments, "allowed")?;
             accounts.set_access(&account, app, allowed).await
-        }
-        "set_default_account" => {
-            accounts
-                .set_default(argument(arguments, "app")?, &account)
-                .await
         }
         "set_combined_views" => {
             accounts

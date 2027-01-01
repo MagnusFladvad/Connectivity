@@ -31,7 +31,7 @@ In the terminal and for an assistant, an item is written in one of three ways:
 
 | Written as | Means |
 | --- | --- |
-| `/Letters/a.txt` | In My files of the default account |
+| `/Letters/a.txt` | In My files of the first account in your order |
 | `Work:/Letters/a.txt` | In the account with that name or address |
 | `id:…` | Any item, also shared, deleted or on a computer. Listings show it |
 

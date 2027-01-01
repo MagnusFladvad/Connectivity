@@ -212,19 +212,11 @@ pub struct AccountInfo {
     pub in_combined: bool,
     /// The apps that may use it.
     pub apps: Vec<App>,
-    /// The apps that use it for new things unless the user picks another.
-    pub default_for: Vec<App>,
     /// Whether the user is told when it stops.
     pub notify: bool,
 }
 
 impl AccountInfo {
-    /// Whether `app` uses this account for new things.
-    #[must_use]
-    pub fn is_default(&self, app: App) -> bool {
-        self.default_for.contains(&app)
-    }
-
     /// Whether the account is signed in for `app`.
     #[must_use]
     pub fn is_signed_in_for(&self, app: App) -> bool {
@@ -427,13 +419,6 @@ pub enum Request {
         account: AccountId,
         /// Whether to.
         on: bool,
-    },
-    /// Makes an account the one an app uses for new things.
-    SetDefault {
-        /// The app.
-        app: App,
-        /// The account.
-        account: AccountId,
     },
     /// Tells the user when an account stops, or not.
     SetNotify {

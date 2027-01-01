@@ -8,8 +8,8 @@ The side menu is as wide as its names need. Drag its edge to change that, or use
 
 - **Open** your apps. Those that are ready come with the package, and new ones with its updates. The start page shows no mail, events or files.
 - **Sign in once**, [for every app](#signing-in).
-- **Several accounts**, each with a name and an order of your choice.
-- **Choose** which apps may use an account, which account an app uses for new things, and which accounts are shown together.
+- **Several accounts**, each with a name and an order of your choice. When you make something new, the app's pop-up asks which account it goes to.
+- **Choose** which apps may use an account, and which accounts are shown together.
 - **Protect** an account: when the service blocks a call or something looks wrong, every app stops using that account and you are told why. Only you can resume it. [The rules](apis/account-protection.md).
 - **Sign out**, which also ends the sessions at the service. If that can't be reached, the account is still forgotten here, and you are told to end the session on the service's page.
 

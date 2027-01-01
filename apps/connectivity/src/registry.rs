@@ -1,6 +1,5 @@
 //! The list of accounts, without secrets, in one file.
 
-use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -46,15 +45,12 @@ fn on_the_service_page() -> Vec<Way> {
     vec![Way::ServicePage]
 }
 
-/// The accounts in the user's order, and which one each app uses for new things.
+/// The accounts in the user's order.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Registry {
     /// The accounts.
     #[serde(default)]
     pub accounts: Vec<Record>,
-    /// The user's choices of default account.
-    #[serde(default)]
-    pub defaults: BTreeMap<App, AccountId>,
 }
 
 impl Registry {
@@ -88,18 +84,5 @@ impl Registry {
     /// An account, to change.
     pub fn get_mut(&mut self, id: &AccountId) -> Option<&mut Record> {
         self.accounts.iter_mut().find(|record| &record.id == id)
-    }
-
-    /// The account an app uses for new things: the user's choice, else the
-    /// first the app may use.
-    #[must_use]
-    pub fn default_for(&self, app: App) -> Option<&AccountId> {
-        let may_use = |id: &&AccountId| self.get(id).is_some_and(|r| r.apps.contains(&app));
-        self.defaults.get(&app).filter(may_use).or_else(|| {
-            self.accounts
-                .iter()
-                .find(|record| record.apps.contains(&app))
-                .map(|record| &record.id)
-        })
     }
 }

@@ -243,12 +243,6 @@ impl Accounts {
         self.ask(Request::SetCombined { account, on }).await
     }
 
-    /// Makes an account the one an app uses for new things.
-    pub async fn set_default(&self, app: App, account: &AccountId) -> Result<(), Failure> {
-        let account = account.clone();
-        self.ask(Request::SetDefault { app, account }).await
-    }
-
     /// Tells the user when an account stops, or not.
     pub async fn set_notify(&self, account: &AccountId, on: bool) -> Result<(), Failure> {
         let account = account.clone();

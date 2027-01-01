@@ -20,7 +20,7 @@ type Outcome = Result<(), Box<dyn std::error::Error>>;
 
 /// Your files in every account.
 ///
-/// An item is written as /Letters/a.txt (My files of the default account), with
+/// An item is written as /Letters/a.txt (My files of the first account), with
 /// an account in front (Work:/Letters/a.txt, by name or address), or as an id:…
 /// from a listing.
 #[expect(
@@ -405,9 +405,7 @@ async fn show(hub: &Hub, out: &Out, command: Command) -> Outcome {
             let values: Vec<Value> = listed.iter().map(described::account).collect();
             out.show(&Value::Array(values), || {
                 for account in &listed {
-                    let default = account.is_default(accounts_client::App::Drive);
-                    let mark = if default { "  (default)" } else { "" };
-                    println!("{}  {}{mark}", account.name, account.email);
+                    println!("{}  {}", account.name, account.email);
                 }
             });
         }
@@ -467,7 +465,7 @@ async fn show(hub: &Hub, out: &Out, command: Command) -> Outcome {
         Command::Computers { account } => {
             let account = match account {
                 Some(account) => hub.find_account(&account).await?,
-                None => hub.default_account().await?,
+                None => hub.first_account().await?,
             };
             let computers = hub.files(&account.id).await?.computers().await?;
             let values = computers.iter().map(|computer| {

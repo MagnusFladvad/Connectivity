@@ -56,7 +56,7 @@ impl Here {
 /// What the page shows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Page {
-    /// The default account's files, once it is known.
+    /// The first account's files, once it is known.
     Start,
     Recent,
     Shared,
@@ -207,17 +207,15 @@ impl Shared {
         self.accounts.read().iter().find(|a| &a.id == id).cloned()
     }
 
-    fn default_account(self) -> Option<AccountInfo> {
-        let accounts = self.accounts.read();
-        let default = accounts.iter().find(|a| a.is_default(App::Drive));
-        default.or(accounts.first()).cloned()
+    fn first_account(self) -> Option<AccountInfo> {
+        self.accounts.read().first().cloned()
     }
 
     /// The account that new things go to from this page.
     fn account_here(self) -> Option<AccountInfo> {
         let here = self.page.read().account().cloned();
         here.and_then(|id| self.account(&id))
-            .or_else(|| self.default_account())
+            .or_else(|| self.first_account())
     }
 }
 
@@ -392,7 +390,7 @@ fn Shown(page: Page) -> Element {
         .account()
         .is_some_and(|id| !accounts.iter().any(|a| &a.id == id));
     if page == Page::Start || gone {
-        return rsx! { ToDefault {} };
+        return rsx! { ToFirst {} };
     }
     let shown = match page {
         Page::Transfers => rsx! { TransfersPage {} },
@@ -416,12 +414,12 @@ fn Shown(page: Page) -> Element {
     rsx! { {shown} }
 }
 
-/// Goes to the default account's files.
+/// Goes to the first account's files.
 #[component]
-fn ToDefault() -> Element {
+fn ToFirst() -> Element {
     let shared = Shared::use_it();
     use_effect(move || {
-        if let Some(account) = shared.default_account() {
+        if let Some(account) = shared.first_account() {
             shared.go(Page::Folder(account.id, None));
         }
     });
@@ -534,7 +532,7 @@ fn Side() -> Element {
     let shared = Shared::use_it();
     let page = (shared.page)();
     let accounts = shared.accounts.read().clone();
-    let default = shared.default_account();
+    let first = shared.first_account();
     let mut opened = use_signal(Vec::<AccountId>::new);
     let running = shared
         .transfers
@@ -562,18 +560,18 @@ fn Side() -> Element {
     };
     let others: Vec<AccountInfo> = accounts
         .iter()
-        .filter(|account| default.as_ref().is_none_or(|d| d.id != account.id))
+        .filter(|account| first.as_ref().is_none_or(|f| f.id != account.id))
         .cloned()
         .collect();
     rsx! {
-        if let Some(default) = &default {
+        if let Some(first) = &first {
             ul {
                 {entry("Recent, all accounts", Page::Recent)}
                 {entry("Shared, all accounts", Page::Shared)}
                 {entry("Deleted, all accounts", Page::Deleted)}
             }
-            h2 { "{default.name}" }
-            ul { {entries(default)} }
+            h2 { "{first.name}" }
+            ul { {entries(first)} }
         }
         if !others.is_empty() {
             h2 { "Other accounts" }

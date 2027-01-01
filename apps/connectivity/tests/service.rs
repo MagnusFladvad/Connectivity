@@ -56,7 +56,6 @@ async fn an_app_sees_the_account_it_may_use() {
     assert_eq!(listed[0].id, setup.id);
     assert_eq!(listed[0].email, ADDRESS);
     assert_eq!(listed[0].state, State::Active);
-    assert!(listed[0].is_default(App::Drive));
 }
 
 #[tokio::test]
@@ -299,7 +298,6 @@ async fn settings_are_kept_and_watched() {
     );
     accounts.set_combined(&id, false).await.expect("sets");
     accounts.set_notify(&id, false).await.expect("sets");
-    accounts.set_default(App::Drive, &id).await.expect("sets");
     assert!(accounts.set_name(&id, "   ").await.is_err());
     assert_eq!(
         accounts.set_order(&[]).await,
