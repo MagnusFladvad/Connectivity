@@ -262,6 +262,7 @@ impl Hub {
                 in_combined: record.in_combined,
                 apps: record.apps.clone(),
                 notify: record.notify,
+                default_for: [],
             })
             .collect()
     }

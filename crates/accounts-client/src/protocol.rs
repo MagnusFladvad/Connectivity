@@ -214,6 +214,10 @@ pub struct AccountInfo {
     pub apps: Vec<App>,
     /// Whether the user is told when it stops.
     pub notify: bool,
+    /// Always empty. Apps from before an update can't read an account without
+    /// it: there, it held the apps that used the account for new things.
+    #[serde(skip_deserializing)]
+    pub default_for: [App; 0],
 }
 
 impl AccountInfo {

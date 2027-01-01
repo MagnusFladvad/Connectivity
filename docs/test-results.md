@@ -12,7 +12,8 @@ Proton showed no sign of a block or a limit in any of these runs.
 | --- | --- | --- |
 | `6bb4b7f` | The versions published that day, built from the source: reads the stored sign-in, also after a renewal and a restart; `connectivity` live; `connectivity-drive` live | 7 of 7, one left out [1]; 12 of 12 |
 | `0fd67f5` | Drive with the new versions of the libraries: `connectivity-drive` live | 12 of 12 |
-| `417973f` | Calendar: `an_invitation_is_answered` | **Failed**, and sent nothing. Most likely the test clicked "Invitations" before the button was there |
+| `de67b1d` | Calendar: `an_invitation_is_answered`. The app is the same as at `417973f` | 1 of 1. The three answers were sent, and Google Calendar shows the last one |
+| `417973f` | Calendar: `an_invitation_is_answered` | **Failed**, and sent nothing. Most likely the test clicked "Invitations" before the button was there . Corrected in `de67b1d` |
 | `d8d85cd` | Drive: `live_web`, `live_terminal`, `live_assistant` | 13 of 13 |
 | `d8d85cd` | Drive: `live_pages` | **10 of 14.** See below |
 | `d8d85cd` | Drive: `live_window` | **0 of 1.** See below |
@@ -28,13 +29,15 @@ Proton showed no sign of a block or a limit in any of these runs.
 | `0fd67f5` | New versions of the libraries (oo7 0.7, zbus 6): the sign-in stored by the version before is read, renewed, and read again after a restart; Mail, Calendar and Drive get sessions; `connectivity` live | All passed, 7 of 7 live. One left out [1] |
 | `0fd67f5` | The notice on the desktop | Sent correctly to a stand-in for the desktop. Not seen in KDE itself |
 
-The five that failed in Drive at `d8d85cd`. The causes are not proven yet:
+The five that failed in Drive at `d8d85cd`, and why. All are corrected in `d861d97`, which has not run yet:
 
-- `a_computer_is_renamed_and_removed_on_the_page`: the test waits for "Synced", and the page says "Not known when it synced".
-- `a_link_is_made`: the question "Stop sharing notes.txt?" did not open.
-- `the_trash_gives_back_and_deletes`: the new file was not in the list. The trash holds over 600 items, so it was probably further down than what the page had loaded.
-- `views_of_all_accounts_have_the_file`: "Recent" still said "Loading…" when the test gave up.
-- `the_window_opens_files_and_their_versions`: opening the old version gave the new text. Both versions were made in the same minute, and their buttons are named by the minute.
+- `a_computer_is_renamed_and_removed_on_the_page`: a fault in the test. Nothing has synced a computer that the test made, so "Not known when it synced" is right.
+- `a_link_is_made`: a fault in the app. A notice lay over the button "Stop sharing" for five seconds.
+- `the_trash_gives_back_and_deletes`: a fault in the app. The trash was sorted by name, not with the latest deleted first.
+- `views_of_all_accounts_have_the_file`: "Recent" reads every name the first time, which takes more than a minute on the test account, and it began again each time. Now it says how far it is, and goes on in the background.
+- `the_window_opens_files_and_their_versions`: a fault in the app. Two versions of the same minute had buttons with the same name.
+
+Found on the same day: with the service of `d861d97`, the apps from before it did not start ("missing field `default_for`"). The service now sends that field empty. Starting Calendar `de67b1d` with the corrected service has not been tried yet.
 
 [1] `a_sign_in_waits_for_approval_and_can_be_given_up`, because it begins a sign-in.
 
@@ -67,6 +70,6 @@ The five that failed in Drive at `d8d85cd`. The causes are not proven yet:
 
 - **A new sign-in with the password** in the versions published on 2027-01-01 (`6bb4b7f`).
 - **Dragging a file from Dolphin into Drive's window on Wayland.** No installed program could do it, so it needs a person's hand.
-- **Calendar:** its own `live_delete`, which needs a sign-in with the password just before. `an_invitation_is_answered` has not passed yet.
+- **Calendar:** its own `live_delete`, which needs a sign-in with the password just before.
 - **Drive:** `a_declined_invitation_still_looks_open_to_the_sender`. It sends an email. It, `live_invites` and `receive` need somebody who agreed to get the emails.
 - **Proving the password again** to delete a calendar later (`the_password_again_unlocks_for_a_while`).

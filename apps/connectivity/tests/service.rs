@@ -58,6 +58,15 @@ async fn an_app_sees_the_account_it_may_use() {
     assert_eq!(listed[0].state, State::Active);
 }
 
+/// An update may replace the service before the apps, or while they are open.
+#[tokio::test]
+async fn an_app_from_before_an_update_can_read_an_account() {
+    let setup = Setup::new().await;
+    let listed = setup.as_app(App::Calendar).list().await.expect("lists");
+    let sent = serde_json::to_value(&listed[0]).expect("is JSON");
+    assert_eq!(sent["default_for"], serde_json::json!([]));
+}
+
 #[tokio::test]
 async fn a_block_in_one_app_stops_every_app_until_the_user_resumes() {
     let setup = Setup::new().await;
