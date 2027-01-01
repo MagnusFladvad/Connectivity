@@ -1,6 +1,6 @@
 # Testing
 
-There is no imitation of Proton. What Proton answers is tested against Proton, on the test account. Everything else is tested without a service.
+There is no imitation of Proton. What Proton answers is tested against Proton, on the test account. Everything else is tested without a service. [What each run gave](test-results.md) is written down, failures too.
 
 ## Without an account
 
@@ -30,6 +30,10 @@ These send nothing to Proton. They need Chromium or Chrome for the pages, found 
 | Opening a file | `apps/connectivity-drive/tests/opened.rs`, with stand-ins for the user's programs: the copy can only be read, and is deleted when the program closes, and the next time if Drive was stopped. It says so when no program can open the file. It needs `fusermount3` |
 | Links in a window | A click opens the page through the desktop: a real window on the same kind of screen, and a stand-in for `xdg-open` that notes the address |
 | That nothing in Drive is forgotten | `coverage.rs` fails if a command, tool, operation or control appears in no test. What is left out is listed there with the reason |
+
+## Against Gmail
+
+`cargo run -p gmail-access` asks Gmail's servers what they offer, and signs in nowhere. `cargo run -p gmail-access -- sign-in` asks for an address and an app password in two dialogs (KDE's `kdialog`) and tries them once. It only reads, sends no mail, and prints counts, never content. The results are in [Gmail](apis/gmail.md).
 
 ## Against the real Proton
 
@@ -102,3 +106,13 @@ CI never runs these tests, because it has no account to sign in with. They run o
 - **"Show more" in long folders.** It needs hundreds of files.
 - **The desktop's own window for choosing files.**
 - **A screen reader**, by a person.
+
+## Against the real iCloud
+
+`tests/icloud-probe` only reads. It prints statuses, key names and counts, never values, and stops at the first sign of a block. It uses the iCloud login in Brave:
+
+```bash
+cd tests/icloud-probe && cargo run -- read brave
+```
+
+What it found is in the [iCloud notes](apis/icloud.md).

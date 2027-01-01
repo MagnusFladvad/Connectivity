@@ -1,0 +1,11 @@
+[package]
+name = "icloud-probe"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "http2", "gzip", "blocking", "cookies"] }
+rookie = { version = "0.5.6", default-features = false }
+serde_json = "1"
+
+[workspace]
