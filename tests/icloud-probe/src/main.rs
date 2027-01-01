@@ -272,20 +272,6 @@ fn read(name: &str) {
             &[],
         );
     }
-    // Find Devices: expects 450, the normal answer when it wants the password.
-    // `shouldLocate` is off, so no device is asked where it is.
-    if let Some(u) = at("findme") {
-        let ask = json!({"clientContext": {
-            "appName": "iCloud Find (Web)", "appVersion": "2.0", "timezone": "UTC", "inactiveTime": 0,
-            "apiVersion": "3.0", "fmly": false, "shouldLocate": false, "selectedDevice": "all",
-        }});
-        c.call(
-            "find devices",
-            Some(ask),
-            &format!("{u}/fmipservice/client/web/initClient"),
-            &[],
-        );
-    }
 }
 
 fn main() {

@@ -57,7 +57,7 @@ For the areas that Apple supports, its route is the safer first choice. Drive, P
 | Drive | POST `/retrieveItemDetailsInFolders` for `FOLDER::com.apple.CloudDocs::root` | `200`, the top folder and its items |
 | Photos, Notes, Tasks | POST `zones/list` in each CloudKit container | `200` |
 | Notes, Tasks | POST `changes/zone` with `resultsLimit` `1` | `200`, one record |
-| Find | POST `initClient` | `450`, Apple wants the password again |
+| Find | POST `initClient` | `450`, Apple wants the password again. The program no longer makes this call |
 
 - Without a login, `/validate` answers `421` with `reasonCode` `1008`.
 - `/validate` renews 12 cookies. The program does not write them back to the browser.
