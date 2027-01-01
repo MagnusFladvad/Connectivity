@@ -2,6 +2,8 @@
 
 What the [tests against the real Proton](testing.md#against-the-real-proton) gave, newest first, failures too. They run by hand on the test account, and the result counts only for the commit beside it. What cannot be tested is in [testing](testing.md#what-is-not-tested).
 
+Look here before a run. Run again only what failed, what has changed since (its own code, or a library it uses), and what has never run. Add the result here after each run.
+
 Proton showed no sign of a block or a limit in any of these runs.
 
 ## 2027-01-01

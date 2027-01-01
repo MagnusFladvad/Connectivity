@@ -5,6 +5,7 @@
 - Sketch GUI changes first, in light and dark, and show the sketches early.
 - Ask few questions, in plain words, and clear them once they are answered.
 - Test everything against the real services and document it. API docs come from those tests.
+- Write each result in [live test results](test-results.md), failures too, and look there first, so that nothing is done twice.
 - On real accounts, back up first, and change only items the tests created.
 - Keep passwords, tokens and personal data out of the repository.
 - Follow the [Google Rust style guide](https://google.github.io/styleguide/rustguide.html).
