@@ -154,6 +154,9 @@ END
   python - <<'END'
 import json
 before, after = (json.load(open(f"/tmp/{name}.json")) for name in ("before", "after"))
+# Default accounts were removed on purpose. The version before that still have them.
+for account in before:
+    account.pop("default_for", None)
 kept = [{key: new.get(key) for key in old} for old, new in zip(before, after)]
 assert len(before) == len(after) == 1 and kept == before, f"{before} became {after}"
 END
