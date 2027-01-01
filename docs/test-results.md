@@ -10,6 +10,7 @@ Proton showed no sign of a block or a limit in any of these runs.
 
 | Commit | What | Result |
 | --- | --- | --- |
+| `98e72b1` | Drive: `the_trash_gives_back_and_deletes`. Only the smallest width of buttons differs from `bcb184e` | 1 of 1. The older items in the trash were unchanged |
 | `bcb184e` | Drive: `search_finds_and_keeps_up`, `live_window` | 2 of 2 |
 | `bcb184e` | Drive: `live_pages` | **13 of 14.** `the_trash_gives_back_and_deletes` now finds its file, but items with very short names have buttons narrower than the 24 pixels that WCAG 2.5.8 asks for: a fault in the page. Restoring and deleting for good were not reached. Every name was read in 66 s |
 | `bcb184e` | Apps from before the update with its accounts service: Calendar `de67b1d` and the published Drive `6bb4b7f` | Both start and read the account |
@@ -36,7 +37,7 @@ Proton showed no sign of a block or a limit in any of these runs.
 | `0fd67f5` | New versions of the libraries (oo7 0.7, zbus 6): the sign-in stored by the version before is read, renewed, and read again after a restart; Mail, Calendar and Drive get sessions; `connectivity` live | All passed, 7 of 7 live. One left out [1] |
 | `0fd67f5` | The notice on the desktop | Sent correctly to a stand-in for the desktop. Not seen in KDE itself |
 
-The five that failed in Drive at `d8d85cd`, and why. All are corrected in `d861d97`. At `bcb184e` four of them pass, and the trash stops at another fault (above):
+The five that failed in Drive at `d8d85cd`, and why. All are corrected in `d861d97`. At `bcb184e` four of them pass, and the fifth at `98e72b1`:
 
 - `a_computer_is_renamed_and_removed_on_the_page`: a fault in the test. Nothing has synced a computer that the test made, so "Not known when it synced" is right.
 - `a_link_is_made`: a fault in the app. A notice lay over the button "Stop sharing" for five seconds.
