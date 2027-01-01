@@ -1,15 +1,15 @@
 //! What becomes of the name of a followed calendar, against the real Proton on
-//! the test account (`docs/testing.md`). It needs room for one more calendar.
-//! If Proton doesn't let it delete the calendar without the password, the
-//! calendar is left for `live_delete.rs`.
+//! the test account (`docs/testing.md`). It runs right after the
+//! password: it deletes the tests' calendars first, to have room, and its own
+//! at the end.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use accounts_client::App;
 use calendar_data::Tz;
 use chrono::NaiveDate;
 use proton_calendar::{CalendarDetails, CalendarError, CalendarId, Calendars, Kind};
-use proton_testkit::{TestAccount, new_test_calendar};
+use proton_testkit::{TestAccount, is_test_calendar, new_test_calendar};
 
 /// A calendar for everyone, from its maker.
 const LINK: &str = "https://calendar.google.com/calendar/ical/\
@@ -33,19 +33,15 @@ async fn now(id: &CalendarId) -> Result<(String, usize), CalendarError> {
     Ok((one.name, events.len()))
 }
 
-/// Looks every ten seconds until Proton has read the link and some more, and
-/// prints what it sees. Gives the last name.
-async fn watch(id: &CalendarId, what: &str) -> Result<String, CalendarError> {
-    let (mut name, mut after) = (String::new(), 0);
-    for look in 0..18 {
+/// Looks every three seconds for a while, and prints what it sees. Gives the
+/// last name.
+async fn watch(id: &CalendarId, what: &str, looks: u32) -> Result<String, CalendarError> {
+    let mut name = String::new();
+    for look in 0..looks {
+        tokio::time::sleep(Duration::from_secs(3)).await;
         let events;
         (name, events) = now(id).await?;
         println!("ANSWER {what}, look {look}: \"{name}\", {events} events");
-        after += u32::from(events > 0);
-        if after == 4 {
-            break;
-        }
-        tokio::time::sleep(Duration::from_secs(10)).await;
     }
     Ok(name)
 }
@@ -54,18 +50,25 @@ async fn watch(id: &CalendarId, what: &str) -> Result<String, CalendarError> {
 #[ignore = "calls Proton, on the test account"]
 async fn a_followed_calendar_keeps_the_name_it_was_given() {
     let calendars = reader().await;
+    let listed = calendars.calendars().await.expect("lists");
+    for one in listed.iter().filter(|one| is_test_calendar(one)) {
+        let deleted = calendars.delete_calendar(&one.id).await;
+        deleted.expect("deletes what the tests left, to have room");
+    }
     let mut new = new_test_calendar();
     new.link = Some(LINK.to_owned());
+    let start = Instant::now();
     let id = calendars.create_calendar(&new).await.expect("follows");
+    println!("ANSWER following took {:?}", start.elapsed());
 
-    let first = watch(&id, "after following").await;
+    let first = watch(&id, "after following", 4).await;
     // Also what tells a later test that this calendar is a test's.
     let again = CalendarDetails {
         name: Some(format!("{} again", new.name)),
         ..CalendarDetails::default()
     };
     let renamed = calendars.change_calendar(&id, &again).await;
-    let second = watch(&id, "after a new name").await;
+    let second = watch(&id, "after a new name", 2).await;
     match calendars.delete_calendar(&id).await {
         Ok(()) => println!("ANSWER it is deleted, without the password"),
         Err(error) => println!("ANSWER it can't be deleted now, and is left: {error:?}"),

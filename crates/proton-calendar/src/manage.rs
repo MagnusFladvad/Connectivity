@@ -11,6 +11,13 @@ use proton_crypto::{enter_calendar, generate_calendar_key};
 
 use crate::{COLORS, CalendarError, Calendars, parts};
 
+/// How often, and how many times at most, to look whether Proton has read the
+/// link of a new followed calendar.
+const LOOK: Duration = Duration::from_secs(2);
+const LOOKS: u32 = 10;
+/// Proton's status of a link that it is reading.
+const SYNCHRONIZING: u32 = 7;
+
 /// What kind of calendar it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -309,18 +316,42 @@ impl Calendars {
             }
             return Err(error.into());
         }
-        if new.link.is_some() {
-            // Proton names a followed calendar after its link, whatever it is
-            // told. The calendar is there all the same if this fails.
-            let details = CalendarDetails {
-                name: Some(new.name.clone()),
-                ..CalendarDetails::default()
-            };
-            if let Err(error) = self.change_calendar(&id, &details).await {
-                tracing::warn!(%error, "a followed calendar didn't get its name");
-            }
+        if new.link.is_some()
+            && let Err(error) = self.name_followed(&id, &new.name).await
+        {
+            // The calendar is there all the same.
+            tracing::warn!(%error, "a followed calendar may not have its name");
         }
         Ok(id)
+    }
+
+    /// Gives a new followed calendar its name. Proton names it after its link,
+    /// whatever it is told, and may name it after what the file says once it has
+    /// read that, some seconds later. So this waits for that, but not for long.
+    async fn name_followed(&self, id: &CalendarId, name: &str) -> Result<(), CalendarError> {
+        let details = CalendarDetails {
+            name: Some(name.to_owned()),
+            ..CalendarDetails::default()
+        };
+        self.change_calendar(id, &details).await?;
+        for _ in 0..LOOKS {
+            let link = self.api.calendar_subscription(id).await;
+            let is_read = link.is_ok_and(|link| {
+                link.last_update_time != 0 || !matches!(link.status, 0 | SYNCHRONIZING)
+            });
+            // Looked at after the link, so that no new name is missed.
+            tokio::time::sleep(LOOK).await;
+            self.relist().await;
+            let calendars = self.calendars().await?;
+            let now = calendars.iter().find(|one| one.id == *id);
+            if now.ok_or(CalendarError::NoCalendar)?.name != name.trim() {
+                return self.change_calendar(id, &details).await;
+            }
+            if is_read {
+                break;
+            }
+        }
+        Ok(())
     }
 
     /// Changes how the account sees a calendar. For a calendar of its own

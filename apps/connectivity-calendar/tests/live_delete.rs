@@ -26,7 +26,63 @@ fn new_name() -> String {
 
 #[tokio::test]
 #[ignore = "calls Proton, on the test account, right after the password"]
-async fn the_terminal_makes_and_deletes_calendars() {
+async fn followed_calendars_come_and_go_in_the_terminal() {
+    with_room(async |s| {
+        let before = ids(s).await;
+        let name = new_name();
+        let id = s.says(&["follow", LINK, &name]).await;
+        assert_eq!(added(s, &before).await, [(name, Kind::Followed)]);
+        s.says(&["rm-calendar", id.trim(), "--yes"]).await;
+        assert_eq!(added(s, &before).await, []);
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "calls Proton, on the test account, right after the password"]
+async fn followed_calendars_come_and_go_in_the_assistant() {
+    with_room(async |s| {
+        let tools = CalendarTools::new(Arc::clone(&s.hub));
+        let before = ids(s).await;
+        let delete = async |id: &Value| {
+            does(&tools, "delete_calendar", json!({ "calendar": id })).await;
+            assert_eq!(added(s, &before).await, []);
+        };
+        let name = new_name();
+        let follow = json!({ "link": LINK, "name": name });
+        does(&tools, "follow_calendar", follow).await;
+        assert_eq!(added(s, &before).await, [(name.clone(), Kind::Followed)]);
+        delete(&json!(name)).await;
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "calls Proton, on the test account, right after the password"]
+async fn followed_calendars_come_and_go_in_the_page() {
+    with_room(async |s| {
+        let before = ids(s).await;
+        let site = s.site().await;
+        let page = Page::open(site.link(), Scheme::Light).await;
+        page.click("button", "Settings").await;
+        let name = new_name();
+        page.click("button", "Subscribe from a link").await;
+        page.write("textbox", "Link", LINK).await;
+        page.write("textbox", "Name", &name).await;
+        page.click("button", "Subscribe").await;
+        page.see("checkbox", &name).await;
+        page.click("button", &format!("Remove {name}")).await;
+        page.see("dialog", "Remove calendar").await;
+        page.click("button", "Remove").await;
+        page.gone("checkbox", &name).await;
+        assert_eq!(added(s, &before).await, []);
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "calls Proton, on the test account, right after the password"]
+async fn own_calendars_come_and_go_in_the_terminal() {
     with_room(async |s| {
         let before = ids(s).await;
         let name = new_name();
@@ -44,19 +100,13 @@ async fn the_terminal_makes_and_deletes_calendars() {
         assert_eq!(added(s, &before).await, [(name.clone(), Kind::Own)]);
         s.says(&["rm-calendar", &name, "--yes"]).await;
         assert_eq!(added(s, &before).await, []);
-
-        let name = new_name();
-        let id = s.says(&["follow", LINK, &name]).await;
-        assert_eq!(added(s, &before).await, [(name, Kind::Followed)]);
-        s.says(&["rm-calendar", id.trim(), "--yes"]).await;
-        assert_eq!(added(s, &before).await, []);
     })
     .await;
 }
 
 #[tokio::test]
 #[ignore = "calls Proton, on the test account, right after the password"]
-async fn an_assistant_makes_and_deletes_calendars() {
+async fn own_calendars_come_and_go_in_the_assistant() {
     with_room(async |s| {
         let tools = CalendarTools::new(Arc::clone(&s.hub));
         let before = ids(s).await;
@@ -71,19 +121,13 @@ async fn an_assistant_makes_and_deletes_calendars() {
         delete(&made["id"]).await;
         let gone = ask(&tools, "get_usual", json!({ "calendar": made["id"] })).await;
         gone.expect_err("is gone");
-
-        let name = new_name();
-        let follow = json!({ "link": LINK, "name": name });
-        does(&tools, "follow_calendar", follow).await;
-        assert_eq!(added(s, &before).await, [(name.clone(), Kind::Followed)]);
-        delete(&json!(name)).await;
     })
     .await;
 }
 
 #[tokio::test]
 #[ignore = "calls Proton, on the test account, right after the password"]
-async fn the_page_makes_and_deletes_calendars() {
+async fn own_calendars_come_and_go_in_the_page() {
     with_room(async |s| {
         let before = ids(s).await;
         let site = s.site().await;
@@ -100,17 +144,6 @@ async fn the_page_makes_and_deletes_calendars() {
         page.click("checkbox", "Delete it with all its events")
             .await;
         page.click("button", "Delete for good").await;
-        page.gone("checkbox", &name).await;
-
-        let name = new_name();
-        page.click("button", "Subscribe from a link").await;
-        page.write("textbox", "Link", LINK).await;
-        page.write("textbox", "Name", &name).await;
-        page.click("button", "Subscribe").await;
-        page.see("checkbox", &name).await;
-        page.click("button", &format!("Remove {name}")).await;
-        page.see("dialog", "Remove calendar").await;
-        page.click("button", "Remove").await;
         page.gone("checkbox", &name).await;
         assert_eq!(added(s, &before).await, []);
     })

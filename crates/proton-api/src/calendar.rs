@@ -626,6 +626,22 @@ pub struct NewCalendar {
     pub url: Option<String>,
 }
 
+/// What Proton knows about the link of a followed calendar.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct Subscription {
+    /// When Proton last read the link (Unix time), or 0.
+    pub last_update_time: i64,
+    /// 0 if that went well.
+    pub status: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct SubscriptionAnswer {
+    calendar_subscription: Subscription,
+}
+
 /// Body of `POST calendar/v1/{id}/keys`.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "PascalCase")]
@@ -807,6 +823,13 @@ impl ApiClient {
     ) -> Result<(), ApiError> {
         let path = format!("calendar/v1/{id}/keys");
         self.post::<IgnoredAny>(&path, keys).await.map(drop)
+    }
+
+    /// `GET calendar/v1/{id}/subscription`: how reading a followed link went.
+    pub async fn calendar_subscription(&self, id: &CalendarId) -> Result<Subscription, ApiError> {
+        let path = format!("calendar/v1/{id}/subscription");
+        let answer: SubscriptionAnswer = self.get(&path).await?;
+        Ok(answer.calendar_subscription)
     }
 
     /// `PUT calendar/v1/{id}/members/{member}`: how the user sees a calendar.
