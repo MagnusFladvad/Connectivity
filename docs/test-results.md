@@ -10,6 +10,8 @@ Proton showed no sign of a block or a limit in any of these runs.
 
 | Commit | What | Result |
 | --- | --- | --- |
+| `de76974` | A new sign-in with the password, in the window of the version published that day; afterwards mails, calendars and Drive files are read with it | Worked on the first try, without a block or a limit |
+| `aa10a90` | Calendar: `live_delete`, right after that sign-in | **0 of 3.** Calendars of one's own were made and deleted, also about 100 s after the sign-in. A calendar followed from a link did not keep the name it was given. Public holidays were not reached |
 | `6bb4b7f` | The versions published that day, built from the source: reads the stored sign-in, also after a renewal and a restart; `connectivity` live; `connectivity-drive` live | 7 of 7, one left out [1]; 12 of 12 |
 | `0fd67f5` | Drive with the new versions of the libraries: `connectivity-drive` live | 12 of 12 |
 | `de67b1d` | Calendar: `an_invitation_is_answered`. The app is the same as at `417973f` | 1 of 1. The three answers were sent, and Google Calendar shows the last one |
@@ -68,8 +70,7 @@ Found on the same day: with the service of `d861d97`, the apps from before it di
 
 ## Not run yet
 
-- **A new sign-in with the password** in the versions published on 2027-01-01 (`6bb4b7f`).
 - **Dragging a file from Dolphin into Drive's window on Wayland.** No installed program could do it, so it needs a person's hand.
-- **Calendar:** its own `live_delete`, which needs a sign-in with the password just before.
+- **Calendar:** its own `live_delete` after the fault above is corrected. It needs a sign-in with the password just before.
 - **Drive:** `a_declined_invitation_still_looks_open_to_the_sender`. It sends an email. It, `live_invites` and `receive` need somebody who agreed to get the emails.
 - **Proving the password again** to delete a calendar later (`the_password_again_unlocks_for_a_while`).
