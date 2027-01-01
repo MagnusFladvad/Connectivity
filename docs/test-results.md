@@ -10,6 +10,9 @@ Proton showed no sign of a block or a limit in any of these runs.
 
 | Commit | What | Result |
 | --- | --- | --- |
+| `a5874e3` | Drive, again what the two corrections touch: two of `live_pages`, three of `live`, and `files_of_every_size_come_back_the_same` of `proton-drive` | 6 of 6. A 60 MB upload was held at 40 percent, and went on evenly from there |
+| `59eb960` | Drive with moving files: `live`, `live_window`, `live_web`, `live_terminal`, `live_assistant` | 14 of 14, 1 of 1, 1 of 1, 6 of 6, 6 of 6 |
+| `59eb960` | Drive: `live_pages` | **12 of 14.** `a_transfer_is_paused_on_the_page`: a fault in the app. A file counted as sent once it was read, so 60 MB said 99 percent after 2 s and stood still for 3 minutes, and "Pause" held nothing back. `several_files_are_used_together`: the test expected a message where Drive now asks about the taken name. Both corrected in `a5874e3` |
 | `1d36c0a` | Calendar: `followed_calendars_come_and_go_in_the_page`, about 29 minutes after the sign-in | **Failed at the removal.** The page followed the link, under the name it was given. Then Proton wanted the password again: the session no longer had `locked`. So followed calendars need it, and public holidays don't |
 | `964b7dc` | Calendar: `live_follow`, and `live_holidays` | 4 of 4. A followed calendar keeps the name it is given. Following took 6 s |
 | `964b7dc` | Calendar: `live_delete followed_calendars` | **2 of 3.** The page's test pressed "Subscribe" before it could be pressed, so nothing was sent. Most likely a fault in the test |
