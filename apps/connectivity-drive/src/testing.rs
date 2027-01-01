@@ -153,6 +153,9 @@ impl DriveService for Samples {
         Ok(vec![self.item(&self.top()).await?])
     }
     async fn create_folder(&self, folder: &ItemId, name: &str) -> Result<Item, Problem> {
+        if name.contains('/') {
+            return Err(Problem::BadName);
+        }
         Ok(self.add(folder, name, Kind::Folder, Vec::new(), 0))
     }
     async fn rename(&self, _: &ItemId, _: &str) -> Result<(), Problem> {

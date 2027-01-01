@@ -209,8 +209,9 @@ impl Layout {
         let before = usize::try_from(index).ok()?.checked_sub(1)?;
         match self {
             Self::Known(ends) => {
+                let end = ends.get(before)?;
                 let start = before.checked_sub(1).map_or(0, |last| ends[last]);
-                ends.get(before).map(|end| end - start)
+                Some(end - start)
             }
             Self::Full { size } => {
                 let left = (*size)?.saturating_sub(len64(before) * len64(BLOCK_SIZE));
@@ -258,6 +259,11 @@ mod tests {
         assert_eq!(known.find(24), Some((3, 4)));
         assert_eq!(known.find(25), None);
         assert!(known.has(3) && !known.has(4) && !known.has(0));
+        // Reading ahead asks for blocks further past the end.
+        for past in [4, 5, 6, u32::MAX] {
+            assert_eq!(known.length(past), None);
+            assert!(!known.has(past));
+        }
 
         let full = Layout::new(Some(FULL + 7), None);
         assert_eq!(full.find(FULL - 1), Some((1, BLOCK_SIZE - 1)));
@@ -265,6 +271,7 @@ mod tests {
         assert_eq!(full.find(FULL + 7), None);
         assert_eq!((full.length(1), full.length(2)), (Some(FULL), Some(7)));
         assert!(full.has(2) && !full.has(3));
+        assert!(!full.has(4) && !full.has(u32::MAX));
 
         assert_eq!(Layout::new(Some(0), Some(&[])).find(0), None);
         assert_eq!(Layout::new(None, None).find(FULL), Some((2, 0)));

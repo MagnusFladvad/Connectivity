@@ -1,5 +1,6 @@
 //! The parts pages are made of.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use dioxus::prelude::*;
@@ -187,6 +188,11 @@ impl Look {
 /// it opened is answered.
 #[derive(Clone, Copy)]
 struct LastUsed(Signal<Option<Rc<MountedData>>>);
+
+/// Whether a field in a question takes the focus. The question then leaves it
+/// alone: taking it late would lose what the user types.
+#[derive(Clone, Default)]
+struct FieldTakesFocus(Rc<Cell<bool>>);
 
 /// A button.
 #[component]
@@ -535,6 +541,11 @@ pub fn TextField(
     let id = control_id(&label);
     let error_id = format!("{id}-error");
     let hint_id = format!("{id}-hint");
+    use_hook(|| {
+        if let Some(takes) = try_consume_context::<FieldTakesFocus>().filter(|_| focus) {
+            takes.0.set(true);
+        }
+    });
     rsx! {
         div { class: "field",
             label { r#for: "{id}", "{label}" }
@@ -808,6 +819,7 @@ pub fn Dialog(
     children: Element,
 ) -> Element {
     let last_used = try_consume_context::<LastUsed>();
+    let field = use_context_provider(FieldTakesFocus::default);
     use_drop(move || {
         if let Some(button) = last_used.and_then(|last| last.0.peek().clone()) {
             dioxus::core::spawn_forever(async move {
@@ -823,8 +835,13 @@ pub fn Dialog(
                 "aria-modal": "true",
                 "aria-label": "{title}",
                 tabindex: "-1",
-                onmounted: move |event| async move {
-                    let _ = event.set_focus(true).await;
+                onmounted: move |event| {
+                    let leaves_it = field.0.get();
+                    async move {
+                        if !leaves_it {
+                            let _ = event.set_focus(true).await;
+                        }
+                    }
                 },
                 onkeydown: move |event| {
                     if event.key() == Key::Escape {

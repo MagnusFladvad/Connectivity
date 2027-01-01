@@ -188,6 +188,33 @@ async fn every_page_of_the_window_fits_it() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_name_that_cant_be_used_is_told() {
+    let setup = start(Platform::Web).await;
+    let page = Page::open(&setup.link, Scheme::Light).await;
+    page.click("button", &format!("{ONE}, {}", Service::ALL[0].name()))
+        .await;
+    // A question that takes the focus from its field loses what is typed.
+    page.until(
+        "it is watched",
+        "document.addEventListener('focusin', (event) => {
+            window.taken ||= event.target.role === 'dialog';
+        }) || true",
+    )
+    .await;
+    page.click("button", "New folder").await;
+    page.write("textbox", "Name of the folder", "a/b").await;
+    page.press("Enter").await;
+    page.read("The name can't be empty or contain a slash.")
+        .await;
+    page.gone("dialog", "New folder").await;
+    page.until("the field kept the focus", "!window.taken")
+        .await;
+    look(&page, "bad-name").await;
+    page.click("button", "Close this message").await;
+    page.gone("button", "Close this message").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_file_tells_whether_it_is_on_this_computer() {
     let setup = start(Platform::Desktop).await;
     let page = Page::open(&setup.link, Scheme::Light).await;
