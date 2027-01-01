@@ -1,0 +1,19 @@
+[package]
+name = "calendar-data"
+description = "What calendars hold, whatever the service: events, repeats, alerts and calendar files"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+chrono.workspace = true
+chrono-tz.workspace = true
+rrule.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

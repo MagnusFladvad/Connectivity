@@ -8,6 +8,7 @@
 //! Tests that call Proton are marked `#[ignore]`, so that `cargo test` never
 //! does. How to run them is in `docs/testing.md`.
 
+mod calendar;
 mod made;
 mod receiver;
 
@@ -20,10 +21,34 @@ use proton_api::{ApiClient, LinkId};
 use proton_auth::AccountKeys;
 use proton_drive::{Drive, DriveError};
 
+pub use calendar::{
+    in_test_calendar, is_test_calendar, new_test_calendar, test_calendar, with_second_calendar,
+};
 pub use made::Maker;
 pub use receiver::{Received, Receiver, receiver_address};
 
 const VARIABLE: &str = "CONNECTIVITY_TEST_ACCOUNT";
+
+/// The addresses that may get emails from the tests, as somebody agreed to.
+///
+/// # Panics
+///
+/// If `CONNECTIVITY_TEST_GUESTS` is not set.
+#[must_use]
+pub fn test_guests() -> Vec<String> {
+    const GUESTS: &str = "CONNECTIVITY_TEST_GUESTS";
+    let guests = std::env::var(GUESTS).unwrap_or_default();
+    let guests = guests.split(',').map(str::trim);
+    let guests: Vec<String> = guests
+        .filter(|guest| !guest.is_empty())
+        .map(ToOwned::to_owned)
+        .collect();
+    assert!(
+        !guests.is_empty(),
+        "set {GUESTS} to the addresses that may get test emails"
+    );
+    guests
+}
 
 /// The test account, as an app sees it.
 pub struct TestAccount {
@@ -52,7 +77,7 @@ impl TestAccount {
             .into_iter()
             .find(|account| account.email == address)
             // The other accounts are not named: they are private.
-            .expect("the test account is signed in, and Drive may use it");
+            .expect("the test account is signed in, and the app may use it");
         Self { accounts, info }
     }
 
@@ -69,7 +94,7 @@ impl TestAccount {
         assert!(
             listed.len() == 1,
             "{0} may use other accounts too, and these tests would look into them. \
-             In Accounts, turn {0} off for all but the test account.",
+             In Connectivity, turn {0} off for all but the test account.",
             app.name()
         );
         found

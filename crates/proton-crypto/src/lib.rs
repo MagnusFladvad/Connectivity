@@ -8,11 +8,13 @@
 //! crypto model only touches this crate.
 
 mod account;
+mod calendar;
 mod caught;
 mod clock;
 mod content;
 mod error;
 mod fork;
+mod mail;
 mod node;
 mod password;
 mod secret;
@@ -21,6 +23,11 @@ mod verification;
 mod xattr;
 
 pub use account::{import_public_key, key_passphrase, unlock_address_key, unlock_user_key};
+pub use calendar::{
+    CalendarEntry, EncryptedPart, NewCalendarKey, decrypt_part, encrypt_part, enter_calendar,
+    generate_calendar_key, generate_event_key, open_calendar_passphrase, open_event_key,
+    seal_event_key, sign_part, unlock_calendar_key, verify_part,
+};
 pub use clock::proton_said;
 pub use content::{
     ContentKey, EncryptedBlock, NewContentKey, block_hash, decrypt_block, decrypt_content_key,
@@ -29,6 +36,12 @@ pub use content::{
 };
 pub use error::CryptoError;
 pub use fork::{decrypt_fork_payload, new_fork_key};
+pub use mail::{
+    MailPassword, SealedFile, SealedMail, can_encrypt_to, decrypt_card, decrypt_mail, encrypt_card,
+    encrypt_mail, export_public_key, file_key, fingerprint, import_public_key_bytes,
+    key_for_password, key_for_reader, lock_mail, open_file, open_key, public_key_bytes, seal_file,
+    seal_mail, sign_card, verify_signature,
+};
 pub use node::{
     NewNodeKey, NodeKeys, NodeKind, decrypt_hash_key, decrypt_name, decrypt_node_key, encrypt_name,
     encrypt_passphrase, generate_hash_key, generate_node_key, lookup_hash, name_session_key,

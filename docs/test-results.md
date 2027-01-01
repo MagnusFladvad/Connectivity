@@ -105,4 +105,4 @@ On Wayland, no program is told of the keyboard while the pointer is over another
 - **Plasma 6's own Dolphin with Drive's window.** The one that was tried is from Plasma 5's time.
 - **Calendar:** removing a followed calendar in the page. It works in the terminal and for an assistant, and for one's own calendars in the page.
 - **Drive:** `a_declined_invitation_still_looks_open_to_the_sender`. It sends an email. It, `live_invites` and `receive` need somebody who agreed to get the emails.
-- **Proving the password again** to delete a calendar later (`the_password_again_unlocks_for_a_while`).
+- `the_password_again_unlocks_for_a_while`. A person has done the same in Calendar's window.
