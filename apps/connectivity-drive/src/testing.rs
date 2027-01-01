@@ -66,6 +66,8 @@ pub(crate) struct Samples {
     pub(crate) placed: Mutex<HashMap<ItemId, (ItemId, String)>>,
     /// While every name is read.
     pub(crate) reading: std::sync::atomic::AtomicBool,
+    /// Its drive was never opened.
+    pub(crate) is_unopened: bool,
 }
 
 pub(crate) const LONG: &str = "Minutes of the annual general meeting of the neighbourhood association, \
@@ -166,6 +168,9 @@ impl DriveService for Samples {
         all.find(|one| one.id == *id).ok_or(NOT_HERE)
     }
     async fn list(&self, folder: &ItemId) -> Result<Vec<Item>, Problem> {
+        if self.is_unopened {
+            return Err(Problem::NoDrive);
+        }
         let top = self.top();
         let mut items = self.all();
         // Every folder that was not added has the same in it.
@@ -410,6 +415,9 @@ impl DriveService for Samples {
         Err(NOT_HERE)
     }
     async fn storage(&self) -> Result<Storage, Problem> {
+        if self.is_unopened {
+            return Err(Problem::NoDrive);
+        }
         Ok(Storage {
             files: 1_200_000_000,
             used: 1_500_000_000,

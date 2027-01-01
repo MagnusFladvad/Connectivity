@@ -18,7 +18,7 @@ For the areas that Apple supports, its route is the safer first choice. Drive, P
 
 - **Sign-in (Read, from [timlaing/pyicloud](https://github.com/timlaing/pyicloud)):** SRP at `idmsa.apple.com/appleauth/auth/signin/init` and `/signin/complete`, then a two-factor code at `/verify/trusteddevice/securitycode`, then `/2sv/trust` to remember the client.
 - **Session start (Observed):** `setup.icloud.com/setup/ws/1/accountLogin` after signing in. Later visits only call `/validate`, which answers `200` when signed in and `421` when signed out. Signed out, the answer has `reasonCode` `1008` and the error "Missing X-APPLE-WEBAUTH-TOKEN cookie" (Observed 2027-01-01).
-- **The browser's login ends (Observed 2027-01-01):** a browser that was signed in on 2026-12-24 was signed out a week later. Without "Keep me signed in" (`isExtendedLogin` is `false`), the sign-in cookies, such as `X-APPLE-WEBAUTH-TOKEN`, are session cookies. They may then be gone once the browser closes, so our apps must expect an ended session.
+- **The browser's login ends (Observed 2027-01-01):** a browser that was signed in on 2026-12-24 was signed out a week later. Without "Keep me signed in" (`isExtendedLogin` is `false`), the sign-in cookies, such as `X-APPLE-WEBAUTH-TOKEN`, are session cookies. They may then be gone once the browser closes, so our apps must expect an ended session. It happened again the same day: a login that worked in the morning was gone in the evening.
 - **Service addresses:** most services are on a numbered host, written here as `p{n}-`, for example `p{n}-drivews.icloud.com` (Observed). The number belongs to the account, and the session answer lists the addresses (Read). So read them from there and never hard-code them.
 - **Headers (Observed, Drive only):** the web app itself sets only `content-type`, so the session is carried by cookies. Query parameters seen across the apps include `clientBuildNumber`, `clientMasteringNumber`, `clientId`, `requestId` and `dsid`. `dsid` is the account number and must be treated as personal data.
 - **Advanced Data Protection (Read):** when it is on, web access is off by default ([Apple](https://support.apple.com/en-us/102630)). pyicloud asks for access through `requestWebAccessState` and `requestPCS`.
@@ -45,7 +45,7 @@ For the areas that Apple supports, its route is the safer first choice. Drive, P
 
 ### Our own code with the browser's login (Tested 2027-01-01)
 
-`tests/icloud-probe` is a Rust program that takes the iCloud cookies from Brave on Linux and reads each service once. It calls itself `Connectivity/0.1`, with the web app's `Origin` and `Referer`. Apple did not refuse it. The browser was still signed in afterwards.
+The first version of `tests/web-login-probe` took the iCloud cookies from Brave on Linux and read each service once. It called itself `Connectivity/0.1`, with the web app's `Origin` and `Referer`. Apple did not refuse it. The browser was still signed in afterwards.
 
 | Our app | Call | Answer |
 | --- | --- | --- |

@@ -666,6 +666,7 @@ fn AccountRow(account: AccountInfo) -> Element {
             words::size(storage.used),
             words::size(storage.total)
         ),
+        Some(Err(Problem::NoDrive)) => "Not set up yet".to_owned(),
         Some(Err(_)) => "Can't be reached".to_owned(),
         None => "…".to_owned(),
     };

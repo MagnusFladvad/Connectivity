@@ -86,8 +86,11 @@ impl Maker {
         let outcome = AssertUnwindSafe(test(&id)).catch_unwind().await;
         let left = self.api.computers().await.expect("lists the computers");
         if left.iter().any(|computer| computer.id == id) {
-            let removed = self.api.remove_computer(&id).await;
-            removed.expect("the test's computer is removed");
+            // The list may still show a computer that the test just removed.
+            match self.api.remove_computer(&id).await {
+                Err(error) if error.is_not_found() => {}
+                removed => removed.expect("the test's computer is removed"),
+            }
         }
         if let Err(panic) = outcome {
             resume_unwind(panic);
