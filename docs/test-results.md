@@ -10,6 +10,8 @@ Proton showed no sign of a block or a limit in any of these runs.
 
 | Commit | What | Result |
 | --- | --- | --- |
+| `0c86b99` | Drive with an account that never opened Proton Drive, in the real window at 1200 and 420 pixels | All files says "Not set up yet". The account's page, Settings, Recent, Shared and Trash say that it has no drive yet. Recent and Shared add "Nothing here.", and Trash "The trash is empty." Not yet tried: whether opening Proton's page makes the drive. The side stops partway down a wide window there, which `c31225e` is meant to correct |
+| `63aace1` | `proton-drive`: `live`, `live_calls`, `live_clock`, `live_refusals` | **22 of 23.** `a_computer_is_listed_renamed_and_removed` failed while cleaning up: Proton answered 2501 (422, "Device not found") for the computer that the test had already removed. Most likely a fault in the test, in `proton-testkit/src/made.rs`. It passed when it ran again. Reading a computer's folder was not reached: the account has no computer |
 | `9579117` | Calendar: a calendar of one's own deleted in the window, with the password typed by a person | Worked. Only that calendar was gone, and the session had no `locked` afterwards. Not yet done for a followed calendar |
 | `9579117` | Calendar: `deleting_a_calendar_asks_for_the_password`, after `locked` was given back | 1 of 1. Without that, `locked` had lasted at least 20 minutes after the sign-in |
 | `a5874e3` | Drive, again what the two corrections touch: two of `live_pages`, three of `live`, and `files_of_every_size_come_back_the_same` of `proton-drive` | 6 of 6. A 60 MB upload was held at 40 percent, and went on evenly from there |
