@@ -1,6 +1,7 @@
 //! What Drive knows as JSON, for scripts and assistants alike.
 
 use accounts_client::AccountInfo;
+use app_ui::words;
 use chrono::{DateTime, SecondsFormat};
 use serde_json::{Value, json};
 
@@ -22,6 +23,28 @@ pub fn role(role: Role) -> &'static str {
         Role::Edit => "edit",
         Role::Manage => "manage",
     }
+}
+
+/// When each version was made. Those of the same minute are told apart by the
+/// second, and if need be by a number.
+#[must_use]
+pub fn version_times(versions: &[Version]) -> Vec<String> {
+    let of = |name: fn(&Version) -> String| -> Vec<String> { versions.iter().map(name).collect() };
+    let minutes = of(|version| words::time(version.uploaded));
+    let seconds = of(|version| words::time_with_seconds(version.uploaded));
+    let is_twice =
+        |all: &[String], one: &String| all.iter().filter(|other| *other == one).count() > 1;
+    (0..versions.len())
+        .map(|at| {
+            if !is_twice(&minutes, &minutes[at]) {
+                minutes[at].clone()
+            } else if !is_twice(&seconds, &seconds[at]) {
+                seconds[at].clone()
+            } else {
+                format!("{} ({})", seconds[at], versions.len() - at)
+            }
+        })
+        .collect()
 }
 
 /// An account.
@@ -199,4 +222,28 @@ pub async fn storage(hub: &Hub) -> Result<Vec<(AccountInfo, Value)>, crate::Prob
         all.push((account, answer));
     }
     Ok(all)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_two_versions_have_the_same_time() {
+        let versions =
+            [1_760_000_102, 1_760_000_101, 1_760_000_101, 1_760_000_000].map(|uploaded| Version {
+                id: String::new(),
+                current: false,
+                uploaded,
+                size: None,
+            });
+        let minute = words::time(1_760_000_102);
+        let second = words::time_with_seconds(1_760_000_101);
+        let times = version_times(&versions);
+        assert_eq!(times[0], words::time_with_seconds(1_760_000_102));
+        assert_eq!(times[1], format!("{second} (3)"));
+        assert_eq!(times[2], format!("{second} (2)"));
+        assert_eq!(times[3], words::time(1_760_000_000));
+        assert_ne!(times[3], minute);
+    }
 }

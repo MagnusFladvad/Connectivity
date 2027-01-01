@@ -292,6 +292,19 @@ impl Hub {
         Ok(together)
     }
 
+    /// How many names are read so far in all accounts, while a view waits until
+    /// all of them are.
+    #[must_use]
+    pub fn names_read(&self) -> Option<usize> {
+        let slots = self.slots();
+        let counts = slots.values().filter_map(|slot| {
+            // One that is still opening has read none.
+            let slot = slot.try_lock().ok()?;
+            slot.files.as_ref()?.names_read()
+        });
+        counts.reduce(|a, b| a + b)
+    }
+
     /// The invitations to all accounts.
     pub async fn invitations(&self) -> Result<Together<Invitation>, Problem> {
         self.ask(Whom::All, |files| async move { files.invitations().await })

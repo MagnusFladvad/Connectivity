@@ -403,6 +403,10 @@ pub trait DriveService: Send + Sync {
     /// The files that changed last, newest first.
     async fn recent(&self) -> Result<Vec<Item>, Problem>;
 
+    /// How many names are read so far, while a search or the recent files wait
+    /// until all of them are.
+    fn names_read(&self) -> Option<usize>;
+
     /// The item's page at the service.
     fn web_page(&self, item: &Item) -> Option<String>;
 }

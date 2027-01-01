@@ -11,7 +11,7 @@ use super::load::use_loaded;
 use super::menu::{self, Subject};
 use super::{Here, ManageAccounts, Page, Problems, Shared, send};
 use crate::preview::Preview;
-use crate::{Computer, IfTaken, Job, Problem, Status, Transfer, Version};
+use crate::{Computer, IfTaken, Job, Problem, Status, Transfer, Version, described};
 
 /// What to show until an answer is there, or when there is none.
 pub(super) fn waiting<T>(answer: Option<&Result<T, Problem>>) -> Element {
@@ -49,8 +49,8 @@ pub fn Versions(here: Here) -> Element {
             match &*read.read() {
                 Some(Ok(versions)) => rsx! {
                     ul {
-                        for version in versions.clone() {
-                            li { key: "{version.id}", VersionLine { here: here.clone(), version } }
+                        for (version , when) in versions.iter().cloned().zip(described::version_times(versions)) {
+                            li { key: "{version.id}", VersionLine { here: here.clone(), version, when } }
                         }
                     }
                 },
@@ -62,9 +62,8 @@ pub fn Versions(here: Here) -> Element {
 }
 
 #[component]
-fn VersionLine(here: Here, version: Version) -> Element {
+fn VersionLine(here: Here, version: Version, when: String) -> Element {
     let shared = Shared::use_it();
-    let when = words::time(version.uploaded);
     let on_web = use_platform() == Platform::Web;
     let address = |show| send::address(std::slice::from_ref(&here), Some(&version.id), show);
     let can_show = Preview::of(&here.item).is_some();

@@ -207,6 +207,67 @@ async fn a_name_that_cant_be_used_is_told() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_notice_covers_no_button_of_a_question() {
+    let setup = start(Platform::Web).await;
+    let page = Page::open(&setup.link, Scheme::Light).await;
+    page.click("button", &format!("{ONE}, {}", Service::ALL[0].name()))
+        .await;
+    choose(&page, "budget.ods", "Share").await;
+    page.click("button", "Save link settings").await;
+    page.read("The link is changed.").await;
+    page.until(
+        "the buttons can be seen",
+        "(() => { const notice = document.querySelector('.notice').getBoundingClientRect();
+            const buttons = [...document.querySelectorAll('.dialog > .buttons button')];
+            buttons[0].scrollIntoView();
+            return buttons.length === 2 && buttons.every((button) => {
+                const place = button.getBoundingClientRect();
+                return place.top >= notice.bottom || place.bottom <= notice.top;
+            }); })()",
+    )
+    .await;
+    look(&page, "notice").await;
+    page.click("button", "Stop sharing").await;
+    page.see("dialog", "Stop sharing budget.ods?").await;
+}
+
+/// Waits until this is the first item.
+async fn first(page: &Page, name: &str) {
+    let first =
+        format!("document.querySelector('.item .name > :first-child')?.innerText === '{name}'");
+    page.until(&format!("{name} is first"), &first).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_newest_in_the_trash_come_first_until_the_user_sorts() {
+    let setup = start(Platform::Web).await;
+    let page = Page::open(&setup.link, Scheme::Light).await;
+    page.click("button", "Trash").await;
+    first(&page, "notes.txt").await;
+    page.click("button", "Name").await;
+    first(&page, "Documents").await;
+    page.click("button", "Deleted").await;
+    first(&page, "Pictures from the summer holiday").await;
+    // What is chosen here is for this page.
+    page.click("button", "Name").await;
+    page.click("button", "All files").await;
+    page.click("button", "Trash").await;
+    first(&page, "notes.txt").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_first_reading_of_every_name_tells_how_far_it_is() {
+    let setup = start(Platform::Web).await;
+    let page = Page::open(&setup.link, Scheme::Light).await;
+    page.read("1.5 GB of 5.0 GB").await;
+    page.click("button", "Recent").await;
+    page.read("412 names so far").await;
+    look(&page, "names-read").await;
+    page.see("heading", "Recent").await;
+    page.gone("status", "Loading…").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_file_tells_whether_it_is_on_this_computer() {
     let setup = start(Platform::Desktop).await;
     let page = Page::open(&setup.link, Scheme::Light).await;

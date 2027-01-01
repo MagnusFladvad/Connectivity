@@ -34,7 +34,7 @@ const FOUND: usize = 200;
 pub struct Proton {
     mine: Arc<Drive>,
     shared: Mutex<HashMap<String, Arc<Drive>>>,
-    index: Index,
+    index: Arc<Index>,
 }
 
 impl Proton {
@@ -49,7 +49,7 @@ impl Proton {
         Ok(Self {
             mine: Arc::new(Drive::open(api, keys, client_uid).await?),
             shared: Mutex::default(),
-            index: Index::new(index_file),
+            index: Arc::new(Index::new(index_file)),
         })
     }
 
@@ -638,7 +638,7 @@ impl DriveService for Proton {
         if words.is_empty() {
             return Ok(Vec::new());
         }
-        let found = self.index.read(&self.mine, |nodes| {
+        let found = self.index.read(&self.mine, move |nodes| {
             let mut found: Vec<(u8, Node)> = nodes
                 .filter_map(|node| Some((fits(&node.name, &words)?, node.clone())))
                 .collect();
@@ -659,6 +659,10 @@ impl DriveService for Proton {
             files.into_iter().take(RECENT).cloned().collect()
         });
         Ok(items(recent.await?, MINE))
+    }
+
+    fn names_read(&self) -> Option<usize> {
+        self.index.names_read()
     }
 
     fn web_page(&self, item: &Item) -> Option<String> {

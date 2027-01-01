@@ -17,7 +17,7 @@ use app_ui::Platform;
 use app_ui::web::{Options, Web};
 use common::{content, live, soon};
 use connectivity::TestService;
-use connectivity_drive::{Backend, ui};
+use connectivity_drive::{Backend, described, ui};
 use tokio::process::Command;
 
 /// Names the folder for the window's own files, for a second run of this
@@ -186,7 +186,7 @@ async fn the_window_opens_files_and_their_versions() {
 
         page.click("button", "More for notes.txt").await;
         page.click("button", "Version history").await;
-        let old = app_ui::words::time(versions[1].uploaded);
+        let old = &described::version_times(&versions)[1];
         page.click("button", &format!("Open the version of {old}"))
             .await;
         assert_eq!(window.opened().await, "the first text");

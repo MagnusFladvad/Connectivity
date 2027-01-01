@@ -155,11 +155,21 @@ pub fn Listing(page: ReadSignal<Page>) -> Element {
             shared.ticked.set(now);
         }
     });
+    // The newest and the best come first where that is what the page is for.
+    let order = (shared.order)().or(match page() {
+        Page::Recent | Page::Trash | Page::Search(_) => None,
+        _ => Some(Order::Name),
+    });
     let answer = loaded.read();
     let loaded = match &*answer {
         None => {
             return rsx! {
-                div { class: "page", role: "status", p { "Loading…" } }
+                div { class: "page",
+                    p { role: "status", "Loading…" }
+                    if matches!(page(), Page::Recent | Page::Search(_)) {
+                        NamesRead {}
+                    }
+                }
             };
         }
         Some(Err(problem)) => {
@@ -177,9 +187,8 @@ pub fn Listing(page: ReadSignal<Page>) -> Element {
         }
         Some(Ok(loaded)) => {
             let mut loaded = loaded.clone();
-            // The newest have an order of their own.
-            if page() != Page::Recent {
-                loaded.sort((shared.order)());
+            if let Some(order) = order {
+                loaded.sort(order);
             }
             loaded
         }
@@ -211,7 +220,7 @@ pub fn Listing(page: ReadSignal<Page>) -> Element {
                 }
             } else {
                 if !tiles {
-                    Columns { items, several_accounts, sortable: page() != Page::Recent, in_trash }
+                    Columns { items, several_accounts, order, sortable: page() != Page::Recent, in_trash }
                 }
                 for (title , items) in loaded.groups.clone() {
                     if let Some(title) = title {
@@ -229,6 +238,29 @@ pub fn Listing(page: ReadSignal<Page>) -> Element {
                     SavedLinkLine { key: "{link.id}", account, link }
                 }
             }
+        }
+    }
+}
+
+/// How far the first reading of every name is. It takes long in a large drive.
+#[component]
+fn NamesRead() -> Element {
+    let shared = Shared::use_it();
+    let mut count = use_signal(|| None::<usize>);
+    use_future(move || async move {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            let ready = shared.ready.peek().clone();
+            let now = ready.and_then(|ready| ready.hub.names_read());
+            if now != *count.peek() {
+                count.set(now);
+            }
+        }
+    });
+    rsx! {
+        if let Some(count) = count() {
+            p { "The first time, every name in your accounts must be read. You can go on with something else meanwhile." }
+            p { class: "quiet", "{count} names so far" }
         }
     }
 }
@@ -344,13 +376,19 @@ fn Several(ticked: Vec<Here>, in_trash: bool) -> Element {
 
 /// The names of the columns. A press sorts by one.
 #[component]
-fn Columns(items: Vec<Here>, several_accounts: bool, sortable: bool, in_trash: bool) -> Element {
+fn Columns(
+    items: Vec<Here>,
+    several_accounts: bool,
+    order: Option<Order>,
+    sortable: bool,
+    in_trash: bool,
+) -> Element {
     let mut shared = Shared::use_it();
     let ticked = shared.ticked.read().len();
     let all = !items.is_empty() && ticked == items.len();
     let changed = if in_trash { "Deleted" } else { "Changed" };
-    let sort = |label: &str, class: &str, order: Order| {
-        let on = (shared.order)() == order;
+    let sort = |label: &str, class: &str, by: Order| {
+        let on = order == Some(by);
         rsx! {
             if sortable {
                 button {
@@ -358,7 +396,7 @@ fn Columns(items: Vec<Here>, several_accounts: bool, sortable: bool, in_trash: b
                     r#type: "button",
                     title: "Sort by this",
                     "aria-pressed": if on { "true" } else { "false" },
-                    onclick: move |_| shared.order.set(order),
+                    onclick: move |_| shared.order.set(Some(by)),
                     "{label}"
                 }
             } else {

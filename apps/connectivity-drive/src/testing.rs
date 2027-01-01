@@ -58,6 +58,8 @@ pub(crate) fn account(name: &str) -> AccountInfo {
 #[derive(Default)]
 pub(crate) struct Samples {
     pub(crate) added: Mutex<Vec<(Item, Vec<u8>)>>,
+    /// While every name is read.
+    pub(crate) reading: std::sync::atomic::AtomicBool,
 }
 
 pub(crate) const LONG: &str = "Minutes of the annual general meeting of the neighbourhood association, \
@@ -162,7 +164,13 @@ impl DriveService for Samples {
     async fn trashed(&self) -> Result<Vec<Item>, Problem> {
         let mut items = Self::items();
         for one in &mut items {
-            one.deleted = Some(one.changed);
+            // In another order than any the user can choose.
+            let later = match &*one.name {
+                "notes.txt" => 100,
+                "Pictures from the summer holiday" => 50,
+                _ => 0,
+            };
+            one.deleted = Some(one.changed + later * 86_400);
         }
         Ok(items)
     }
@@ -285,8 +293,8 @@ impl DriveService for Samples {
     async fn remove_person(&self, _: &ItemId, _: &Person) -> Result<(), Problem> {
         Err(NOT_HERE)
     }
-    async fn set_link(&self, _: &ItemId, _: &LinkSettings) -> Result<PublicLink, Problem> {
-        Err(NOT_HERE)
+    async fn set_link(&self, id: &ItemId, _: &LinkSettings) -> Result<PublicLink, Problem> {
+        self.sharing(id).await?.link.ok_or(Problem::Gone)
     }
     async fn remove_link(&self, _: &ItemId) -> Result<(), Problem> {
         Err(NOT_HERE)
@@ -334,7 +342,15 @@ impl DriveService for Samples {
         Ok(Self::items())
     }
     async fn recent(&self) -> Result<Vec<Item>, Problem> {
+        let reading = std::sync::atomic::Ordering::Relaxed;
+        self.reading.store(true, reading);
+        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        self.reading.store(false, reading);
         Ok(Self::items())
+    }
+    fn names_read(&self) -> Option<usize> {
+        let reading = self.reading.load(std::sync::atomic::Ordering::Relaxed);
+        reading.then_some(206)
     }
     fn web_page(&self, _: &Item) -> Option<String> {
         Some("https://drive.example.org/".to_owned())

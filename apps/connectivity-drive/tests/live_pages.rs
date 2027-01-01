@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use app_testkit::{Page, Scheme, Site};
 use common::{Live, content, live, new_word, soon};
-use connectivity_drive::{LinkSettings, Role};
+use connectivity_drive::{LinkSettings, Role, described};
 
 async fn open(s: &Live, scheme: Scheme) -> (Site, Page) {
     let site = s.site().await;
@@ -465,7 +465,7 @@ async fn versions_are_shown_and_restored() {
             assert!(link.contains(versions[0].id.trim_end_matches('=')));
             assert_eq!(link.contains("show=1"), shows);
         }
-        let old = app_ui::words::time(versions[1].uploaded);
+        let old = &described::version_times(&versions)[1];
         page.click("button", &format!("Restore the version of {old}"))
             .await;
         page.read("Restored.").await;
@@ -494,7 +494,8 @@ async fn a_computer_is_renamed_and_removed_on_the_page() {
                 page.click("button", "Computers").await;
                 page.see("heading", "Computers").await;
                 page.see("button", &name).await;
-                page.read("Synced").await;
+                // Nothing has synced it: the test made it.
+                page.read("Not known when it synced").await;
                 page.check("computers").await;
                 keep(&page, "computers-light").await;
                 page.click("button", &name).await;
@@ -661,6 +662,14 @@ async fn views_of_all_accounts_have_the_file() {
         let web = page.attribute("link", "Open in browser", "href").await;
         assert!(web.expect("a page").starts_with("https://drive.proton.me/"));
         page.click("button", "Recent").await;
+        // The first time, every name is read. It must tell how far it is.
+        page.read(" names so far").await;
+        let start = Instant::now();
+        while page.text().await.contains(" names so far") {
+            assert!(start.elapsed() < Duration::from_mins(5), "still reading");
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+        eprintln!("Every name was read in {} s", start.elapsed().as_secs());
         page.see("heading", "Recent").await;
         page.see("link", &name).await;
         let field = "Search files in all accounts";

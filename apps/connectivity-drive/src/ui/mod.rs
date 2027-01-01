@@ -161,7 +161,8 @@ struct Shared {
     /// What the open menu is for, and where the pointer was.
     menu: Signal<Option<(Subject, menu::Pointer)>>,
     transfers: Signal<Vec<Transfer>>,
-    order: Signal<Order>,
+    /// What the user sorts by. Nothing: each page has an order of its own.
+    order: Signal<Option<Order>>,
     tiles: Signal<bool>,
     /// Counts up when something changed, so that what is shown is read again.
     changes: Signal<u64>,
@@ -187,7 +188,7 @@ impl Shared {
             chosen: signal(Vec::new()),
             menu: signal(None),
             transfers: signal(Vec::new()),
-            order: signal(Order::Name),
+            order: signal(None),
             tiles: signal(false),
             changes: signal(0),
             problem: signal(None),
@@ -233,6 +234,10 @@ impl Shared {
         let now = self.page.peek().clone();
         if now == page {
             return;
+        }
+        // Chosen for folders, it would hide the best or the newest elsewhere.
+        if !matches!((&now, &page), (Page::Folder(..), Page::Folder(..))) {
+            self.order.set(None);
         }
         if !matches!(now, Page::Search(_)) {
             self.before.set(now);
@@ -447,7 +452,9 @@ fn Notice() -> Element {
     let mut shared = Shared::use_it();
     let said = shared.said.read().1.clone();
     rsx! {
-        div { class: "notice", role: "status",
+        div {
+            class: if shared.question.read().is_some() { "notice above" } else { "notice" },
+            role: "status",
             if let Some(Said { text, offer }) = said {
                 span { "{text}" }
                 if let Some(offer) = offer {

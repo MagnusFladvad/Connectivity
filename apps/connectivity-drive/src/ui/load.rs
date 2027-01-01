@@ -63,7 +63,10 @@ impl Loaded {
         for (_, items) in &mut self.groups {
             items.sort_by_key(|here| here.item.name.to_lowercase());
             match order {
-                Order::Changed => items.sort_by_key(|here| std::cmp::Reverse(here.item.changed)),
+                Order::Changed => items.sort_by_key(|here| {
+                    // In the trash, the column says when it was deleted.
+                    std::cmp::Reverse(here.item.deleted.unwrap_or(here.item.changed))
+                }),
                 Order::Size => items.sort_by_key(|here| std::cmp::Reverse(here.item.size)),
                 Order::Name => {}
             }
