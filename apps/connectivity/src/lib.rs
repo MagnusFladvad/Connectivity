@@ -5,6 +5,7 @@
 //! window, the web page, the command line and the MCP server. Apps reach the
 //! service with [`accounts_client`].
 
+pub mod claude;
 mod files;
 mod hub;
 pub mod mcp;

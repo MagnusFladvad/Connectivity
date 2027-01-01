@@ -42,7 +42,10 @@ The steps of signing in happen in the browser, so the sketch only names them. **
 |---|---|---|---|---|---|---|
 | ☑ | Open the other apps from one place | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Your apps and accounts](README.md#your-apps-and-accounts) |
 | ☑ | See all accounts | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Your apps and accounts](README.md#your-apps-and-accounts) |
-| ☑ | Name and order of accounts | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [One account](README.md#one-account) |
+| ☑ | Name of an account | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [One account](README.md#one-account) |
+| ☑ | Order of accounts | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Settings](README.md#settings) |
+| ☑ | Light or dark for every app | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Settings](README.md#settings) |
+| ☑ | Let the Claude app use the apps | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Settings](README.md#settings) |
 | ☑ | Choose what is in the combined views | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [One account](README.md#one-account) |
 | ☑ | Sign out of one or all accounts | Yes | Yes | Yes, not confirmed | Yes, not confirmed | [Your apps and accounts](README.md#your-apps-and-accounts) |
 | ☑ | Choose which apps use an account | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [One account](README.md#one-account) |

@@ -21,6 +21,7 @@ use axum::{Form, Router};
 use dioxus_liveview::{LiveViewPool, interpreter_glue};
 use sha2::{Digest, Sha256};
 
+use crate::look::Look;
 use crate::{Platform, Program, theme};
 
 /// How to serve an app.
@@ -217,8 +218,9 @@ fn key_page(title: &str) -> Html<String> {
 }
 
 fn document(title: &str, nonce: &str, body: &str) -> Html<String> {
+    let look = Look::read().attribute();
     Html(format!(
-        "<!DOCTYPE html><html lang=\"en\"><head><title>{title}</title><meta charset=\"utf-8\">\
+        "<!DOCTYPE html><html lang=\"en\"{look}><head><title>{title}</title><meta charset=\"utf-8\">\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
          <style nonce=\"{nonce}\">{}</style></head><body>{body}</body></html>",
         theme::CSS

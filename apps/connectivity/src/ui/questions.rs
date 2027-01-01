@@ -1,11 +1,11 @@
 //! The dialogs.
 
-use accounts_client::{AccountId, AccountInfo, Accounts};
+use accounts_client::{AccountId, AccountInfo, Accounts, App, names};
 use app_ui::parts::{Button, Check, Dialog, Look, TextField};
 use dioxus::prelude::*;
 
 use super::{Page, Shared};
-use crate::words;
+use crate::{claude, words};
 
 /// What is asked or shown over the page.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -20,6 +20,8 @@ pub enum Question {
     Resume(AccountId),
     /// What happened to an account.
     Details(AccountId),
+    /// Let the Claude app use the apps?
+    Claude,
 }
 
 #[component]
@@ -45,6 +47,9 @@ pub fn Questions(question: Question) -> Element {
         },
         Question::Resume(id) => rsx! {
             Resume { name: name(&id), id }
+        },
+        Question::Claude => rsx! {
+            AddToClaude {}
         },
         Question::Details(id) => rsx! {
             Dialog {
@@ -86,6 +91,39 @@ fn SignOut(name: String, accounts: Vec<AccountInfo>) -> Element {
                 Button { label: "Sign out", look: Look::Danger, onclick: sign_out }
             },
             p { "Every Connectivity app on this computer stops using it. Nothing at the service is deleted, and you stay signed in in your browser." }
+        }
+    }
+}
+
+#[component]
+fn AddToClaude() -> Element {
+    let mut shared = Shared::use_it();
+    let close = move |()| shared.question.set(None);
+    let add = move |()| {
+        shared.question.set(None);
+        let text = "Added to the Claude app. Restart it to use it.";
+        shared.done(text, claude::add());
+        shared.claude.set(claude::state());
+    };
+    let content = names(
+        App::USERS
+            .iter()
+            .copied()
+            .filter(|app| app.find().is_some()),
+    );
+    rsx! {
+        Dialog {
+            title: "Add to the Claude app?",
+            onclose: close,
+            actions: rsx! {
+                Button { label: "Cancel", onclick: close }
+                Button { label: "Add", look: Look::Primary, onclick: add }
+            },
+            if !content.is_empty() {
+                p { "Claude can then see and change what is in {content}, for the accounts that are signed in there. What it reads is sent to Anthropic." }
+            }
+            p { "It can see your accounts, rename them and pause them. It cannot sign in or out, or resume a paused account." }
+            p { class: "quiet", "You can remove it here at any time." }
         }
     }
 }

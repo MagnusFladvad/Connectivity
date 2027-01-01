@@ -75,7 +75,7 @@ One sign-in with the password covers every app the service has something for. Pr
 
 ### One account
 
-The name, the place in the list and the combined views are set here. Every app lists the accounts in that order.
+The name and the combined views are set here.
 
 ![One account, light](light/connectivity-3-account.png)
 
@@ -88,6 +88,18 @@ One page for every service, with only the rows that the service has. A label mar
 ![Settings of an account, light](light/connectivity-4-settings.png)
 
 ![Settings of an account, dark](dark/connectivity-4-settings.png)
+
+### Settings
+
+What is the same for every account and every app on the computer. The button is at the far right of the top bar at every width, as in the other apps.
+
+- **Look** is for all Connectivity apps.
+- **Add** lets the Claude app use every installed app. It first says what Claude can then see and change.
+- The apps list the accounts in the order set here.
+
+![Settings, light](light/connectivity-6-app-settings.png)
+
+![Settings, dark](dark/connectivity-6-app-settings.png)
 
 ### Use a login from your browser
 

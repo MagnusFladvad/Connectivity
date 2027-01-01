@@ -70,6 +70,8 @@
 .folders button:hover { background: var(--chosen); }
 .folders p { padding: .6rem .8rem; }
 .side .last { margin-top: .8rem; padding-top: .4rem; border-top: 1px solid var(--line); }
+/* Around the whole app, which needs a height to fill. */
+.drop-zone { height: 100%; }
 .drop-here { display: none; position: fixed; inset: 0; z-index: 14; place-items: center; padding: 1rem; background: color-mix(in srgb, var(--page) 60%, transparent); text-align: center; overflow-wrap: anywhere; pointer-events: none; }
 .drop-here > div { max-width: 100%; padding: 1.2rem 1.6rem; border: 3px dashed var(--accent); border-radius: 10px; background: var(--page); font-size: 1.2rem; }
 .drop-here small { display: block; margin-top: .3rem; font-size: 1rem; }

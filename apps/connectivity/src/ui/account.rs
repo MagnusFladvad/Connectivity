@@ -6,7 +6,7 @@ use app_ui::parts::{Button, Card, Icon, Line, LinkButton, Look, Progress, Switch
 use app_ui::{Platform, use_platform};
 use dioxus::prelude::*;
 
-use super::home::{at, picture};
+use super::home::picture;
 use super::{Page, Question, Shared};
 use crate::{services, words};
 
@@ -58,7 +58,7 @@ pub fn AccountPage(id: AccountId) -> Element {
                 }
                 Button { label: "Sign out", look: Look::Danger, onclick: ask(Question::SignOut) }
             }
-            p { class: "quiet", "{at(&account)}. {words::state(account.service, account.state)}" }
+            p { class: "quiet", "{account.subtitle()}. {words::state(account.service, account.state)}" }
             Standing { account: account.clone() }
             div { class: "cards",
                 div { class: "stack",
@@ -70,7 +70,6 @@ pub fn AccountPage(id: AccountId) -> Element {
                         Line { label: "Name", value: account.name.clone(),
                             Button { label: "Change name", icon: Icon::Edit, icon_only: true, look: Look::Bare, onclick: ask(Question::Rename) }
                         }
-                        Place { id: id.clone() }
                         Switch {
                             label: "Show together with other accounts",
                             on: account.in_combined,
@@ -104,56 +103,6 @@ pub fn AccountPage(id: AccountId) -> Element {
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-/// The account's place in the order of accounts, with buttons to move it.
-#[component]
-fn Place(id: AccountId) -> Element {
-    let shared = Shared::use_it();
-    let order: Vec<AccountId> = shared
-        .accounts
-        .read()
-        .iter()
-        .map(|account| account.id.clone())
-        .collect();
-    let all = order.len();
-    let Some(at) = order.iter().position(|other| other == &id) else {
-        return rsx! {};
-    };
-    if all < 2 {
-        return rsx! {};
-    }
-    let swap = move |with: usize| {
-        let mut order = order.clone();
-        order.swap(at, with);
-        move |()| {
-            let order = order.clone();
-            shared.act("The order is changed.", async move |client: Accounts| {
-                client.set_order(&order).await
-            });
-        }
-    };
-    let (up, down) = (at.saturating_sub(1), (at + 1).min(all - 1));
-    rsx! {
-        Line { label: "Place in the list of accounts", value: "{at + 1} of {all}",
-            Button {
-                label: "Move up",
-                icon: Icon::Up,
-                icon_only: true,
-                look: Look::Bare,
-                disabled: at == 0,
-                onclick: swap(up),
-            }
-            Button {
-                label: "Move down",
-                icon: Icon::Down,
-                icon_only: true,
-                look: Look::Bare,
-                disabled: at + 1 == all,
-                onclick: swap(down),
             }
         }
     }
@@ -279,8 +228,7 @@ fn AppsCard(account: AccountInfo) -> Element {
 #[component]
 fn ProtectionCard(account: AccountInfo) -> Element {
     let shared = Shared::use_it();
-    let id = account.id.clone();
-    let details = id.clone();
+    let details = account.id.clone();
     rsx! {
         Card { title: "Protection against blocks",
             p { "These pause the account in every app:" }
@@ -288,14 +236,6 @@ fn ProtectionCard(account: AccountInfo) -> Element {
                 for reason in words::WHAT_PAUSES {
                     li { class: "line", key: "{reason}", "{reason}" }
                 }
-            }
-            Switch {
-                label: "Tell me when it is paused",
-                on: account.notify,
-                onchange: move |on| {
-                    let id = id.clone();
-                    shared.act("Saved.", async move |client: Accounts| client.set_notify(&id, on).await);
-                },
             }
             div { class: "buttons",
                 Button { label: "Show history", icon: Icon::Clock, onclick: move |()| shared.ask(Question::Details(details.clone())) }

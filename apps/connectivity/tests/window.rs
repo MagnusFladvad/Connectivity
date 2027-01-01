@@ -47,6 +47,58 @@ async fn is_opened(note: &Path) {
 }
 
 #[tokio::test]
+async fn the_claude_app_is_connected_from_the_settings() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let home = folder.path();
+    let service = TestService::start(home);
+    for name in ["connectivity", "connectivity-drive"] {
+        std::fs::write(home.join(name), "").expect("writes");
+    }
+    let claude = home.join("Claude");
+    std::fs::create_dir(&claude).expect("a folder");
+    let file = claude.join("claude_desktop_config.json");
+    std::fs::write(&file, r#"{"preferences":{"a":1}}"#).expect("writes");
+    let site = Site::start(
+        Command::new(std::env::current_exe().expect("this program"))
+            .args(["--exact", "be_the_window", "--nocapture"])
+            .env(VARIABLE, home)
+            .env("PATH", home)
+            .env("XDG_CONFIG_HOME", home)
+            .env("CONNECTIVITY_ACCOUNTS_SOCKET", service.socket()),
+    )
+    .await;
+    let read = || -> serde_json::Value {
+        serde_json::from_slice(&std::fs::read(&file).expect("reads")).expect("JSON")
+    };
+
+    let page = Page::open(site.link(), Scheme::Dark).await;
+    page.click("button", "Settings").await;
+    page.read("Not added").await;
+    page.check("the settings of the window").await;
+    page.click("button", "Add to the Claude app").await;
+    page.see("dialog", "Add to the Claude app?").await;
+    page.read("what is in Drive").await;
+    page.check("before adding to the Claude app").await;
+    page.click("button", "Cancel").await;
+    page.gone("dialog", "Add to the Claude app?").await;
+    assert!(read().get("mcpServers").is_none(), "nothing is added yet");
+
+    page.click("button", "Add to the Claude app").await;
+    page.click("button", "Add").await;
+    page.read("Added, with Connectivity and Drive").await;
+    let servers = &read()["mcpServers"];
+    assert_eq!(
+        servers["connectivity-drive"]["command"].as_str(),
+        home.join("connectivity-drive").to_str()
+    );
+    assert_eq!(read()["preferences"]["a"], 1, "the rest stays");
+
+    page.click("button", "Remove from the Claude app").await;
+    page.read("Not added").await;
+    assert_eq!(read()["mcpServers"], serde_json::json!({}));
+}
+
+#[tokio::test]
 async fn an_app_opens_from_the_start_page_and_from_an_account() {
     let folder = tempfile::tempdir().expect("a folder");
     let home = folder.path();
@@ -63,6 +115,7 @@ async fn an_app_opens_from_the_start_page_and_from_an_account() {
             .args(["--exact", "be_the_window", "--nocapture"])
             .env(VARIABLE, home)
             .env("PATH", home)
+            .env("XDG_CONFIG_HOME", home)
             .env("CONNECTIVITY_ACCOUNTS_SOCKET", service.socket()),
     )
     .await;

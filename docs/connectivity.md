@@ -11,6 +11,7 @@ The side menu is as wide as its names need. Drag its edge to change that, or use
 - **Several accounts**, each with a name and an order of your choice. When you make something new, the app's pop-up asks which account it goes to.
 - **Choose** which apps may use an account, and which accounts are shown together.
 - **Protect** an account: when the service blocks a call or something looks wrong, every app stops using that account and you are told why. Only you can resume it. [The rules](apis/account-protection.md).
+- **Settings** for every app: light or dark, notices when an account is paused, the order of the accounts, and [the Claude app](#the-claude-app).
 - **Sign out**, which also ends the sessions at the service. If that can't be reached, the account is still forgotten here, and you are told to end the session on the service's page.
 
 Password, recovery, plan and other settings of the account itself stay on the service's page, which Connectivity opens for you.
@@ -19,7 +20,7 @@ Not built yet: other services, the browser's existing login, and showing a servi
 
 ## Signing in
 
-Choose **Add account**, pick the service, and type the address and the password. That one sign-in is for every app. Accounts are shown with their service, such as "jo@example.org (Proton)", because one address can be at several.
+Choose **Add account**, pick the service, and type the address and the password. That one sign-in is for every app. Accounts are shown with their service under the name, because one address can be at several.
 
 ### Proton
 
@@ -41,7 +42,7 @@ An account that is signed in there can be signed in with the password later. Its
 | Window | Open Connectivity from the application launcher |
 | Terminal | `connectivity --help` lists the commands |
 | Browser | `connectivity web` prints a link |
-| AI assistant (MCP) | Let the assistant run `connectivity mcp` |
+| AI assistant (MCP) | Add it to [the Claude app](#the-claude-app), or let another assistant run `connectivity mcp` |
 
 ### In a browser, or on your own server
 
@@ -57,11 +58,22 @@ connectivity web --public https://accounts.example.org
 
 The assistant can see the accounts and their history, rename them, choose which apps use them, and pause them. It can't sign in, resume a paused account or sign out: only you can. Tokens and keys are never given to it.
 
+#### The Claude app
+
+Open **Settings** and press **Add** beside "Claude app". Then quit the Claude app and open it again. Claude can now use Connectivity and every app you have from it, such as Drive. What Claude reads is sent to Anthropic.
+
+- When a new app has come, **Add** is there again.
+- **Remove** takes all of them out.
+- The Claude app keeps its connections in `~/.config/Claude/claude_desktop_config.json`, together with its own settings. Only our entries are changed. The app may write the file while it runs, so Settings shows what is in it at that moment.
+
+In the terminal it is `connectivity claude on` and `connectivity claude off`.
+
 ## Where things are kept
 
 | What | Where |
 | --- | --- |
 | The tokens of each session, and the key password that opens your Proton keys. It is worked out from your password, which is not kept | The desktop's keyring, such as KWallet |
+| Light or dark, for every app | `~/.config/connectivity/look` |
 | Names, choices, pauses and history | `~/.local/share/connectivity/accounts/accounts.json`, readable only by you |
 
 Without a keyring, as on most servers, set `CONNECTIVITY_SECRETS=files`. The secrets are then files in the same folder. Only your user can read them, but they are not encrypted. The session from a sign-in with the password can do nearly everything in the account, so think twice before you keep it that way.
