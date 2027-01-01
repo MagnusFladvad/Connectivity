@@ -48,6 +48,10 @@ nix = { version = "0.32", default-features = false, features = ["user", "socket"
 fuser = "0.23"
 oo7 = { version = "0.7.3", default-features = false, features = ["tokio", "native_crypto"] }
 rand = "0.10"
+# Reads the cookies of the browsers on this computer.
+rookie = { version = "0.5.6", default-features = false }
+# The one that rookie has, for the tests of browser-login.
+rusqlite = "0.31"
 reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "rustls-tls", "http2", "stream"] }
 # How often events repeat (RFC 5545).
 rrule = "0.14.0"
@@ -74,8 +78,10 @@ accounts-client = { path = "crates/accounts-client" }
 app-mcp = { path = "crates/app-mcp" }
 app-testkit = { path = "crates/app-testkit" }
 app-ui = { path = "crates/app-ui" }
+browser-login = { path = "crates/browser-login" }
 calendar-data = { path = "crates/calendar-data" }
 connectivity = { path = "apps/connectivity" }
+icloud-auth = { path = "crates/icloud-auth" }
 proton-api = { path = "crates/proton-api" }
 proton-auth = { path = "crates/proton-auth" }
 proton-calendar = { path = "crates/proton-calendar" }
