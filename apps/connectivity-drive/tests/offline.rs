@@ -84,8 +84,7 @@ async fn every_page_says_that_the_service_cannot_be_reached() {
     page.see("heading", "Settings").await;
     page.check("settings").await;
     page.click("button", "Transfers").await;
-    page.read("Downloads and copies appear here while they run.")
-        .await;
+    page.read("What is on its way appears here.").await;
     page.write("searchbox", "Search files in all accounts", "budget")
         .await;
     page.see("heading", "Search: budget").await;

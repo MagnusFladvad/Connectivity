@@ -16,12 +16,14 @@ dioxus.workspace = true
 dioxus-desktop.workspace = true
 dioxus-liveview.workspace = true
 glib.workspace = true
+gtk.workspace = true
 hex.workspace = true
 rand.workspace = true
 serde.workspace = true
 sha2.workspace = true
 tokio.workspace = true
 tracing.workspace = true
+zbus = { workspace = true, features = ["service"] }
 
 [dev-dependencies]
 dioxus-ssr.workspace = true

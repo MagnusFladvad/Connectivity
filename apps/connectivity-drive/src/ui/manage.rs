@@ -204,6 +204,7 @@ pub fn TransfersPage() -> Element {
     let mut transfers = shared.transfers.read().clone();
     // Nothing moves any more once a file is open.
     transfers.retain(|transfer| transfer.status != Status::Open);
+    let running = transfers.iter().filter(|t| !t.status.is_over()).count();
     let is_over = transfers
         .iter()
         .any(|t| matches!(t.status, Status::Done | Status::Cancelled));
@@ -211,6 +212,18 @@ pub fn TransfersPage() -> Element {
         div { class: "page",
             div { class: "heading",
                 h2 { "Transfers" }
+                if running > 1 {
+                    Button {
+                        label: "Stop all",
+                        onclick: move |()| {
+                            if let Some(ready) = shared.ready.peek().as_ref() {
+                                for transfer in ready.transfers.list() {
+                                    ready.transfers.cancel(transfer.id);
+                                }
+                            }
+                        },
+                    }
+                }
                 if is_over {
                     Button {
                         label: "Clear finished",
@@ -223,7 +236,7 @@ pub fn TransfersPage() -> Element {
                 }
             }
             if transfers.is_empty() {
-                p { class: "quiet", "Downloads and copies appear here while they run." }
+                p { class: "quiet", "What is on its way appears here." }
             }
             div { class: "cards",
                 for transfer in transfers.into_iter().rev() {
@@ -241,21 +254,27 @@ fn OneTransfer(id: u64) -> Element {
         return rsx! {};
     };
     let account = |id: &AccountId| shared.account(id).map_or_else(String::new, |a| a.title());
+    let verb = if transfer.job.moves() { "Move" } else { "Copy" };
     let what = match &transfer.job {
-        Job::Upload { account: to, .. } => format!("Upload to {}", account(to)),
-        Job::Download { account: from, .. } => format!("Download from {}", account(from)),
+        Job::Upload { account: to, .. } | Job::Copy { to, .. } => {
+            format!("{verb} to {}", account(to))
+        }
+        Job::Download { to, .. } => {
+            let folder = to.file_name().unwrap_or(to.as_os_str());
+            format!("{verb} to {} on this computer", folder.to_string_lossy())
+        }
         Job::Open { account: from, .. } => {
             format!(
                 "Download from {}. It opens when it is ready.",
                 account(from)
             )
         }
-        Job::Copy { to, .. } => format!("Copy to {}", account(to)),
     };
     let opens = matches!(transfer.job, Job::Open { .. });
     let over = transfer.status.is_over();
     let paused = transfer.status == Status::Paused;
-    let taken = matches!(transfer.status, Status::Failed(Problem::NameTaken { .. }));
+    let taken = transfer.is_taken();
+    let is_here = matches!(transfer.job, Job::Download { .. });
     let again = matches!(transfer.status, Status::Failed(_) | Status::Cancelled);
     let act = move |action: fn(&crate::Transfers, u64)| {
         move |()| {
@@ -289,7 +308,7 @@ fn OneTransfer(id: u64) -> Element {
                 }
                 if taken {
                     Button { label: "Keep both", onclick: act(|t, id| t.try_again(id, Some(IfTaken::KeepBoth))) }
-                    Button { label: "New version", onclick: act(|t, id| t.try_again(id, Some(IfTaken::Replace))) }
+                    Button { label: if is_here { "Replace" } else { "New version" }, onclick: act(|t, id| t.try_again(id, Some(IfTaken::Replace))) }
                     Button { label: "Skip", onclick: act(|t, id| t.try_again(id, Some(IfTaken::Skip))) }
                 } else if again {
                     Button { label: "Try again", icon: Icon::Refresh, onclick: act(|t, id| t.try_again(id, None)) }

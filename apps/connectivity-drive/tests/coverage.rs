@@ -102,6 +102,7 @@ fn every_operation_is_used() {
 fn every_control_is_used() {
     let pages = concat!(
         include_str!("../src/ui/detail.rs"),
+        include_str!("../src/ui/hands.rs"),
         include_str!("../src/ui/dialogs.rs"),
         include_str!("../src/ui/listing.rs"),
         include_str!("../src/ui/manage.rs"),

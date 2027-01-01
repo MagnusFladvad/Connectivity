@@ -136,6 +136,7 @@ impl Live {
             account: self.account.id.clone(),
             folder: self.folder.id.clone(),
             if_taken,
+            then_delete: false,
         }
     }
 
@@ -264,6 +265,7 @@ pub fn content(text: &str) -> Content {
         reader: Box::new(std::io::Cursor::new(text.to_owned().into_bytes())),
         size: text.len() as u64,
         modified: SystemTime::UNIX_EPOCH + Duration::from_secs(1_761_136_496),
+        way: None,
     }
 }
 

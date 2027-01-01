@@ -9,7 +9,7 @@ use super::load::{by_account, settle, use_loaded};
 use super::manage::Versions;
 use super::share::SharePage;
 use super::upload::Upload;
-use super::{Here, Page, Shared};
+use super::{Here, Page, Shared, hands, upload};
 use crate::{Computer, IfTaken, ItemId, Job, Problem};
 
 /// What the app asks.
@@ -26,8 +26,10 @@ pub(super) enum Question {
     Send(Vec<Here>, bool),
     DeleteForever(Vec<Here>),
     Leave(Here),
-    /// A name was taken: the transfer and the name.
-    Taken(u64, String),
+    /// Files of this computer go somewhere; they are moved if true.
+    Put(Vec<std::path::PathBuf>, bool),
+    /// A name was taken, in this transfer.
+    Taken(u64),
     RenameComputer(AccountInfo, Computer),
     RemoveComputer(AccountInfo, Computer),
     StopSharing(Here),
@@ -45,7 +47,8 @@ pub fn Dialogs(question: Question) -> Element {
         Question::Send(items, moves) => rsx! { SendTo { items, moves } },
         Question::DeleteForever(items) => rsx! { DeleteForever { items } },
         Question::Leave(here) => rsx! { Leave { here } },
-        Question::Taken(id, name) => rsx! { Taken { id, name } },
+        Question::Put(places, moves) => rsx! { Put { places, moves } },
+        Question::Taken(id) => rsx! { Taken { key: "{id}", id } },
         Question::RenameComputer(account, computer) => {
             rsx! { RenameComputer { account, computer } }
         }
@@ -80,13 +83,58 @@ impl Target {
             .or_else(|| account.cloned())
             .or_else(first)?;
         let folder = shared.folder.peek().clone();
+        // The top of something shared has nothing above it, but is not the
+        // account's own top.
+        let is_named = matches!(&*shared.page.peek(), Page::Folder(_, Some(_)));
         let folders = folder
-            .filter(|here| here.account.id == account.id && here.item.parent.is_some())
+            .filter(|here| {
+                here.account.id == account.id && (here.item.parent.is_some() || is_named)
+            })
             .map(|here| (here.item.id, here.item.name));
         Some(Self {
             account,
             folders: folders.into_iter().collect(),
         })
+    }
+
+    /// The folder that is open, if the page is one.
+    pub fn open(shared: Shared) -> Option<Self> {
+        let is_open = matches!(&*shared.page.peek(), Page::Folder(..));
+        (is_open && shared.folder.peek().is_some())
+            .then(|| Self::near(shared, None))
+            .flatten()
+    }
+
+    /// The top of an account.
+    pub fn top(account: &AccountInfo) -> Self {
+        Self {
+            account: account.clone(),
+            folders: Vec::new(),
+        }
+    }
+
+    pub fn of(folder: &Here) -> Self {
+        Self {
+            account: folder.account.clone(),
+            folders: vec![(folder.item.id.clone(), folder.item.name.clone())],
+        }
+    }
+
+    /// What the page's script calls a place to drop things on.
+    pub fn called(shared: Shared, key: &str) -> Option<Self> {
+        let shown = shared.shown.peek();
+        let folder = shown
+            .iter()
+            .find(|here| here.item.is_folder() && here.key() == key);
+        let accounts = shared.accounts.peek();
+        let account = || accounts.iter().find(|one| one.id.0 == key).map(Self::top);
+        folder.map(Self::of).or_else(account)
+    }
+
+    /// The name of the folder alone.
+    pub fn short_name(&self) -> String {
+        let folder = self.folders.last().map(|(_, name)| name.clone());
+        folder.unwrap_or_else(|| self.account.title())
     }
 
     pub fn name(&self) -> String {
@@ -286,54 +334,10 @@ fn SendTo(items: Vec<Here>, moves: bool) -> Element {
         format!("Copy {what}")
     };
     let start = move |()| {
-        let Some(target) = target() else {
-            return;
-        };
-        let items = items.clone();
-        let place = target.name();
-        let stays = moves
-            && items
-                .iter()
-                .all(|here| here.account.id == target.account.id);
-        let done = if stays {
-            format!("Moved to {place}.")
-        } else {
-            format!("On the way to {place}. See Transfers for how far it is.")
-        };
-        shared.act(done, async move |ready| {
-            let folder = target.folder(&ready).await?;
-            let (same, other): (Vec<Here>, Vec<Here>) = items
-                .into_iter()
-                .partition(|here| moves && here.account.id == target.account.id);
-            for here in other {
-                // A copy beside the original gets a number.
-                let is_beside = here.item.parent.as_ref() == Some(&folder);
-                let _ = ready.transfers.start(Job::Copy {
-                    account: here.account.id,
-                    item: here.item,
-                    to: target.account.id.clone(),
-                    folder: folder.clone(),
-                    if_taken: if is_beside {
-                        IfTaken::KeepBoth
-                    } else {
-                        IfTaken::Ask
-                    },
-                    then_trash: moves,
-                });
-            }
-            for (account, ids) in by_account(&same) {
-                settle(
-                    ready
-                        .hub
-                        .files(&account.id)
-                        .await?
-                        .move_to(&ids, &folder)
-                        .await?,
-                )?;
-            }
-            Ok(())
-        });
-        close(shared);
+        if let Some(target) = target() {
+            close(shared);
+            hands::send(shared, items.clone(), target, moves);
+        }
     };
     rsx! {
         Dialog {
@@ -348,7 +352,7 @@ fn SendTo(items: Vec<Here>, moves: bool) -> Element {
                 p { class: "box",
                     "To another account, only the files and folders themselves are copied. Older versions, sharing, links and online documents stay behind."
                     if moves {
-                        " The original goes to the trash once everything is copied. If something stays behind, the original stays too."
+                        " The original goes to the trash once everything is copied. Online documents stay where they are."
                     }
                 }
             } else if !moves {
@@ -435,27 +439,103 @@ fn Leave(here: Here) -> Element {
     }
 }
 
+/// Asks where files of this computer go that were dragged or pasted on a page
+/// that is no folder.
+#[component]
+fn Put(places: Vec<std::path::PathBuf>, moves: bool) -> Element {
+    let shared = Shared::use_it();
+    let target = use_signal(move || Target::near(shared, None));
+    let names = places
+        .iter()
+        .map(|place| place.file_name().unwrap_or_default().to_string_lossy());
+    let names: Vec<_> = names.collect();
+    let what = hands::called(names.iter().map(|name| &**name));
+    let verb = if moves { "Move" } else { "Copy" };
+    let start = move |()| {
+        if let Some(target) = target() {
+            close(shared);
+            upload::put(shared, places.clone(), target, moves);
+        }
+    };
+    rsx! {
+        Dialog {
+            title: "{verb} {what}",
+            onclose: move |()| close(shared),
+            actions: rsx! {
+                Button { label: "Cancel", onclick: move |()| close(shared) }
+                Button { label: "{verb} here", look: Look::Primary, onclick: start }
+            },
+            PickFolder { target }
+        }
+    }
+}
+
 /// The answers when a name is taken.
 #[component]
-fn Taken(id: u64, name: String) -> Element {
-    let shared = Shared::use_it();
-    let again = move |choice| {
+fn Taken(id: u64) -> Element {
+    let mut shared = Shared::use_it();
+    let mut for_all = use_signal(|| false);
+    let transfers = shared.transfers.read();
+    let Some(transfer) = transfers.iter().find(|one| one.id == id) else {
+        return rsx! {};
+    };
+    let (name, batch) = (transfer.name.clone(), transfer.batch);
+    let others = transfers
+        .iter()
+        .filter(|one| one.batch == batch && one.id != id && one.is_taken())
+        .count();
+    let is_here = matches!(transfer.job, Job::Download { .. });
+    let (replace, hint) = if is_here {
+        ("Replace", "Deletes the file that is there")
+    } else {
+        ("New version", "Keeps the old content as a version")
+    };
+    let mut again = move |choice| {
         if let Some(ready) = shared.ready.peek().as_ref() {
-            ready.transfers.try_again(id, Some(choice));
+            if for_all() {
+                ready.transfers.answer_all(batch, choice);
+            } else {
+                ready.transfers.try_again(id, Some(choice));
+            }
+            // Else the next question would be about what is answered.
+            shared.transfers.set(ready.transfers.list());
         }
         close(shared);
     };
     rsx! {
         Dialog {
             title: "The name is taken",
-            onclose: move |()| close(shared),
+            onclose: move |()| {
+                // They stay as they are, and are asked about no more.
+                shared.places.write().remove(&batch);
+                close(shared);
+                shared.say("Not finished. You can go on under Transfers.");
+            },
             actions: rsx! {
                 Button { label: "Skip", hint: "Leaves the new file out", onclick: move |()| again(IfTaken::Skip) }
-                Button { label: "New version", hint: "Keeps the old content as a version", onclick: move |()| again(IfTaken::Replace) }
+                Button { label: replace, hint, onclick: move |()| again(IfTaken::Replace) }
                 Button { label: "Keep both", hint: "Gives the new file a number", look: Look::Primary, onclick: move |()| again(IfTaken::KeepBoth) }
             },
             p { "There is already something called " strong { "{name}" } ", or something in it, in that folder." }
-            p { class: "quiet", "\"New version\" replaces the content of the file that is there, and keeps the old content as an older version." }
+            if is_here {
+                p { class: "quiet", "\"Replace\" puts the new file in the place of the one that is there." }
+            } else {
+                p { class: "quiet", "\"New version\" replaces the content of the file that is there, and keeps the old content as an older version." }
+            }
+            if others > 0 {
+                label { class: "tick",
+                    input {
+                        r#type: "checkbox",
+                        checked: for_all(),
+                        onchange: move |event| for_all.set(event.checked()),
+                    }
+                    if others == 1 {
+                        "Do the same for the other one that is already there"
+                    } else {
+                        "Do the same for the other {others} that are already there"
+                    }
+                }
+            }
         }
     }
 }
