@@ -29,6 +29,10 @@ These send nothing to Proton. They need Chromium or Chrome for the pages, found 
 | Links in a window | A click opens the page through the desktop: a real window on the same kind of screen, and a stand-in for `xdg-open` that notes the address |
 | That nothing in Drive is forgotten | `coverage.rs` fails if a command, tool, operation or control appears in no test. What is left out is listed there with the reason |
 
+## Against Gmail
+
+`cargo run -p gmail-access` asks Gmail's servers what they offer, and signs in nowhere. `cargo run -p gmail-access -- sign-in` asks for an address and an app password in two dialogs (KDE's `kdialog`) and tries them once. It only reads, sends no mail, and prints counts, never content. The results are in [Gmail](apis/gmail.md).
+
 ## Against the real Proton
 
 Install Connectivity and sign in with the **test account**. Then name its address, so that no other account can be used by mistake:
