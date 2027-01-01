@@ -10,6 +10,8 @@ Proton showed no sign of a block or a limit in any of these runs.
 
 | Commit | What | Result |
 | --- | --- | --- |
+| `a8ba523` | Calendar: an alert in the real window, on the second test account, on a screen that nobody sees | Passed. The notice came once, 5 s after it was due, with the event's name and time. An event without an alert gave none. It went to a stand-in for the desktop, so how KDE shows it was not seen |
+| `63aace1` | Calendar: the published package (r28) as installed on a person's computer, without opening it | No files missing. The entry for the app menu is valid, and its program and icon are there |
 | `c31225e` | Drive's window after the correction, wide, 420 pixels and wide again | The side menu reaches the bottom on All files and Settings |
 | `a8ba523` | The windows of Connectivity, Drive and Calendar, made narrow and wide again, on a screen that nobody sees | Text stays in its card, and Settings is at the far right. **A fault:** Drive's side menu ended halfway down a wide window, also before this change. The box around the app had no height. Corrected, and every page test now checks it |
 | `a8ba523` | Connectivity: `the_page_pauses_checks_and_resumes`; Calendar: `the_window_saves_a_calendar` | Passed, on the second test account |
