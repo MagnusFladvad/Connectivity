@@ -17,7 +17,9 @@ For the areas that Apple supports, its route is the safer first choice. Drive, P
 ### Sign-in and session
 
 - **Sign-in (Read, from [timlaing/pyicloud](https://github.com/timlaing/pyicloud)):** SRP at `idmsa.apple.com/appleauth/auth/signin/init` and `/signin/complete`, then a two-factor code at `/verify/trusteddevice/securitycode`, then `/2sv/trust` to remember the client.
-- **Session start (Observed):** `setup.icloud.com/setup/ws/1/accountLogin` after signing in. Later visits only call `/validate`, which answers `200` when signed in and `421` when signed out.
+- **Session start (Observed):** `setup.icloud.com/setup/ws/1/accountLogin` after signing in. Later visits only call `/validate`, which answers `200` when signed in and `421` when signed out. Signed out, the answer has `reasonCode` `1008` and the error "Missing X-APPLE-WEBAUTH-TOKEN cookie" (Observed 2027-01-01).
+- **Our own code (Tested 2027-01-01, signed out only):** a Rust program that calls itself `Connectivity/0.1` gets the same `421` with a readable JSON answer from `/validate`, so Apple does not refuse it for its name. Calls with a login are not tested yet. The program is `tests/icloud-probe`. It only reads.
+- **The browser's login ends (Observed 2027-01-01):** a browser that was signed in on 2026-12-24 was signed out a week later, so apps that use it must handle that.
 - **Service addresses:** most services are on a numbered host, written here as `p{n}-`, for example `p{n}-drivews.icloud.com` (Observed). The number belongs to the account, and the session answer lists the addresses (Read). So read them from there and never hard-code them.
 - **Headers (Observed, Drive only):** the web app itself sets only `content-type`, so the session is carried by cookies. Query parameters seen across the apps include `clientBuildNumber`, `clientMasteringNumber`, `clientId`, `requestId` and `dsid`. `dsid` is the account number and must be treated as personal data.
 - **Advanced Data Protection (Read):** when it is on, web access is off by default ([Apple](https://support.apple.com/en-us/102630)). pyicloud asks for access through `requestWebAccessState` and `requestPCS`.

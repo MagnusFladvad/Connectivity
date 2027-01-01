@@ -4,7 +4,7 @@
 //! addresses or names. Stops at the first sign of a block.
 //!
 //! `icloud-probe signed-out` calls without any login.
-//! `icloud-probe cookies` lists the names of Apple's cookies per browser, without calling.
+//! `icloud-probe cookies` lists the names of Apple's cookies in Brave, without calling.
 //! `icloud-probe read <browser>` reads each service once.
 
 use reqwest::blocking::{Client, Response};
@@ -85,6 +85,10 @@ impl Caller {
         let body: Option<Value> = r.json().ok();
         println!("{what}: {status}, {renewed} cookies set");
         println!("  {}", body.as_ref().map_or("not JSON".into(), |b| shape(b, 3).to_string()));
+        // Apple's own fixed words, such as "Missing X-APPLE-WEBAUTH-TOKEN cookie".
+        if let Some(b) = body.as_ref().filter(|_| status == 421) {
+            println!("  reason {} {}", b["reasonCode"], b["error"]);
+        }
         if matches!(status, 403 | 421 | 429 | 503) {
             println!("Stopped: {status} may be a block or an ended session.");
             std::process::exit(2);
@@ -101,8 +105,6 @@ fn caller(cookies: Cookies) -> Caller {
 fn browser(name: &str) -> Result<Vec<(String, String, bool)>, String> {
     let only = Some(vec!["icloud.com".to_string()]);
     let found = match name {
-        "chrome" => rookie::chrome(only),
-        "chromium" => rookie::chromium(only),
         "brave" => rookie::brave(only),
         _ => return Err("unknown browser".into()),
     };
@@ -146,6 +148,14 @@ fn read(name: &str) {
             c.call(container, Some(json!({})), &format!("{base}/zones/list"), &[("remapEnums", "true"), ("getCurrentSyncToken", "true")]);
         }
     }
+    // One record per app, asking only for its date, so no title or text is fetched.
+    if let Some(u) = at("ckdatabasews") {
+        for (container, zone) in [("com.apple.notes", "Notes"), ("com.apple.reminders", "Reminders")] {
+            let ask = json!({"zones": [{"zoneID": {"zoneName": zone}, "desiredKeys": ["ModificationDate"], "resultsLimit": 1}]});
+            let url = format!("{u}/database/1/{container}/production/private/changes/zone");
+            c.call(&format!("{zone}, one record"), Some(ask), &url, &[("remapEnums", "true")]);
+        }
+    }
     if let Some(u) = at("mccgateway") {
         c.call("mail quota", None, &format!("{u}/mailis/v1/mail/quota"), &[]);
     }
@@ -158,7 +168,7 @@ fn main() {
             caller(Cookies::new()).call("signed out", Some(Value::Null), &format!("{SETUP}/validate"), &[]);
         }
         ["cookies"] => {
-            for b in ["chrome", "chromium", "brave"] {
+            for b in ["brave"] {
                 match browser(b) {
                     Ok(c) => {
                         println!("{b}: {} iCloud cookies", c.len());
