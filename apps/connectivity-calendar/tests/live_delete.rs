@@ -13,10 +13,12 @@ mod common;
 
 use std::sync::Arc;
 
+use accounts_client::App;
 use app_testkit::{Page, Scheme};
 use common::{LINK, added, ask, does, ids, new_word, with_room};
 use connectivity_calendar::Kind;
 use connectivity_calendar::mcp::CalendarTools;
+use proton_testkit::TestAccount;
 use serde_json::{Value, json};
 
 /// The name of a new calendar.
@@ -70,7 +72,14 @@ async fn followed_calendars_come_and_go_in_the_page() {
         page.write("textbox", "Link", LINK).await;
         page.write("textbox", "Name", &name).await;
         page.click("button", "Subscribe").await;
+        page.read("The calendar is there.").await;
         page.see("checkbox", &name).await;
+        assert_eq!(added(s, &before).await, [(name.clone(), Kind::Followed)]);
+        println!("ANSWER the page followed the link, under the name it was given");
+        let (api, _) = TestAccount::alone(App::Calendar).await.proton().await;
+        let scopes = api.scopes().await.expect("tells what the session may do");
+        let is_unlocked = scopes.iter().any(|scope| scope == "locked");
+        println!("ANSWER before removing it, has the scope locked: {is_unlocked}");
         page.click("button", &format!("Remove {name}")).await;
         page.see("dialog", "Remove calendar").await;
         page.click("button", "Remove").await;

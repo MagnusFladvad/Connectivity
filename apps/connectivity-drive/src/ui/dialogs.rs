@@ -1,15 +1,16 @@
 //! The questions the app asks, one at a time.
 
-use std::path::PathBuf;
-
 use accounts_client::AccountInfo;
 use app_ui::parts::{Button, Dialog, Icon, Look, Picture, TextField};
-use app_ui::{Platform, use_platform};
 use dioxus::prelude::*;
 
+use super::detail::Details;
 use super::load::{by_account, settle, use_loaded};
-use super::{Here, Shared, send};
-use crate::{Backend, Computer, IfTaken, ItemId, Job, Problem};
+use super::manage::Versions;
+use super::share::SharePage;
+use super::upload::Upload;
+use super::{Here, Page, Shared};
+use crate::{Computer, IfTaken, ItemId, Job, Problem};
 
 /// What the app asks.
 #[derive(Clone, Debug, PartialEq)]
@@ -17,6 +18,10 @@ pub(super) enum Question {
     Upload,
     NewFolder,
     Rename(Here),
+    /// Everything about an item. This and the next two only show something.
+    Details(Here),
+    Share(Here),
+    Versions(Here),
     /// Copy these somewhere, or move them if true.
     Send(Vec<Here>, bool),
     DeleteForever(Vec<Here>),
@@ -33,6 +38,9 @@ pub fn Dialogs(question: Question) -> Element {
     match question {
         Question::Upload => rsx! { Upload {} },
         Question::NewFolder => rsx! { NewFolder {} },
+        Question::Details(here) => rsx! { Details { here } },
+        Question::Share(here) => rsx! { SharePage { here } },
+        Question::Versions(here) => rsx! { Versions { here } },
         Question::Rename(here) => rsx! { Rename { here } },
         Question::Send(items, moves) => rsx! { SendTo { items, moves } },
         Question::DeleteForever(items) => rsx! { DeleteForever { items } },
@@ -48,22 +56,29 @@ pub fn Dialogs(question: Question) -> Element {
     }
 }
 
-fn close(mut shared: Shared) {
+pub(super) fn close(mut shared: Shared) {
+    shared.problem.set(None);
+    shared.chosen.set(Vec::new());
     shared.question.set(None);
 }
 
 /// A folder of an account, chosen in a dialog.
 #[derive(Clone, Debug, PartialEq)]
-struct Target {
-    account: AccountInfo,
+pub(super) struct Target {
+    pub account: AccountInfo,
     /// The folders from the top to the chosen one. Empty: the top.
     folders: Vec<(ItemId, String)>,
 }
 
 impl Target {
-    /// Where the user is now.
-    fn here(shared: Shared) -> Option<Self> {
-        let account = shared.account_here()?;
+    /// The folder that is shown. Else the top of this account, or of the
+    /// first one.
+    pub fn near(shared: Shared, account: Option<&AccountInfo>) -> Option<Self> {
+        let first = || shared.accounts.peek().first().cloned();
+        let account = shared
+            .account_here()
+            .or_else(|| account.cloned())
+            .or_else(first)?;
         let folder = shared.folder.peek().clone();
         let folders = folder
             .filter(|here| here.account.id == account.id && here.item.parent.is_some())
@@ -74,12 +89,15 @@ impl Target {
         })
     }
 
-    fn name(&self) -> String {
-        let folder = self.folders.last().map_or("My files", |(_, name)| name);
-        format!("{}: {folder}", self.account.name)
+    pub fn name(&self) -> String {
+        let account = self.account.title();
+        match self.folders.last() {
+            Some((_, name)) => format!("{account}: {name}"),
+            None => account,
+        }
     }
 
-    async fn folder(&self, ready: &crate::Ready) -> Result<ItemId, Problem> {
+    pub async fn folder(&self, ready: &crate::Ready) -> Result<ItemId, Problem> {
         match self.folders.last() {
             Some((id, _)) => Ok(id.clone()),
             None => Ok(ready.hub.files(&self.account.id).await?.top()),
@@ -89,7 +107,7 @@ impl Target {
 
 /// Chooses an account and a folder in it.
 #[component]
-fn PickFolder(target: Signal<Option<Target>>) -> Element {
+pub(super) fn PickFolder(target: Signal<Option<Target>>) -> Element {
     let shared = Shared::use_it();
     let mut target = target;
     let accounts = shared.accounts.read().clone();
@@ -129,7 +147,7 @@ fn PickFolder(target: Signal<Option<Target>>) -> Element {
                         }
                     },
                     for account in accounts.clone() {
-                        option { key: "{account.id}", value: "{account.id}", selected: account.id == now.account.id, "{account.name}" }
+                        option { key: "{account.id}", value: "{account.id}", selected: account.id == now.account.id, "{account.title()}" }
                     }
                 }
             }
@@ -175,170 +193,9 @@ fn PickFolder(target: Signal<Option<Target>>) -> Element {
 }
 
 #[component]
-fn Upload() -> Element {
-    let shared = Shared::use_it();
-    let backend = use_context::<Backend>();
-    let platform = use_platform();
-    let target = use_signal(move || Target::here(shared));
-    let mut chosen = use_signal(Vec::<PathBuf>::new);
-    let mut sending = use_signal(|| false);
-    let mut mistake = use_signal(|| None::<String>);
-    // A browser only tells the names. Its files come through the page's own
-    // route when the upload starts.
-    use_effect(move || {
-        if platform == Platform::Web {
-            spawn(async move {
-                let mut names = send::chosen_names();
-                while let Ok(now) = names.recv::<Vec<PathBuf>>().await {
-                    chosen.set(now);
-                }
-            });
-        }
-    });
-    let pick = move |event: FormEvent| {
-        if platform == Platform::Desktop {
-            let files = event.files();
-            chosen
-                .write()
-                .extend(files.iter().map(dioxus::html::FileData::path));
-        }
-    };
-    let upload = move |()| {
-        let Some(target) = target() else {
-            return;
-        };
-        let backend = backend.clone();
-        mistake.set(None);
-        spawn(async move {
-            let ready = match backend.ready().await {
-                Ok(ready) => ready,
-                Err(problem) => return mistake.set(Some(problem.to_string())),
-            };
-            let folder = match target.folder(&ready).await {
-                Ok(folder) => folder,
-                Err(problem) => return mistake.set(Some(problem.to_string())),
-            };
-            let start = |from| {
-                ready.transfers.start(Job::Upload {
-                    from,
-                    account: target.account.id.clone(),
-                    folder: folder.clone(),
-                    if_taken: IfTaken::Ask,
-                })
-            };
-            if platform == Platform::Desktop {
-                if chosen.peek().is_empty() {
-                    return mistake.set(Some("Choose a file or a folder first.".to_owned()));
-                }
-                for path in chosen.take() {
-                    let _ = start(path);
-                }
-            } else {
-                sending.set(true);
-                let received = receive(&backend).await;
-                sending.set(false);
-                let (name, paths) = match received {
-                    Ok(received) => received,
-                    Err(problem) => return mistake.set(Some(problem.to_string())),
-                };
-                let ids: Vec<u64> = paths.into_iter().map(start).collect();
-                keep_until_done(backend, ready.transfers.clone(), name, ids);
-            }
-            shared.say("Uploading. See Transfers for how far it is.");
-            close(shared);
-        });
-    };
-    rsx! {
-        Dialog {
-            title: "Upload",
-            onclose: move |()| close(shared),
-            actions: rsx! {
-                Button { label: "Cancel", onclick: move |()| close(shared) }
-                Button {
-                    label: if sending() { "Sending…" } else { "Start upload" },
-                    look: Look::Primary,
-                    disabled: sending(),
-                    onclick: upload,
-                }
-            },
-            for (id , label , folder) in [("upload-files", "Choose files", false), ("upload-folder", "Choose a folder", true)] {
-                div { key: "{id}", class: "files",
-                    input {
-                        id,
-                        r#type: "file",
-                        multiple: !folder,
-                        directory: folder,
-                        "webkitdirectory": if folder { "true" },
-                        "data-upload": "true",
-                        onchange: pick,
-                    }
-                    label { class: "button", r#for: id, "{label}" }
-                }
-            }
-            if !chosen.read().is_empty() {
-                ul { "aria-label": "Chosen",
-                    for path in chosen.read().iter() {
-                        li { key: "{path.display()}", "{path.display()}" }
-                    }
-                }
-            }
-            PickFolder { target }
-            if let Some(mistake) = mistake() {
-                p { role: "alert", "{mistake}" }
-            }
-        }
-    }
-}
-
-/// Takes the chosen files from the browser. Returns the folder's name and what
-/// is at its top.
-async fn receive(backend: &Backend) -> Result<(String, Vec<PathBuf>), Problem> {
-    let name = backend.receive()?;
-    let taken = async {
-        if send::send_chosen(&name).await? == 0 {
-            return Err(Problem::Other(
-                "Choose a file or a folder first.".to_owned(),
-            ));
-        }
-        let folder = backend.received(&name).ok_or(Problem::Gone)?;
-        let mut paths = Vec::new();
-        for entry in std::fs::read_dir(folder.path())? {
-            paths.push(entry?.path());
-        }
-        Ok(paths)
-    };
-    match taken.await {
-        Ok(paths) => Ok((name, paths)),
-        Err(problem) => {
-            backend.forget(&name);
-            Err(problem)
-        }
-    }
-}
-
-/// Keeps what a browser sent while it may still be needed: a failed upload can
-/// be tried again.
-fn keep_until_done(backend: Backend, transfers: crate::Transfers, name: String, ids: Vec<u64>) {
-    tokio::spawn(async move {
-        let mut changed = transfers.watch();
-        loop {
-            let still = transfers
-                .list()
-                .iter()
-                .any(|t| ids.contains(&t.id) && t.status != crate::Status::Done);
-            if !still || changed.changed().await.is_err() {
-                backend.forget(&name);
-                return;
-            }
-            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
-        }
-    });
-}
-
-#[component]
 fn NewFolder() -> Element {
     let shared = Shared::use_it();
-    let target = use_signal(move || Target::here(shared));
+    let target = use_signal(move || Target::near(shared, None));
     let mut name = use_signal(String::new);
     let make = move |()| {
         let Some(target) = target() else {
@@ -408,7 +265,10 @@ fn Rename(here: Here) -> Element {
 #[component]
 fn SendTo(items: Vec<Here>, moves: bool) -> Element {
     let shared = Shared::use_it();
-    let target = use_signal(move || Target::here(shared));
+    let target = use_signal({
+        let account = items.first().map(|here| here.account.clone());
+        move || Target::near(shared, account.as_ref())
+    });
     let to = target
         .read()
         .as_ref()
@@ -430,10 +290,15 @@ fn SendTo(items: Vec<Here>, moves: bool) -> Element {
             return;
         };
         let items = items.clone();
-        let done = if moves {
-            "Moving."
+        let place = target.name();
+        let stays = moves
+            && items
+                .iter()
+                .all(|here| here.account.id == target.account.id);
+        let done = if stays {
+            format!("Moved to {place}.")
         } else {
-            "Copying. See Transfers for how far it is."
+            format!("On the way to {place}. See Transfers for how far it is.")
         };
         shared.act(done, async move |ready| {
             let folder = target.folder(&ready).await?;
@@ -441,12 +306,18 @@ fn SendTo(items: Vec<Here>, moves: bool) -> Element {
                 .into_iter()
                 .partition(|here| moves && here.account.id == target.account.id);
             for here in other {
+                // A copy beside the original gets a number.
+                let is_beside = here.item.parent.as_ref() == Some(&folder);
                 let _ = ready.transfers.start(Job::Copy {
                     account: here.account.id,
                     item: here.item,
                     to: target.account.id.clone(),
                     folder: folder.clone(),
-                    if_taken: IfTaken::Ask,
+                    if_taken: if is_beside {
+                        IfTaken::KeepBoth
+                    } else {
+                        IfTaken::Ask
+                    },
                     then_trash: moves,
                 });
             }
@@ -545,7 +416,7 @@ fn Leave(here: Here) -> Element {
     let name = here.item.name.clone();
     let leave = move |()| {
         let (account, id) = (here.account.id.clone(), here.item.id.clone());
-        shared.go(super::Page::SharedWithMe(account.clone()));
+        shared.go(Page::Shared);
         shared.act("It is not shared with you any more.", async move |ready| {
             ready.hub.files(&account).await?.leave(&id).await
         });
@@ -628,7 +499,7 @@ fn RenameComputer(account: AccountInfo, computer: Computer) -> Element {
 fn RemoveComputer(account: AccountInfo, computer: Computer) -> Element {
     let shared = Shared::use_it();
     let name = computer.name.clone();
-    let in_account = account.name.clone();
+    let in_account = account.title();
     let remove = move |()| {
         let (account, id) = (account.id.clone(), computer.id.clone());
         shared.act("The computer is removed.", async move |ready| {

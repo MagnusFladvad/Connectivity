@@ -111,14 +111,22 @@ fn with_name(name: &str, media_type: &'static str, show: bool, body: Body) -> Re
     let how = HeaderValue::from_str(&format!("{how}; filename*=UTF-8''{encoded}"))
         .unwrap_or(HeaderValue::from_static("attachment"));
     let kind = HeaderValue::from_static(media_type);
-    (
+    let mut response = (
         [
             (header::CONTENT_TYPE, kind),
             (header::CONTENT_DISPOSITION, how),
         ],
         body,
     )
-        .into_response()
+        .into_response();
+    // A drawing may have a script in it, which must not run as this page.
+    if media_type.starts_with("image/") {
+        response.headers_mut().insert(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static("sandbox; default-src 'none'; style-src 'unsafe-inline'"),
+        );
+    }
+    response
 }
 
 #[derive(serde::Deserialize)]

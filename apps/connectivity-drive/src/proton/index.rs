@@ -6,7 +6,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use proton_api::{EventId, EventType, LinkDetails, LinkId, LinkState};
@@ -19,6 +19,8 @@ use crate::Problem;
 const FRESH: Duration = Duration::from_secs(30);
 /// Bumped when the file's content changes shape; an older file is made anew.
 const FORMAT: u32 = 1;
+/// How many folders are listed before it is told how far the reading is.
+const FOLDERS_AT_ONCE: usize = 20;
 
 #[derive(Serialize, Deserialize)]
 struct Stored {
@@ -41,6 +43,8 @@ pub(crate) struct Index {
     /// Asked for by the user, or something here changed: don't wait for
     /// [`FRESH`] to pass.
     stale: Mutex<bool>,
+    /// How many names are read so far, while the whole drive is listed.
+    so_far: Mutex<Option<usize>>,
 }
 
 impl Index {
@@ -50,6 +54,7 @@ impl Index {
             file,
             known: tokio::sync::Mutex::new(None),
             stale: Mutex::new(false),
+            so_far: Mutex::new(None),
         }
     }
 
@@ -58,8 +63,31 @@ impl Index {
         *self.stale.lock().expect("never poisoned") = true;
     }
 
-    /// Runs `pick` on every item that isn't in the trash, up to date.
-    pub async fn read<T>(
+    /// How many names are read so far, while the whole drive is listed.
+    pub fn names_read(&self) -> Option<usize> {
+        *self.so_far.lock().expect("never poisoned")
+    }
+
+    fn tell(&self, so_far: Option<usize>) {
+        *self.so_far.lock().expect("never poisoned") = so_far;
+    }
+
+    /// Runs `pick` on every item that isn't in the trash, up to date. It goes
+    /// on when nobody waits for it any more: listing a drive takes minutes,
+    /// and would otherwise start anew each time the user leaves the page.
+    pub async fn read<T: Send + 'static>(
+        self: &Arc<Self>,
+        drive: &Arc<Drive>,
+        pick: impl FnOnce(&mut dyn Iterator<Item = &Node>) -> T + Send + 'static,
+    ) -> Result<T, Problem> {
+        let (index, drive) = (Arc::clone(self), Arc::clone(drive));
+        let reading = tokio::spawn(async move { index.read_now(&drive, pick).await });
+        reading
+            .await
+            .map_err(|error| Problem::Other(error.to_string()))?
+    }
+
+    async fn read_now<T>(
         &self,
         drive: &Drive,
         pick: impl FnOnce(&mut dyn Iterator<Item = &Node>) -> T,
@@ -84,7 +112,10 @@ impl Index {
             }
         }
         if known.is_none() {
-            *known = Some(Known::walk(drive).await?);
+            self.tell(Some(0));
+            let walked = Known::walk(drive, |so_far| self.tell(Some(so_far))).await;
+            self.tell(None);
+            *known = Some(walked?);
             changed = true;
         }
         let known = known.as_ref().expect("walked if there was none");
@@ -146,7 +177,7 @@ enum Updated {
 
 impl Known {
     /// Lists the whole drive, one level of folders at a time.
-    async fn walk(drive: &Drive) -> Result<Self, Problem> {
+    async fn walk(drive: &Drive, tell: impl Fn(usize)) -> Result<Self, Problem> {
         // The cursor first: what changes during the walk is then seen again.
         let cursor = drive.api().latest_volume_event(drive.volume_id()).await?;
         let mut known = Self {
@@ -160,10 +191,13 @@ impl Known {
         known.add(drive.load_nodes(&folders).await?);
         while !folders.is_empty() {
             let mut next = Vec::new();
-            for (_, listing) in drive.list_folders(&folders).await? {
-                let inside = listing.nodes.iter().filter(|node| node.is_folder());
-                next.extend(inside.map(|node| node.link_id.clone()));
-                known.add(listing);
+            for some in folders.chunks(FOLDERS_AT_ONCE) {
+                for (_, listing) in drive.list_folders(some).await? {
+                    let inside = listing.nodes.iter().filter(|node| node.is_folder());
+                    next.extend(inside.map(|node| node.link_id.clone()));
+                    known.add(listing);
+                }
+                tell(known.nodes.len());
             }
             folders = next;
         }
@@ -242,47 +276,5 @@ impl Known {
             }
             false
         }
-    }
-}
-
-/// How well a name fits the lower-case `words`: `None` if it lacks one, else
-/// lower is better.
-pub(crate) fn fits(name: &str, words: &[String]) -> Option<u8> {
-    let name = name.to_lowercase();
-    if words.is_empty() || !words.iter().all(|word| name.contains(word)) {
-        return None;
-    }
-    let whole = words.join(" ");
-    let without_ending = name
-        .rsplit_once('.')
-        .map_or(name.as_str(), |(start, _)| start);
-    Some(if name == whole || without_ending == whole {
-        0
-    } else if name.starts_with(&whole) {
-        1
-    } else if name.contains(&whole) {
-        2
-    } else {
-        3
-    })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::fits;
-
-    fn words(text: &str) -> Vec<String> {
-        text.split_whitespace().map(str::to_lowercase).collect()
-    }
-
-    #[test]
-    fn the_best_names_come_first() {
-        assert_eq!(fits("Budget.ods", &words("budget")), Some(0));
-        assert_eq!(fits("Budget 2026.ods", &words("BUDGET")), Some(1));
-        assert_eq!(fits("Old budget.ods", &words("budget")), Some(2));
-        assert_eq!(fits("2026 budget.ods", &words("budget 2026")), Some(3));
-        assert_eq!(fits("Blåbær.txt", &words("BLÅ")), Some(1));
-        assert_eq!(fits("notes.txt", &words("budget")), None);
-        assert_eq!(fits("notes.txt", &words("  ")), None);
     }
 }

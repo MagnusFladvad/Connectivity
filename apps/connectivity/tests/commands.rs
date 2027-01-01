@@ -133,8 +133,6 @@ async fn every_command_does_what_it_says() {
     assert_eq!(first["in_combined"], json!(false));
     assert_eq!(first["notify"], json!(false));
     assert!(has_drive(&setup.first().await["apps"]));
-    setup.does(&["default", "drive", "two@example.org"]).await;
-    assert!(!has_drive(&setup.first().await["default_for"]));
     setup.does(&["access", "work", "drive", "off"]).await;
     assert!(!has_drive(&setup.first().await["apps"]));
 
@@ -208,10 +206,6 @@ async fn an_assistant_can_use_every_tool_but_never_resume() {
                 "set_combined_views",
                 json!({ "account": id, "shown": false }),
             ),
-            (
-                "set_default_account",
-                json!({ "account": id, "app": "drive" }),
-            ),
             ("pause_account", json!({ "account": id })),
             ("get_account_history", json!({ "account": id })),
             ("list_accounts", json!({})),
@@ -224,9 +218,9 @@ async fn an_assistant_can_use_every_tool_but_never_resume() {
     for answer in &answers {
         assert!(answer.is_ok(), "{answer:?}");
     }
-    let history = answers[4].as_ref().expect("a history").to_string();
+    let history = answers[3].as_ref().expect("a history").to_string();
     assert!(history.contains("You paused"), "{history}");
-    let listed = &answers[5].as_ref().expect("a list")["accounts"];
+    let listed = &answers[4].as_ref().expect("a list")["accounts"];
     assert_eq!(listed[0]["name"], "Work");
     assert!(!has_drive(&setup.first().await["apps"]));
 

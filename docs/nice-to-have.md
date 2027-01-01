@@ -1,0 +1,14 @@
+# Nice to have
+
+Ideas that are not built now, and what is already known about them.
+
+## Accounts as folders in the file explorer
+
+Each account in Drive could be a folder in Dolphin, where online files are opened, copied out and pasted in. It was built and tested with made-up files, and taken out again before it was published. The code is in commit [785a350](https://github.com/MagnusFladvad/Connectivity/tree/785a350), mostly in `apps/connectivity-drive/src/folders`.
+
+What was learned:
+
+- KDE lists only a few kinds of folders under "Remote" and keeps them out of previews. `sshfs` is one of them, so the folder called itself that. Otherwise, programs that make previews save copies on the computer.
+- Every program you run can read the folder. So it was off until you switched it on, for one account at a time.
+- Files could be added, but never replaced, changed or deleted there.
+- It was tried in Dolphin 23.08 and, without adding files, 26.08. It had not passed its tests on the real Proton.

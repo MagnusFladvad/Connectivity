@@ -33,10 +33,10 @@ struct Inner {
 impl Backend {
     /// One that is connected already.
     #[cfg(test)]
-    pub(crate) fn with(hub: Hub) -> Self {
+    pub(crate) fn with(hub: Hub, opener: crate::opened::Opener) -> Self {
         let hub = Arc::new(hub);
         let ready = Ready {
-            transfers: Transfers::new(Arc::clone(&hub)),
+            transfers: Transfers::with(Arc::clone(&hub), opener),
             hub,
         };
         Self(Arc::new(Inner {
@@ -95,6 +95,8 @@ impl Backend {
 }
 
 const RECEIVED: &str = "received";
+/// Where Drive kept the files that were opened, before it deleted each when it
+/// was closed.
 const OPENED: &str = "opened";
 const PACKED: &str = "packed";
 
@@ -136,26 +138,6 @@ pub(crate) fn inside(folder: &Path, relative: &str) -> Option<PathBuf> {
 }
 
 impl Ready {
-    /// Downloads a copy of a file to look at in another program. The copy
-    /// can't be changed, because changes to it would be lost.
-    pub async fn copy_to_open(
-        &self,
-        account: &accounts_client::AccountId,
-        item: &Item,
-    ) -> Result<PathBuf, Problem> {
-        use std::os::unix::fs::PermissionsExt;
-        let folder = temporary(self.hub.folder(), OPENED)?;
-        let path = folder.path().join(crate::files::local_name(&item.name));
-        let files = self.hub.files(account).await?;
-        let mut file = tokio::fs::File::create_new(&path).await?;
-        files.download(&item.id, None, &mut file).await?;
-        tokio::io::AsyncWriteExt::flush(&mut file).await?;
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o400))?;
-        // Kept until the next start: the other program reads it when it likes.
-        let _ = folder.keep();
-        Ok(path)
-    }
-
     /// Downloads items as one ZIP file, for browsers.
     pub(crate) async fn pack(
         &self,

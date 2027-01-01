@@ -1,15 +1,16 @@
-//! A list of items, and what is picked in it (sketch drive-1).
+//! A list of items (docs/sketches, Drive).
 
 use accounts_client::AccountInfo;
 use app_ui::parts::{Button, Card, Icon, Line, LinkButton, Look, Picture, Weight};
-use app_ui::words;
+use app_ui::{Platform, use_platform, words};
 use base64::Engine;
 use dioxus::prelude::*;
 
-use super::detail::{Detail, Several};
-use super::load::{Loaded, load, use_loaded};
-use super::{Here, Order, Page, Shared};
-use crate::{Invitation, Item, Kind, SavedLink};
+use super::load::{load, use_loaded, web_page};
+use super::menu::{self, Subject};
+use super::{Here, Order, Page, Shared, send};
+use crate::preview::Preview;
+use crate::{Invitation, Item, Job, Kind, SavedLink, Status};
 
 /// How many items are shown at first, and with each "Show more".
 const AT_ONCE: usize = 300;
@@ -20,46 +21,113 @@ const TILES_AT_ONCE: usize = 60;
 pub(super) fn icon(item: &Item) -> Icon {
     match item.kind {
         Kind::Folder => Icon::Folder,
-        Kind::File
-            if crate::preview::Preview::of(item)
-                .is_some_and(|p| p.media_type().starts_with("image/")) =>
-        {
+        Kind::File if Preview::of(item).is_some_and(|p| p.media_type().starts_with("image/")) => {
             Icon::Image
         }
         _ => Icon::File,
     }
 }
 
-/// What an item is, in a few words.
-pub(super) fn about(item: &Item) -> String {
-    let what = match item.kind {
-        Kind::Folder => "Folder".to_owned(),
-        Kind::Document => "Document".to_owned(),
-        Kind::Spreadsheet => "Spreadsheet".to_owned(),
-        Kind::File => item.size.map_or_else(|| "File".to_owned(), words::size),
-    };
-    if item.shared {
-        format!("{what}. Shared")
-    } else {
-        what
+/// What kind of thing an item is.
+pub(super) fn kind(item: &Item) -> &'static str {
+    match item.kind {
+        Kind::Folder => "Folder",
+        Kind::Document => "Document at the service",
+        Kind::Spreadsheet => "Spreadsheet at the service",
+        Kind::File => match Preview::of(item) {
+            Some(Preview::Picture(_)) => "Picture",
+            Some(Preview::Pdf) => "PDF",
+            Some(Preview::Audio(_)) => "Sound",
+            Some(Preview::Video(_)) => "Video",
+            Some(Preview::Text) => "Text",
+            None => "File",
+        },
     }
+}
+
+/// Where a file is, if not only online.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Local {
+    /// It is on its way: the transfer, and how many percent are here.
+    Coming(u64, u8),
+    /// A program has it open.
+    Open,
+}
+
+/// Where this file is. It is followed as it changes.
+pub(super) fn use_local(here: &Here) -> Memo<Option<Local>> {
+    let shared = Shared::use_it();
+    let (of, id) = (here.account.id.clone(), here.item.id.clone());
+    use_memo(move || {
+        let transfers = shared.transfers.read();
+        let mut found = None;
+        for transfer in transfers.iter() {
+            match &transfer.job {
+                Job::Open {
+                    account,
+                    item,
+                    version: None,
+                } if *account == of && item.id == id => {}
+                _ => continue,
+            }
+            match transfer.status {
+                Status::Open => found = found.or(Some(Local::Open)),
+                _ if transfer.status.is_over() => {}
+                _ => found = Some(Local::Coming(transfer.id, transfer.percent())),
+            }
+        }
+        found
+    })
 }
 
 fn toggle(mut shared: Shared, here: &Here) {
-    let mut picked = shared.picked.write();
-    match picked.iter().position(|one| one.key() == here.key()) {
-        Some(at) => drop(picked.remove(at)),
-        None => picked.push(here.clone()),
+    let mut ticked = shared.ticked.write();
+    match ticked.iter().position(|one| one.key() == here.key()) {
+        Some(at) => drop(ticked.remove(at)),
+        None => ticked.push(here.clone()),
     }
 }
 
-/// What a click on an item does: a folder opens, a file is picked.
-fn click(mut shared: Shared, here: &Here, in_trash: bool) {
-    if here.item.is_folder() && !in_trash {
-        let id = here.item.id.clone();
-        shared.go(Page::Folder(here.account.id.clone(), Some(id)));
-    } else {
-        shared.picked.set(vec![here.clone()]);
+fn is_ticked(shared: Shared, here: &Here) -> bool {
+    let ticked = shared.ticked.read();
+    ticked.iter().any(|one| one.key() == here.key())
+}
+
+/// Whether the menu of this is open.
+pub(super) fn has_menu(shared: Shared, key: &str) -> bool {
+    let menu = shared.menu.read();
+    menu.as_ref()
+        .is_some_and(|(subject, _)| subject.key() == key)
+}
+
+/// What a press on an item does: a folder opens here, a file in the user's
+/// program for it.
+fn press(shared: Shared, here: &Here, in_trash: bool, platform: Platform) {
+    let (account, id) = (here.account.id.clone(), here.item.id.clone());
+    match here.item.kind {
+        _ if in_trash => shared.say("It is in the trash. Restore it first."),
+        Kind::Folder => shared.go(Page::Folder(account, Some(id))),
+        // A browser follows the link itself.
+        _ if platform == Platform::Web => {}
+        Kind::File => menu::open(shared, here, None),
+        Kind::Document | Kind::Spreadsheet => {
+            if let Some(page) = web_page(shared, here) {
+                let _ = platform.open(&page);
+            }
+        }
+    }
+}
+
+/// Where a browser gets something from when its name is pressed.
+fn address(shared: Shared, here: &Here) -> Option<String> {
+    match here.item.kind {
+        Kind::Folder => None,
+        Kind::Document | Kind::Spreadsheet => web_page(shared, here),
+        Kind::File => {
+            let can_show = Preview::of(&here.item).is_some();
+            let item = std::slice::from_ref(here);
+            Some(send::address(item, None, can_show))
+        }
     }
 }
 
@@ -67,33 +135,41 @@ fn click(mut shared: Shared, here: &Here, in_trash: bool) {
 pub fn Listing(page: ReadSignal<Page>) -> Element {
     let mut shared = Shared::use_it();
     let loaded = use_loaded(move |ready| load(ready, page()));
-    // What is picked stays picked, as it is now; what is gone isn't.
+    // What is ticked stays so, as it is now; what is gone isn't.
     use_effect(move || {
         let loaded = loaded.read();
         let Some(Ok(loaded)) = &*loaded else {
             return;
         };
         shared.folder.set(loaded.folder.clone());
-        let before = shared.picked.peek().clone();
+        let before = shared.ticked.peek().clone();
         let mut now = before.clone();
-        now.retain_mut(|picked| {
-            let found = loaded.items().find(|here| here.key() == picked.key());
+        now.retain_mut(|ticked| {
+            let found = loaded.items().find(|here| here.key() == ticked.key());
             if let Some(found) = found {
-                picked.clone_from(found);
+                ticked.clone_from(found);
             }
             found.is_some()
         });
         if now != before {
-            shared.picked.set(now);
+            shared.ticked.set(now);
         }
     });
-    let in_folder = matches!(page(), Page::Folder(..));
-    let in_trash = matches!(page(), Page::Trash(_) | Page::Deleted);
+    // The newest and the best come first where that is what the page is for.
+    let order = (shared.order)().or(match page() {
+        Page::Recent | Page::Trash | Page::Search(_) => None,
+        _ => Some(Order::Name),
+    });
     let answer = loaded.read();
     let loaded = match &*answer {
         None => {
             return rsx! {
-                div { class: "page", role: "status", p { "Loading…" } }
+                div { class: "page",
+                    p { role: "status", "Loading…" }
+                    if matches!(page(), Page::Recent | Page::Search(_)) {
+                        NamesRead {}
+                    }
+                }
             };
         }
         Some(Err(problem)) => {
@@ -111,191 +187,249 @@ pub fn Listing(page: ReadSignal<Page>) -> Element {
         }
         Some(Ok(loaded)) => {
             let mut loaded = loaded.clone();
-            // Search and the newest have an order of their own.
-            if !matches!(
-                page(),
-                Page::Search(_) | Page::Recent | Page::Deleted | Page::Trash(_)
-            ) {
-                loaded.sort((shared.order)());
+            if let Some(order) = order {
+                loaded.sort(order);
             }
             loaded
         }
     };
+    let in_folder = matches!(page(), Page::Folder(..));
+    let in_trash = page() == Page::Trash;
+    let several_accounts = page().account().is_none();
     let items: Vec<Here> = loaded.items().cloned().collect();
-    let picked = shared.picked.read().clone();
-    // With nothing picked, the folder itself is shown, except the top one.
-    let folder = loaded
-        .folder
-        .clone()
-        .filter(|here| here.item.parent.is_some());
-    let name = loaded
-        .crumbs
-        .last()
-        .map(|(name, _)| name.clone())
-        .unwrap_or_default();
+    let name = loaded.crumbs.last().map(|(name, _)| name.clone());
+    let is_empty = items.is_empty() && loaded.computers.is_none();
+    let tiles = (shared.tiles)();
     rsx! {
-        div { class: "split",
-            section { class: "list", "aria-label": "{name}",
-                Head { loaded: loaded.clone(), sortable: in_folder, items: items.clone() }
-                for (account , problem) in loaded.failed.clone() {
-                    p { class: "page", role: "alert", "{account}: {problem}" }
-                }
-                for (account , invitation) in loaded.invitations.clone() {
-                    InvitationCard { key: "{invitation.id}", account, invitation }
-                }
-                if items.is_empty() {
-                    p { class: "page quiet", role: "status",
-                        if in_folder { "This folder is empty." } else { "Nothing here." }
+        section { class: "files", "aria-label": name,
+            Head { crumbs: loaded.crumbs.clone(), in_trash }
+            for (account , problem) in loaded.failed.clone() {
+                p { class: "page", role: "alert", "{account}: {problem}" }
+            }
+            for (account , invitation) in loaded.invitations.clone() {
+                InvitationCard { key: "{invitation.id}", account, invitation }
+            }
+            if is_empty && loaded.links.is_empty() {
+                p { class: "page quiet", role: "status",
+                    match page() {
+                        _ if in_folder => "This folder is empty.",
+                        Page::Trash => "The trash is empty.",
+                        Page::Search(_) => "Nothing has that name.",
+                        _ => "Nothing here.",
                     }
-                } else {
-                    for (title , items) in loaded.groups.clone() {
-                        if let Some(title) = title {
-                            h3 { class: "group", "{title}" }
-                            if items.is_empty() {
-                                p { class: "page quiet", "Nothing here." }
-                            }
+                }
+            } else {
+                if !tiles {
+                    Columns { items, several_accounts, order, sortable: page() != Page::Recent, in_trash }
+                }
+                for (title , items) in loaded.groups.clone() {
+                    if let Some(title) = title {
+                        h3 { class: "group", "{title}" }
+                        if items.is_empty() {
+                            p { class: "page quiet", "Nothing here." }
                         }
-                        Items { items, in_trash, several_accounts: page().account().is_none() }
                     }
-                }
-                if !loaded.links.is_empty() {
-                    h3 { class: "group", "Saved links" }
-                    for (account , link) in loaded.links.clone() {
-                        SavedLinkLine { key: "{link.id}", account, link }
-                    }
+                    Items { items, in_trash, several_accounts, computers: loaded.computers.clone() }
                 }
             }
-            match picked.as_slice() {
-                [] => match folder {
-                    Some(here) => rsx! {
-                        Detail { key: "{here.key()}", here, siblings: Vec::new(), in_trash }
-                    },
-                    None => rsx! {
-                        Nothing { page: page(), items }
-                    },
-                },
-                [one] => rsx! {
-                    Detail { key: "{one.key()}{one.item.changed}", here: one.clone(), siblings: items, in_trash }
-                },
-                _ => rsx! {
-                    Several { picked, in_trash }
-                },
+            if !loaded.links.is_empty() {
+                h3 { class: "group", "Saved links" }
+                for (account , link) in loaded.links.clone() {
+                    SavedLinkLine { key: "{link.id}", account, link }
+                }
             }
         }
     }
 }
 
-/// The part for one item while none is picked.
+/// How far the first reading of every name is. It takes long in a large drive.
 #[component]
-fn Nothing(page: Page, items: Vec<Here>) -> Element {
+fn NamesRead() -> Element {
     let shared = Shared::use_it();
-    let trash = match &page {
-        Page::Trash(id) if !items.is_empty() => shared.account(id),
-        _ => None,
+    let mut count = use_signal(|| None::<usize>);
+    use_future(move || async move {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            let ready = shared.ready.peek().clone();
+            let now = ready.and_then(|ready| ready.hub.names_read());
+            if now != *count.peek() {
+                count.set(now);
+            }
+        }
+    });
+    rsx! {
+        if let Some(count) = count() {
+            p { "The first time, every name in your accounts must be read. You can go on with something else meanwhile." }
+            p { class: "quiet", "{count} names so far" }
+        }
+    }
+}
+
+/// The way to this page: names, and the pages they lead to.
+#[component]
+pub fn Crumbs(crumbs: Vec<(String, Option<Page>)>) -> Element {
+    let shared = Shared::use_it();
+    rsx! {
+        nav { "aria-label": "Place",
+            ol { class: "crumbs",
+                for (at , (name , page)) in crumbs.into_iter().enumerate() {
+                    li { key: "{at}",
+                        if let Some(page) = page {
+                            button { r#type: "button", onclick: move |_| shared.go(page.clone()), "{name}" }
+                        } else {
+                            h2 { "aria-current": "page", "{name}" }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Where the list is, how it is shown, and what can be done with what is
+/// ticked.
+#[component]
+fn Head(crumbs: Vec<(String, Option<Page>)>, in_trash: bool) -> Element {
+    let mut shared = Shared::use_it();
+    let ticked = shared.ticked.read().clone();
+    let tiles = (shared.tiles)();
+    rsx! {
+        div { class: "bar",
+            Crumbs { crumbs }
+            if ticked.is_empty() {
+                Button {
+                    label: "Refresh",
+                    look: Look::Bare,
+                    icon: Icon::Refresh,
+                    icon_only: true,
+                    onclick: move |()| shared.refresh(),
+                }
+                div { class: "choices", role: "group", "aria-label": "Show as",
+                    for (name , on) in [("List", !tiles), ("Grid", tiles)] {
+                        button {
+                            key: "{name}",
+                            class: "button bare",
+                            r#type: "button",
+                            "aria-pressed": if on { "true" } else { "false" },
+                            onclick: move |_| shared.tiles.set(name == "Grid"),
+                            "{name}"
+                        }
+                    }
+                }
+            } else {
+                Several { ticked, in_trash }
+            }
+        }
+    }
+}
+
+/// What several items can do. Only what all of them can is offered.
+#[component]
+fn Several(ticked: Vec<Here>, in_trash: bool) -> Element {
+    let mut shared = Shared::use_it();
+    let on_web = use_platform() == Platform::Web;
+    let count = ticked.len();
+    let files = ticked
+        .iter()
+        .all(|here| matches!(here.item.kind, Kind::File | Kind::Folder));
+    let own = ticked.iter().all(|here| here.item.parent.is_some());
+    // One handler for each button, which has the items.
+    let with = |action: fn(Shared, &[Here])| {
+        let ticked = ticked.clone();
+        move |()| action(shared, &ticked)
     };
     rsx! {
-        section { class: "detail page", "aria-label": "Details",
-            p { class: "quiet", "Choose a file to see it here. Tick several to use them together." }
-            if let Some(account) = trash {
-                div { class: "buttons",
-                    Button {
-                        label: "Empty the trash of {account.name}",
-                        look: Look::Danger,
-                        onclick: move |()| shared.ask(super::Question::DeleteForever(items.clone())),
-                    }
+        strong { role: "status", "{count} selected" }
+        if in_trash {
+            Button { label: "Restore", icon: Icon::Restore, onclick: with(menu::restore) }
+            Button {
+                label: "Delete forever",
+                look: Look::Danger,
+                onclick: with(|shared, items| shared.ask(super::Question::DeleteForever(items.to_vec()))),
+            }
+        } else {
+            if files && on_web {
+                a { class: "button", href: send::address(&ticked, None, false), download: "",
+                    Picture { icon: Icon::Download }
+                    "Download"
                 }
             }
+            if files {
+                Button {
+                    label: "Copy",
+                    icon: Icon::Copy,
+                    onclick: with(|shared, items| shared.ask(super::Question::Send(items.to_vec(), false))),
+                }
+            }
+            if own {
+                Button {
+                    label: "Move",
+                    icon: Icon::Move,
+                    onclick: with(|shared, items| shared.ask(super::Question::Send(items.to_vec(), true))),
+                }
+                Button { label: "Delete", look: Look::Danger, icon: Icon::Trash, onclick: with(menu::trash) }
+            }
         }
+        Button { label: "Clear", look: Look::Bare, onclick: move |()| shared.ticked.set(Vec::new()) }
     }
 }
 
-/// Where the list is, and how it is shown.
+/// The names of the columns. A press sorts by one.
 #[component]
-fn Head(loaded: Loaded, sortable: bool, items: Vec<Here>) -> Element {
+fn Columns(
+    items: Vec<Here>,
+    several_accounts: bool,
+    order: Option<Order>,
+    sortable: bool,
+    in_trash: bool,
+) -> Element {
     let mut shared = Shared::use_it();
-    let picked = shared.picked.read().len();
-    let all = !items.is_empty() && picked == items.len();
-    let accounts = shared.accounts.read().clone();
-    let here = shared.page.read().account().cloned();
-    let tiles = (shared.tiles)();
-    // With several accounts, a choice of account starts the path.
-    let switch = here.filter(|_| sortable && accounts.len() > 1);
-    let mut crumbs = loaded.crumbs;
-    if switch.is_some() && crumbs.len() > 1 {
-        crumbs.remove(0);
-    }
-    rsx! {
-        div { class: "bar",
-            if let Some(here) = switch {
-                select {
-                    class: "input",
-                    "aria-label": "Account",
-                    onchange: move |event| {
-                        let id = accounts_client::AccountId(event.value());
-                        shared.go(Page::Folder(id, None));
-                    },
-                    for account in accounts {
-                        option { key: "{account.id}", value: "{account.id}", selected: account.id == here, "{account.name}" }
-                    }
+    let ticked = shared.ticked.read().len();
+    let all = !items.is_empty() && ticked == items.len();
+    let changed = if in_trash { "Deleted" } else { "Changed" };
+    let sort = |label: &str, class: &str, by: Order| {
+        let on = order == Some(by);
+        rsx! {
+            if sortable {
+                button {
+                    class,
+                    r#type: "button",
+                    title: "Sort by this",
+                    "aria-pressed": if on { "true" } else { "false" },
+                    onclick: move |_| shared.order.set(Some(by)),
+                    "{label}"
                 }
-            }
-            nav { "aria-label": "Place",
-                ol { class: "crumbs",
-                    for (at , (name , page)) in crumbs.into_iter().enumerate() {
-                        li { key: "{at}",
-                            if let Some(page) = page {
-                                button { r#type: "button", onclick: move |_| shared.go(page.clone()), "{name}" }
-                            } else {
-                                h2 { "aria-current": "page", "{name}" }
-                            }
-                        }
-                    }
-                }
+            } else {
+                span { class, "{label}" }
             }
         }
-        div { class: "bar",
-            label { class: "check",
-                input {
-                    r#type: "checkbox",
-                    checked: all,
-                    onchange: move |_| shared.picked.set(if all { Vec::new() } else { items.clone() }),
-                }
-                span { "Select all" }
+    };
+    rsx! {
+        div { class: if several_accounts { "columns with-account" } else { "columns" },
+            input {
+                r#type: "checkbox",
+                "aria-label": "Select all",
+                checked: all,
+                onchange: move |_| shared.ticked.set(if all { Vec::new() } else { items.clone() }),
             }
-            if sortable {
-                select {
-                    class: "input push",
-                    "aria-label": "Sort by",
-                    onchange: move |event| {
-                        shared.order.set(match event.value().as_str() {
-                            "name" => Order::Name,
-                            "size" => Order::Size,
-                            _ => Order::Changed,
-                        });
-                    },
-                    option { value: "changed", selected: (shared.order)() == Order::Changed, "Date changed" }
-                    option { value: "name", selected: (shared.order)() == Order::Name, "Name" }
-                    option { value: "size", selected: (shared.order)() == Order::Size, "Size" }
-                }
+            span {}
+            {sort("Name", "", Order::Name)}
+            if several_accounts {
+                span { class: "far", "Account" }
             }
-            div { class: if sortable { "choices" } else { "choices push" }, role: "group", "aria-label": "Show as",
-                for (name , on) in [("List", !tiles), ("Grid", tiles)] {
-                    button {
-                        key: "{name}",
-                        class: "button bare",
-                        r#type: "button",
-                        "aria-pressed": if on { "true" } else { "false" },
-                        onclick: move |_| shared.tiles.set(name == "Grid"),
-                        "{name}"
-                    }
-                }
-            }
+            {sort(changed, "far", Order::Changed)}
+            {sort("Size", "far", Order::Size)}
         }
     }
 }
 
 #[component]
-fn Items(items: Vec<Here>, in_trash: bool, several_accounts: bool) -> Element {
+fn Items(
+    items: Vec<Here>,
+    in_trash: bool,
+    several_accounts: bool,
+    computers: Option<AccountInfo>,
+) -> Element {
     let shared = Shared::use_it();
     let tiles = (shared.tiles)();
     let at_once = if tiles { TILES_AT_ONCE } else { AT_ONCE };
@@ -304,14 +438,23 @@ fn Items(items: Vec<Here>, in_trash: bool, several_accounts: bool) -> Element {
     let more = items.len().saturating_sub(shown);
     rsx! {
         ul { class: if tiles { "tiles" },
-            for here in items.into_iter().take(shown) {
-                li { key: "{here.key()}", class: if tiles { "tile" } else { "item" },
+            if let Some(account) = computers {
+                li {
+                    class: if tiles { "tile" } else { "item" },
+                    onclick: move |_| shared.go(Page::Computers(account.id.clone())),
                     if tiles {
-                        Tile { here, in_trash }
+                        div { class: "picture", Picture { icon: Icon::Computer } }
                     } else {
-                        Row { here, in_trash, several_accounts }
+                        span {}
+                        Picture { icon: Icon::Computer }
+                    }
+                    div { class: "name",
+                        button { r#type: "button", "Computers" }
                     }
                 }
+            }
+            for here in items.into_iter().take(shown) {
+                Entry { key: "{here.key()}", here, in_trash, several_accounts, tiles }
             }
         }
         if more > 0 {
@@ -322,83 +465,165 @@ fn Items(items: Vec<Here>, in_trash: bool, several_accounts: bool) -> Element {
     }
 }
 
+/// One item, as a row or a tile.
 #[component]
-fn Tick(here: Here) -> Element {
-    let shared = Shared::use_it();
-    let checked = shared
-        .picked
-        .read()
-        .iter()
-        .any(|one| one.key() == here.key());
-    rsx! {
-        input {
-            r#type: "checkbox",
-            "aria-label": "Select {here.item.name}",
-            checked,
-            onchange: move |_| toggle(shared, &here),
-        }
-    }
-}
-
-#[component]
-fn Row(here: Here, in_trash: bool, several_accounts: bool) -> Element {
-    let shared = Shared::use_it();
-    let item = &here.item;
-    let current = shared
-        .picked
-        .read()
-        .iter()
-        .any(|one| one.key() == here.key());
-    let mut about = about(item);
-    if several_accounts {
-        about = format!("{}. {about}", here.account.name);
-    }
+fn Entry(here: Here, in_trash: bool, several_accounts: bool, tiles: bool) -> Element {
+    let mut shared = Shared::use_it();
+    let platform = use_platform();
+    let local = use_local(&here);
+    let subject = Subject::Item(here.clone(), in_trash);
+    let key = subject.key();
+    let item = here.item.clone();
     // The day that the list goes by.
     let day = words::day(match item.deleted {
         Some(deleted) => deleted,
         None if *shared.page.read() == Page::Recent => item.touched,
         None => item.changed,
     });
-    let name = item.name.clone();
-    let icon = icon(item);
+    let size = item.size.map(words::size).unwrap_or_default();
+    let account = several_accounts.then(|| here.account.title());
+    let class = match (tiles, several_accounts) {
+        (true, _) => "tile",
+        (false, true) => "item with-account",
+        (false, false) => "item",
+    };
+    let below = match local() {
+        Some(Local::Open) => "On this computer".to_owned(),
+        Some(Local::Coming(_, percent)) => format!("Downloading {percent}%"),
+        None => {
+            let parts = [account.clone(), Some(day.clone()), Some(size.clone())];
+            let parts = parts.into_iter().flatten().filter(|part| !part.is_empty());
+            parts.collect::<Vec<_>>().join(", ")
+        }
+    };
+    let href = (platform == Platform::Web && !in_trash)
+        .then(|| address(shared, &here))
+        .flatten();
+    let ticked = is_ticked(shared, &here);
     rsx! {
-        Tick { here: here.clone() }
-        button {
-            class: "row",
-            r#type: "button",
-            "aria-label": "{name}",
-            "aria-current": if current { "true" },
-            onclick: move |_| click(shared, &here, in_trash),
-            Picture { icon }
-            strong { "{name}" }
-            span { class: "quiet", "{day}" }
-            span { class: "quiet", "{about}" }
+        li {
+            class,
+            "data-key": "{key}",
+            "data-ticked": if ticked { "true" },
+            onclick: {
+                let here = here.clone();
+                move |_| press(shared, &here, in_trash, platform)
+            },
+            oncontextmenu: {
+                let subject = subject.clone();
+                move |event: MouseEvent| {
+                    event.prevent_default();
+                    let at = event.client_coordinates();
+                    shared.menu.set(Some((subject.clone(), Some((at.x, at.y)))));
+                }
+            },
+            input {
+                r#type: "checkbox",
+                "aria-label": "Select {item.name}",
+                checked: ticked,
+                onclick: move |event| event.stop_propagation(),
+                onchange: {
+                    let here = here.clone();
+                    move |_| toggle(shared, &here)
+                },
+            }
+            if tiles {
+                div { class: "picture",
+                    if let Some(local) = local() {
+                        Sign { local, name: item.name.clone() }
+                    } else {
+                        Thumbnail { here: here.clone() }
+                    }
+                }
+            } else {
+                Picture { icon: icon(&item) }
+            }
+            div { class: "name",
+                if let Some(href) = href {
+                    a { href, target: "_blank", rel: "noreferrer noopener", "{item.name}" }
+                } else {
+                    button { r#type: "button", "{item.name}" }
+                }
+                if !item.verified {
+                    span { class: "badge", "Maker not proven" }
+                }
+                if !tiles {
+                    span { class: "quiet near", "{below}" }
+                }
+            }
+            if !tiles {
+                if let Some(account) = account {
+                    span { class: "quiet far", "{account}" }
+                }
+                if let Some(local) = local() {
+                    div { class: "far wide", Sign { local, name: item.name.clone() } }
+                } else {
+                    span { class: "quiet far", "{day}" }
+                    span { class: "quiet far", "{size}" }
+                }
+            }
+            Dots { subject: subject.clone(), name: item.name.clone() }
         }
     }
 }
 
+/// The button with three dots, which opens the menu.
 #[component]
-fn Tile(here: Here, in_trash: bool) -> Element {
-    let shared = Shared::use_it();
-    let current = shared
-        .picked
-        .read()
-        .iter()
-        .any(|one| one.key() == here.key());
-    let name = here.item.name.clone();
-    let about = about(&here.item);
-    let (ticked, clicked) = (here.clone(), here.clone());
+pub fn Dots(subject: Subject, name: String) -> Element {
+    let mut shared = Shared::use_it();
     rsx! {
-        button {
-            r#type: "button",
-            "aria-label": "{name}",
-            "aria-current": if current { "true" },
-            onclick: move |_| click(shared, &clicked, in_trash),
-            span { class: "picture", Thumbnail { here } }
-            strong { "{name}" }
-            span { class: "quiet", "{about}" }
+        Button {
+            label: "More",
+            about: "for {name}",
+            look: Look::Bare,
+            icon: Icon::Dots,
+            icon_only: true,
+            expanded: has_menu(shared, &subject.key()),
+            onclick: move |()| shared.menu.set(Some((subject.clone(), None))),
         }
-        Tick { here: ticked }
+    }
+}
+
+/// Whether a file is on its way or on this computer.
+#[component]
+fn Sign(local: Local, name: String) -> Element {
+    let shared = Shared::use_it();
+    match local {
+        Local::Open => rsx! {
+            span { class: "local",
+                Picture { icon: Icon::OnComputer }
+                "On this computer"
+            }
+        },
+        Local::Coming(id, percent) => rsx! {
+            span { class: "local",
+                Ring { percent }
+                "Downloading {percent}%"
+                Button {
+                    label: "Stop",
+                    about: "downloading {name}",
+                    look: Look::Bare,
+                    icon: Icon::Close,
+                    icon_only: true,
+                    onclick: move |()| {
+                        if let Some(ready) = shared.ready.peek().as_ref() {
+                            ready.transfers.cancel(id);
+                        }
+                    },
+                }
+            }
+        },
+    }
+}
+
+/// A ring that fills. The words beside it say the same.
+#[component]
+fn Ring(percent: u8) -> Element {
+    rsx! {
+        svg { class: "icon ring", view_box: "0 0 24 24", "aria-hidden": "true",
+            circle { cx: "12", cy: "12", r: "9" }
+            circle { cx: "12", cy: "12", r: "9", "pathLength": "100", stroke_dasharray: "{percent} 100" }
+        }
     }
 }
 
@@ -444,6 +669,7 @@ fn data_url(bytes: &[u8]) -> Option<String> {
 #[component]
 fn InvitationCard(account: AccountInfo, invitation: Invitation) -> Element {
     let shared = Shared::use_it();
+    let to = account.title();
     let answer = move |accept: bool| {
         let (account, id) = (account.id.clone(), invitation.id.clone());
         let done = if accept { "Accepted." } else { "Declined." };
@@ -461,7 +687,7 @@ fn InvitationCard(account: AccountInfo, invitation: Invitation) -> Element {
     rsx! {
         div { class: "page",
             Card { title: "Invitation: {invitation.name}", weight: Weight::Strong,
-                p { "{invitation.from} shares this {what} with you. You can {crate::described::role(invitation.role)} it." }
+                p { "{invitation.from} shares this {what} with you. You can {crate::described::role(invitation.role)} it. It was sent to {to}." }
                 if !invitation.verified {
                     p { strong { "Drive could not prove that it is from them." } }
                 }
@@ -516,13 +742,14 @@ mod tests {
 
     #[test]
     fn items_say_what_they_are() {
-        let mut file = item("a.txt", Kind::File);
-        assert_eq!(about(&file), "1 byte");
-        file.size = None;
-        file.shared = true;
-        assert_eq!(about(&file), "File. Shared");
-        assert_eq!(about(&item("a", Kind::Folder)), "Folder");
-        assert_eq!(about(&item("a", Kind::Document)), "Document");
-        assert_eq!(about(&item("a", Kind::Spreadsheet)), "Spreadsheet");
+        for (name, of, said) in [
+            ("a.txt", Kind::File, "Text"),
+            ("a.pdf", Kind::File, "PDF"),
+            ("a.bin", Kind::File, "File"),
+            ("a", Kind::Folder, "Folder"),
+            ("a", Kind::Document, "Document at the service"),
+        ] {
+            assert_eq!(kind(&item(name, of)), said);
+        }
     }
 }

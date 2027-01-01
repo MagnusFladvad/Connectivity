@@ -14,7 +14,9 @@ use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 use chromiumoxide::browser::{Browser, BrowserConfig};
-use chromiumoxide::cdp::browser_protocol::accessibility::{AxNode, QueryAxTreeParams};
+use chromiumoxide::cdp::browser_protocol::accessibility::{
+    AxNode, AxPropertyName, QueryAxTreeParams,
+};
 use chromiumoxide::cdp::browser_protocol::dom::{
     BackendNodeId, FocusParams, GetBoxModelParams, GetDocumentParams, ResolveNodeParams,
     ScrollIntoViewIfNeededParams, SetFileInputFilesParams,
@@ -23,7 +25,8 @@ use chromiumoxide::cdp::browser_protocol::emulation::{
     MediaFeature, SetDeviceMetricsOverrideParams, SetEmulatedMediaParams,
 };
 use chromiumoxide::cdp::browser_protocol::input::{
-    DispatchKeyEventParams, DispatchKeyEventType, InsertTextParams,
+    DispatchDragEventParams, DispatchDragEventType, DispatchKeyEventParams, DispatchKeyEventType,
+    DragData, DragDataItem, InsertTextParams,
 };
 use chromiumoxide::cdp::browser_protocol::page::{
     CaptureScreenshotFormat, CaptureScreenshotParams,
@@ -34,6 +37,14 @@ use chromiumoxide::layout::Point;
 use futures_util::StreamExt;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, Command};
+
+/// Whether something is there but can't be used now.
+fn is_off(node: &AxNode) -> bool {
+    let properties = node.properties.iter().flatten();
+    properties
+        .filter(|one| one.name == AxPropertyName::Disabled)
+        .any(|one| one.value.value == Some(true.into()))
+}
 
 /// How long something may take to appear. Longer than the calls to a service
 /// that can't be reached are tried, and than Proton takes to bring back an older
@@ -322,8 +333,31 @@ impl Page {
     ///
     /// # Panics
     ///
-    /// If it isn't there or has no place on the screen.
+    /// If it isn't there, stays off or has no place on the screen.
     pub async fn click(&self, role: &str, name: &str) {
+        let start = Instant::now();
+        // Some can't be used until a service has answered.
+        while self.nodes(role, Some(name)).await.iter().any(is_off) {
+            assert!(start.elapsed() < PATIENCE, "{role} \"{name}\" stays off");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        self.click_middle(role, name).await;
+    }
+
+    /// Clicks something that can't be used now, to see that nothing happens.
+    ///
+    /// # Panics
+    ///
+    /// If it isn't there, or can be used.
+    pub async fn click_while_off(&self, role: &str, name: &str) {
+        self.see(role, name).await;
+        let is_off = self.nodes(role, Some(name)).await.iter().any(is_off);
+        assert!(is_off, "{role} \"{name}\" can be used");
+        self.click_middle(role, name).await;
+    }
+
+    /// Clicks in the middle of something, once it stays in its place.
+    async fn click_middle(&self, role: &str, name: &str) {
         self.ask(include_str!("events.js")).await;
         let start = Instant::now();
         let mut point = self.middle(role, name).await;
@@ -466,6 +500,44 @@ impl Page {
             .build();
         let choose = choose.expect("a file is named");
         self.tab.execute(choose).await.expect("the file is chosen");
+    }
+
+    /// Drags files and folders over the middle of the page, as from another
+    /// program. They are not let go.
+    ///
+    /// # Panics
+    ///
+    /// If the browser refuses.
+    pub async fn drag(&self, files: &[&Path]) {
+        for kind in [
+            DispatchDragEventType::DragEnter,
+            DispatchDragEventType::DragOver,
+        ] {
+            self.dragged(kind, files).await;
+        }
+    }
+
+    /// Drags files and folders into the page, and lets go of them.
+    ///
+    /// # Panics
+    ///
+    /// If the browser refuses.
+    pub async fn drop_in(&self, files: &[&Path]) {
+        self.drag(files).await;
+        self.dragged(DispatchDragEventType::Drop, files).await;
+    }
+
+    async fn dragged(&self, kind: DispatchDragEventType, files: &[&Path]) {
+        let files = files.iter().map(|file| file.to_string_lossy().into_owned());
+        let data = DragData {
+            // The browser wants a list, and an empty one is left out.
+            items: vec![DragDataItem::new("text/plain", "")],
+            files: Some(files.collect()),
+            // Copying.
+            drag_operations_mask: 1,
+        };
+        let event = DispatchDragEventParams::new(kind, 700.0, 400.0, data);
+        self.tab.execute(event).await.expect("it is dragged");
     }
 
     /// Presses a key: `Enter`, `Escape`, `Tab` or `Space`.

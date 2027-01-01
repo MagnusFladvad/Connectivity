@@ -14,6 +14,7 @@ const TESTS: &str = concat!(
     include_str!("live_terminal.rs"),
     include_str!("live_window.rs"),
     include_str!("offline.rs"),
+    include_str!("../src/ui/layout.rs"),
 );
 
 const RECEIVES: &str = "the receiver is a real account that the app must not look into";
@@ -33,23 +34,11 @@ const UNTESTED: &[(&str, &str)] = &[
     ("Decline", RECEIVES),
     ("Leave", RECEIVES),
     ("Leave shared item", RECEIVES),
-    ("Save a copy", RECEIVES),
-    (
-        "Empty the trash of {account.name}",
-        "it would delete what others left there",
-    ),
-    (
-        "New document or spreadsheet, in the browser",
-        "it is a link to Proton's page",
-    ),
-    (
-        "Upload files and folders",
-        "it is the button \"Upload\" once more",
-    ),
     (
         "Show more ({more} left)",
         "it needs more files than is fair to ask Proton to make",
     ),
+    ("Go back", "it shows only when a page can't be read"),
     ("Sending…", "it shows only for a moment"),
 ];
 
@@ -116,15 +105,23 @@ fn every_control_is_used() {
         include_str!("../src/ui/dialogs.rs"),
         include_str!("../src/ui/listing.rs"),
         include_str!("../src/ui/manage.rs"),
+        include_str!("../src/ui/menu.rs"),
         include_str!("../src/ui/mod.rs"),
         include_str!("../src/ui/share.rs"),
+        include_str!("../src/ui/upload.rs"),
     );
     // One name for each `label:`, or two for `if … { "…" } else { "…" }`.
     let mut names: Vec<String> = Vec::new();
     for label in pages.split("label: ").skip(1) {
         let line = label.lines().next().unwrap_or_default();
         if let Some(rest) = line.strip_prefix('"') {
-            names.extend(rest.split('"').next().map(ToOwned::to_owned));
+            let mut name = rest.split('"').next().unwrap_or_default().to_owned();
+            // A button that says more to screen readers has that in its name.
+            let button = label.split("onclick").next().unwrap_or_default();
+            if let Some((_, about)) = button.split_once("about: \"") {
+                name = format!("{name} {}", about.split('"').next().unwrap_or_default());
+            }
+            names.push(name);
         } else if line.starts_with("if ") {
             names.extend(line.split('"').skip(1).step_by(2).map(ToOwned::to_owned));
         }

@@ -35,7 +35,7 @@ pub(crate) fn account(name: &str) -> AccountInfo {
         in_combined: true,
         ways: Way::ALL.to_vec(),
         apps: Vec::new(),
-        default_for: Vec::new(),
+        default_for: [],
         notify: true,
     }
 }

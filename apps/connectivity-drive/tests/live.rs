@@ -79,10 +79,20 @@ async fn search_finds_and_keeps_up() {
             let found = hub.view(&View::Search(text)).await.expect("searches").found;
             found.into_iter().map(|(_, item)| item.name).collect()
         };
+        // The first search reads every name, and tells how far it is. It goes
+        // on when nobody waits for it any more.
+        assert_eq!(s.files.names_read(), None);
+        let given_up = tokio::time::timeout(Duration::from_secs(5), find(&s.hub, word.clone()));
+        if given_up.await.is_err() {
+            let before = s.files.names_read().expect("it goes on");
+            tokio::time::sleep(Duration::from_secs(15)).await;
+            assert!(s.hub.names_read().is_none_or(|now| now > before));
+        }
         assert_eq!(
             find(&s.hub, format!("{word} old")).await,
             [format!("Old {word}.txt")]
         );
+        assert_eq!(s.files.names_read(), None);
         // A change made here is seen, as soon as Proton tells about it.
         s.files
             .rename(&file.id, &format!("New {word}.txt"))

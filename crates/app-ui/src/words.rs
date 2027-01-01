@@ -10,6 +10,14 @@ pub fn time(unix: impl TryInto<i64>) -> String {
         .unwrap_or_default()
 }
 
+/// The same with the seconds, where a minute isn't enough to tell two apart.
+#[must_use]
+pub fn time_with_seconds(unix: impl TryInto<i64>) -> String {
+    local(unix)
+        .map(|time| time.format("%Y-%m-%d %H:%M:%S").to_string())
+        .unwrap_or_default()
+}
+
 /// The day of a time (Unix) in the user's time zone.
 #[must_use]
 pub fn day(unix: impl TryInto<i64>) -> String {

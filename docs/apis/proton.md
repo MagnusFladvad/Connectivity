@@ -205,7 +205,9 @@ A card has `Type`, `Data` and `Signature`. Sending a mail to a new address also 
 | `calendar/v1/{id}/modelevents/latest`, `calendar/v1/{id}/modelevents/{id}` | Change feed per calendar |
 | PUT `calendar/v1/{id}/events/sync` | Create, edit and delete events |
 | DELETE `calendar/v1/{id}` | Delete a calendar, or stop following a link. It needs the scope `locked`, which a session has for about a minute after the password (it worked after 45 seconds, and was refused after 83 with 403, code 9101). Tested 2026-12-26 |
-| DELETE `calendar/v1/{id}/managed` | Take a calendar of holidays away |
+| DELETE `calendar/v1/{id}/managed` | Take a calendar of holidays away. Proton's web code says that this needs no password |
+| POST `calendar/v1` with a `URL` | Follow a link. Proton ignores the `Name`: first the calendar is named after the link, and after the file's own name once Proton has read it. A `PUT` on the member sets another name, which was still there after Proton had read the events. Tested 2027-01-01 |
+| `calendar/v1/{id}/subscription` | When Proton last read a followed link, and how that went |
 | POST `mail/v4/messages/send/direct` | Invite the people of an event, and tell them about changes, by email with a calendar file. Proton's servers don't do that by themselves. Tested 2027-01-01 with an address at Proton and one elsewhere |
 | PUT `calendar/v1/{id}/events/{event}/attendees/{attendee}` | Answer an invitation: yes, maybe or no. Proton tells nobody, so our client sends the answer by email too. Tested 2027-01-01 with an invitation from Gmail: Google Calendar showed the answer |
 

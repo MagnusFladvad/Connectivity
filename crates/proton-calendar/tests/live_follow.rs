@@ -70,7 +70,7 @@ async fn a_followed_calendar_keeps_the_name_it_was_given() {
     let renamed = calendars.change_calendar(&id, &again).await;
     let second = watch(&id, "after a new name", 2).await;
     match calendars.delete_calendar(&id).await {
-        Ok(()) => println!("ANSWER it is deleted, without the password"),
+        Ok(()) => println!("ANSWER it is deleted"),
         Err(error) => println!("ANSWER it can't be deleted now, and is left: {error:?}"),
     }
     renamed.expect("takes a new name");

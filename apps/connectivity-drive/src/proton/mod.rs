@@ -1,5 +1,8 @@
 //! Proton Drive as a [`DriveService`].
 
+mod index;
+mod problem;
+
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -10,13 +13,16 @@ use proton_auth::AccountKeys;
 use proton_drive::{Drive, DriveError, FileContent, Letter, Node, SharedWithMe};
 use tokio::io::{AsyncRead, AsyncWrite};
 
+use self::index::Index;
 use crate::Problem;
-use crate::index::{Index, fits};
+use crate::search::fits;
 use crate::service::{
     Access, Computer, Content, DriveService, Each, Invitation, Invite, Item, ItemId, Kind,
     LinkSettings, Person, PublicLink, Role, SavedLink, Sharing, Storage, Version,
 };
 
+/// The page with an account's files.
+pub(crate) const WEBSITE: &str = "https://drive.proton.me/";
 /// The scope of the account's own files. Shared items have their share's ID.
 const MINE: &str = "my";
 /// How many recent files are shown.
@@ -28,7 +34,7 @@ const FOUND: usize = 200;
 pub struct Proton {
     mine: Arc<Drive>,
     shared: Mutex<HashMap<String, Arc<Drive>>>,
-    index: Index,
+    index: Arc<Index>,
 }
 
 impl Proton {
@@ -43,7 +49,7 @@ impl Proton {
         Ok(Self {
             mine: Arc::new(Drive::open(api, keys, client_uid).await?),
             shared: Mutex::default(),
-            index: Index::new(index_file),
+            index: Arc::new(Index::new(index_file)),
         })
     }
 
@@ -632,7 +638,7 @@ impl DriveService for Proton {
         if words.is_empty() {
             return Ok(Vec::new());
         }
-        let found = self.index.read(&self.mine, |nodes| {
+        let found = self.index.read(&self.mine, move |nodes| {
             let mut found: Vec<(u8, Node)> = nodes
                 .filter_map(|node| Some((fits(&node.name, &words)?, node.clone())))
                 .collect();
@@ -653,6 +659,10 @@ impl DriveService for Proton {
             files.into_iter().take(RECENT).cloned().collect()
         });
         Ok(items(recent.await?, MINE))
+    }
+
+    fn names_read(&self) -> Option<usize> {
+        self.index.names_read()
     }
 
     fn web_page(&self, item: &Item) -> Option<String> {

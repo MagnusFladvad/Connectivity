@@ -129,13 +129,6 @@ enum Command {
         /// Whether it may
         allowed: Switch,
     },
-    /// Choose the account an app uses for new things
-    Default {
-        /// The app
-        app: AppName,
-        /// The account's name, address or ID
-        account: String,
-    },
     /// Show an account in views of several accounts together, or not
     Combined {
         /// The account's name, address or ID
@@ -237,11 +230,6 @@ pub async fn run(arguments: Arguments) -> Outcome {
             let allowed = matches!(allowed, Switch::On);
             accounts
                 .set_access(&find(&account).await?.id, app.into(), allowed)
-                .await?;
-        }
-        Command::Default { app, account } => {
-            accounts
-                .set_default(app.into(), &find(&account).await?.id)
                 .await?;
         }
         Command::Combined { account, shown } => {

@@ -1,15 +1,14 @@
-//! Who can open an item (sketch drive-2).
+//! Who can open an item.
 
-use accounts_client::AccountId;
-use app_ui::parts::{Button, Card, Choice, Look, Switch, TextField, Weight};
+use app_ui::parts::{Button, Card, Choice, Dialog, Look, Switch, TextField, Weight};
 use app_ui::words;
 use dioxus::prelude::*;
 
+use super::dialogs::close;
 use super::load::use_loaded;
-use super::{Here, Question, Shared, send};
-use crate::{
-    Access, Invite, ItemId, LinkSettings, Person, Problem, PublicLink, Role, Sharing, described,
-};
+use super::manage::waiting;
+use super::{Here, Problems, Question, Shared, send};
+use crate::{Access, Invite, LinkSettings, Person, PublicLink, Role, Sharing, described};
 
 fn roles() -> Vec<(String, String)> {
     [("view", "View"), ("edit", "Edit")]
@@ -25,51 +24,30 @@ fn role(value: &str) -> Role {
     }
 }
 
+/// Who can open an item, in a dialog.
 #[component]
-pub fn SharePage(account: AccountId, item: ItemId) -> Element {
+pub fn SharePage(here: Here) -> Element {
     let shared = Shared::use_it();
-    let read = use_loaded(move |ready| {
-        let (account, item) = (account.clone(), item.clone());
-        async move {
-            let info = ready.hub.find_account(&account.0).await?;
-            let files = ready.hub.files(&account).await?;
-            let (item, sharing) = futures_util::join!(files.item(&item), files.sharing(&item));
-            Ok::<_, Problem>((
-                Here {
-                    account: info,
-                    item: item?,
-                },
-                sharing?,
-            ))
+    let read = use_loaded({
+        let here = here.clone();
+        move |ready| {
+            let (account, id) = (here.account.id.clone(), here.item.id.clone());
+            async move { ready.hub.files(&account).await?.sharing(&id).await }
         }
     });
     let answer = read.read();
-    let (here, sharing) = match &*answer {
-        None => {
-            return rsx! {
-                div { class: "page", role: "status", p { "Loading…" } }
-            };
-        }
-        Some(Err(problem)) => {
-            return rsx! {
-                div { class: "page", role: "alert",
-                    Card { title: "Can't show this", weight: Weight::Danger,
-                        p { "{problem}" }
-                        div { class: "buttons",
-                            Button { label: "Try again", onclick: move |()| shared.refresh() }
-                            Button { label: "Go back", onclick: move |()| shared.back() }
-                        }
-                    }
-                }
-            };
-        }
-        Some(Ok((here, sharing))) => (here.clone(), sharing.clone()),
-    };
-    let is_shared = !sharing.people.is_empty() || sharing.link.is_some();
+    let sharing = answer
+        .as_ref()
+        .and_then(|answer| answer.as_ref().ok())
+        .cloned();
+    let is_shared = sharing
+        .as_ref()
+        .is_some_and(|sharing| !sharing.people.is_empty() || sharing.link.is_some());
     rsx! {
-        div { class: "page",
-            div { class: "heading",
-                h2 { "Share {here.item.name}" }
+        Dialog {
+            title: "Share {here.item.name}",
+            onclose: move |()| close(shared),
+            actions: rsx! {
                 if is_shared {
                     Button {
                         label: "Stop sharing",
@@ -80,15 +58,19 @@ pub fn SharePage(account: AccountId, item: ItemId) -> Element {
                         },
                     }
                 }
-                Button { label: "Go back", onclick: move |()| shared.back() }
-            }
-            p { "From " span { class: "badge", "{here.account.name}" } }
-            div { class: "cards",
-                div { class: "stack",
-                    InviteCard { here: here.clone() }
-                    People { here: here.clone(), sharing: sharing.clone() }
+                Button { label: "Close", onclick: move |()| close(shared) }
+            },
+            p { class: "quiet", "From {here.account.title()}" }
+            Problems {}
+            if let Some(sharing) = sharing {
+                People { here: here.clone(), sharing: sharing.clone() }
+                InviteCard { here: here.clone() }
+                // Another card once there is a link, or none any more.
+                for link in [sharing.link] {
+                    LinkCard { key: "{link.is_some()}", here: here.clone(), link }
                 }
-                LinkCard { key: "{sharing.link.is_some()}", here, link: sharing.link }
+            } else {
+                {waiting(answer.as_ref())}
             }
         }
     }
