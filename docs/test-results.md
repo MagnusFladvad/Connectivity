@@ -29,13 +29,15 @@ Proton showed no sign of a block or a limit in any of these runs.
 | `0fd67f5` | New versions of the libraries (oo7 0.7, zbus 6): the sign-in stored by the version before is read, renewed, and read again after a restart; Mail, Calendar and Drive get sessions; `connectivity` live | All passed, 7 of 7 live. One left out [1] |
 | `0fd67f5` | The notice on the desktop | Sent correctly to a stand-in for the desktop. Not seen in KDE itself |
 
-The five that failed in Drive at `d8d85cd`. The causes are not proven yet:
+The five that failed in Drive at `d8d85cd`, and why. All are corrected in `d861d97`, which has not run yet:
 
-- `a_computer_is_renamed_and_removed_on_the_page`: the test waits for "Synced", and the page says "Not known when it synced".
-- `a_link_is_made`: the question "Stop sharing notes.txt?" did not open.
-- `the_trash_gives_back_and_deletes`: the new file was not in the list. The trash holds over 600 items, so it was probably further down than what the page had loaded.
-- `views_of_all_accounts_have_the_file`: "Recent" still said "Loading…" when the test gave up.
-- `the_window_opens_files_and_their_versions`: opening the old version gave the new text. Both versions were made in the same minute, and their buttons are named by the minute.
+- `a_computer_is_renamed_and_removed_on_the_page`: a fault in the test. Nothing has synced a computer that the test made, so "Not known when it synced" is right.
+- `a_link_is_made`: a fault in the app. A notice lay over the button "Stop sharing" for five seconds.
+- `the_trash_gives_back_and_deletes`: a fault in the app. The trash was sorted by name, not with the latest deleted first.
+- `views_of_all_accounts_have_the_file`: "Recent" reads every name the first time, which takes more than a minute on the test account, and it began again each time. Now it says how far it is, and goes on in the background.
+- `the_window_opens_files_and_their_versions`: a fault in the app. Two versions of the same minute had buttons with the same name.
+
+Found on the same day: with the service of `d861d97`, the apps from before it did not start ("missing field `default_for`"). The service now sends that field empty. Starting Calendar `de67b1d` with the corrected service has not been tried yet.
 
 [1] `a_sign_in_waits_for_approval_and_can_be_given_up`, because it begins a sign-in.
 
