@@ -7,11 +7,10 @@ use dioxus::prelude::*;
 
 use super::detail::Detail;
 use super::dialogs::Question;
-use super::load::use_loaded;
 use super::place_in_day::{columns, has_hours, is_on, place};
-use super::stand_ins::{Notice, TitleBar, Views};
 use super::{Failed, Shared, safe_color};
 use crate::{Shown, View, words};
+use app_ui::parts::{Notice, TitleBar, Views};
 
 /// How many events a day of the month shows before "more".
 const MOST: usize = 3;
@@ -34,7 +33,7 @@ pub(super) fn zones() -> impl Iterator<Item = Tz> {
 #[component]
 pub(super) fn CalendarPage() -> Element {
     let mut shared = Shared::use_it();
-    let loaded = use_loaded(move |hub| {
+    let loaded = shared.use_loaded(move |hub| {
         let starts = shared.settings.read().week_starts;
         let (first, last) = (shared.view)().days((shared.day)(), starts);
         let zone = shared.zone();

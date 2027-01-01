@@ -129,9 +129,9 @@ impl Hub {
             found.retain(|(_, one)| is_named(one, given));
         }
         match found.len() {
-            0 => Err(Problem::Other(format!("There is no calendar {given}."))),
+            0 => Err(Problem::other(format!("There is no calendar {given}."))),
             1 => Ok(found.swap_remove(0)),
-            _ => Err(Problem::Other(format!(
+            _ => Err(Problem::other(format!(
                 "Several calendars are called {given}. Use an id from the list of calendars."
             ))),
         }

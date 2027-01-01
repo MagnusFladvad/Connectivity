@@ -1,4 +1,5 @@
-//! Tests the apps' web pages in a real browser.
+//! Tests the apps' pages in a real browser, because nothing can press the
+//! buttons of a window ([`show`], [`Alone`]).
 //!
 //! Things are found by their role and name, as a screen reader finds them, so
 //! a control that has no name can't be tested without giving it one.
@@ -7,6 +8,8 @@
 //!
 //! The browser is Chromium or Chrome. `CONNECTIVITY_BROWSER` names another
 //! program file.
+
+mod show;
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -39,6 +42,8 @@ use futures_util::StreamExt;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, Command};
 
+pub use show::{Alone, show};
+
 /// Whether something is there but can't be used now.
 fn is_off(node: &AxNode) -> bool {
     let properties = node.properties.iter().flatten();
@@ -48,8 +53,8 @@ fn is_off(node: &AxNode) -> bool {
 }
 
 /// How long something may take to appear. Longer than the calls to a service
-/// that can't be reached are tried, and than Proton takes to bring back an older
-/// version of a file.
+/// that can't be reached are tried, and than a service takes to bring back an
+/// older version of a file.
 const PATIENCE: Duration = Duration::from_mins(1);
 
 /// Something that is held over a page: see [`Page::carry`].

@@ -12,11 +12,11 @@ use proton_auth::AccountKeys;
 use proton_calendar as theirs;
 use proton_calendar::{CalendarError, Calendars};
 
-use crate::problem::sentence;
 use crate::{
     Calendar, CalendarChange, CalendarId, CalendarService, Entry, EventId, Holidays, Imported,
     Kind, NewCalendar, Problem, Usual, UsualChange,
 };
+use app_core::sentence;
 
 /// An account's calendars at Proton.
 pub struct Proton {
@@ -310,55 +310,36 @@ impl From<CalendarError> for Problem {
             CalendarError::NoCalendar => Self::CalendarGone,
             CalendarError::NoEvent => Self::EventGone,
             CalendarError::ReadOnly => Self::ReadOnly,
-            CalendarError::NobodyInvited(reason) => Self::Other(format!(
+            CalendarError::NobodyInvited(reason) => Self::other(format!(
                 "The event is saved, but nobody was invited. Add the people again. {}",
                 Self::from(*reason)
             )),
-            CalendarError::ToldOnly(reason) => Self::Other(format!(
+            CalendarError::ToldOnly(reason) => Self::other(format!(
                 "The emails are sent, but the event was not saved. Look at it and try again. {}",
                 Self::from(*reason)
             )),
             CalendarError::Changed => Self::Changed,
-            CalendarError::Partly { done, all, reason } => Self::Other(format!(
+            CalendarError::Partly { done, all, reason } => Self::other(format!(
                 "{done} of {all} changes were made. Then: {}",
                 Self::from(*reason)
             )),
-            CalendarError::MovedPartly(reason) => Self::Other(format!(
+            CalendarError::MovedPartly(reason) => Self::other(format!(
                 "Only a part of the event was copied to the new calendar. \
                  The first one is still there as it was. {}",
                 Self::from(*reason)
             )),
-            CalendarError::StillThere(reason) => Self::Other(format!(
+            CalendarError::StillThere(reason) => Self::other(format!(
                 "The event is in the new calendar, but the first one is still there. {}",
                 Self::from(*reason)
             )),
-            other => Self::Other(sentence(&other)),
+            other => Self::other(sentence(&other)),
         }
     }
 }
 
 impl From<ApiError> for Problem {
     fn from(error: ApiError) -> Self {
-        match error {
-            _ if error.is_offline() => Self::Offline("Proton"),
-            ApiError::Stopped(refusal) => Self::Account(refusal.to_string()),
-            ApiError::LoginRequired => Self::Account(sentence(&error)),
-            // The time after the password ended meanwhile (docs/apis/proton.md).
-            _ if error.needs_password() => Self::Other(
-                "Proton wants your password for this. Try again, and Calendar asks for it."
-                    .to_owned(),
-            ),
-            _ if error.is_wrong_password() => {
-                Self::Other("That password is not right. Nothing was changed.".to_owned())
-            }
-            _ if error.is_human_check() => Self::Account(
-                "Proton wants to check that you are a person. Sign in to this account again in \
-                 Connectivity, where Proton asks you."
-                    .to_owned(),
-            ),
-            ApiError::Api { message, .. } => Self::Other(format!("Proton said: {message}")),
-            other => Self::Other(other.to_string()),
-        }
+        Self::Common(error.into())
     }
 }
 

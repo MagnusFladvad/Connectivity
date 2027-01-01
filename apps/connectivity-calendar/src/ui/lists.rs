@@ -7,10 +7,9 @@ use dioxus::prelude::*;
 
 use super::answers::Answers;
 use super::detail::Detail;
-use super::load::use_loaded;
-use super::stand_ins::{AccountTag, Notice, Row, TitleBar, letters};
 use super::{Failed, Shared, Swatch};
 use crate::{Problem, Shown, Together, words, written};
+use app_ui::parts::{AccountTag, Notice, Row, TitleBar, letters};
 
 /// What a list shows, or that it is still read.
 #[component]
@@ -87,7 +86,7 @@ fn InAccount(account: AccountInfo) -> Element {
 #[component]
 pub(super) fn Results(text: ReadSignal<String>) -> Element {
     let shared = Shared::use_it();
-    let loaded = use_loaded(move |hub| {
+    let loaded = shared.use_loaded(move |hub| {
         let (text, today, zone) = (text(), shared.today(), shared.zone());
         async move {
             // The next letter may follow.
@@ -103,7 +102,7 @@ pub(super) fn Results(text: ReadSignal<String>) -> Element {
 #[component]
 pub(super) fn Invitations() -> Element {
     let shared = Shared::use_it();
-    let loaded = use_loaded(move |hub| {
+    let loaded = shared.use_loaded(move |hub| {
         let (today, zone) = (shared.today(), shared.zone());
         async move { hub.invitations(today, zone).await }
     });

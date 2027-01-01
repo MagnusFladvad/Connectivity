@@ -1,11 +1,17 @@
 //! The parts pages are made of.
 
+mod lists;
+mod marks;
+
 use std::cell::Cell;
 use std::rc::Rc;
 
 use dioxus::prelude::*;
 
-use crate::Platform;
+use crate::{Platform, platform};
+
+pub use lists::{Folding, Notice, Row, Section, TitleBar, Views};
+pub use marks::{AccountTag, Mark, Status, StatusMark, letters};
 
 /// A picture beside words. It is hidden from screen readers: the words say it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,9 +23,11 @@ pub enum Icon {
     Check,
     Clock,
     Close,
+    Cloud,
     Computer,
     Copy,
     Details,
+    Done,
     Dots,
     Download,
     Edit,
@@ -27,15 +35,18 @@ pub enum Icon {
     File,
     Folder,
     Grid,
+    Hourglass,
     Image,
     List,
     Lock,
     Mail,
+    Menu,
     More,
     Move,
     Next,
     OnComputer,
     Pause,
+    Paused,
     Person,
     Play,
     Refresh,
@@ -59,9 +70,11 @@ impl Icon {
         Self::Check,
         Self::Clock,
         Self::Close,
+        Self::Cloud,
         Self::Computer,
         Self::Copy,
         Self::Details,
+        Self::Done,
         Self::Dots,
         Self::Download,
         Self::Edit,
@@ -69,15 +82,18 @@ impl Icon {
         Self::File,
         Self::Folder,
         Self::Grid,
+        Self::Hourglass,
         Self::Image,
         Self::List,
         Self::Lock,
         Self::Mail,
+        Self::Menu,
         Self::More,
         Self::Move,
         Self::Next,
         Self::OnComputer,
         Self::Pause,
+        Self::Paused,
         Self::Person,
         Self::Play,
         Self::Refresh,
@@ -101,9 +117,13 @@ impl Icon {
             Self::Check => "M5 12.5l4.5 4.5L19 7.5",
             Self::Clock => "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3.5 2",
             Self::Close => "M6 6l12 12M18 6L6 18",
+            Self::Cloud => {
+                "M7 18.5a4.3 4.3 0 0 1-.4-8.6A5.6 5.6 0 0 1 17.3 9a4.8 4.8 0 0 1-.3 9.5z"
+            }
             Self::Computer => "M4 5h16v11H4zM9 20h6M12 16v4",
             Self::Copy => "M9 9h11v11H9zM15 9V4H4v11h5",
             Self::Details => "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 7.6v.1",
+            Self::Done => "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM8 12.2l2.8 2.8L16 9.5",
             Self::Dots => "M12 5h.01M12 12h.01M12 19h.01",
             Self::Download => "M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14",
             Self::Edit => "M4 20l1-4L16 5l3 3L8 19zM14 7l3 3",
@@ -111,15 +131,18 @@ impl Icon {
             Self::File => "M6 3h8l4 4v14H6zM14 3v4h4",
             Self::Folder => "M3 6h6l2 2.5h10V19H3z",
             Self::Grid => "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
+            Self::Hourglass => "M7 4h10M7 20h10M8 4c0 5 8 6 8 8s-8 3-8 8M16 4c0 5-8 6-8 8s8 3 8 8",
             Self::Image => "M4 5h16v14H4zM4 16l5-5 4 4 2.5-2.5L20 17M15.5 9v.1",
             Self::List => "M9 6h11M9 12h11M9 18h11M4.5 6v.1M4.5 12v.1M4.5 18v.1",
             Self::Lock => "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
             Self::Mail => "M3 6h18v13H3zM3.5 7l8.5 6.5L20.5 7",
+            Self::Menu => "M4 7h16M4 12h16M4 17h16",
             Self::More => "M6 9.5l6 6 6-6",
             Self::Move => "M4 12h15M13.5 6.5L19 12l-5.5 5.5",
             Self::Next => "M9 5l7 7-7 7",
             Self::OnComputer => "M4 5h16v11H4zM2 20h20M9 10.5l2 2 4-4",
             Self::Pause => "M8 5v14M16 5v14",
+            Self::Paused => "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM10 9v6M14 9v6",
             Self::Person => "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4.5 20a7.5 7.5 0 0 1 15 0",
             Self::Play => "M8 5l11 7-11 7z",
             Self::Refresh => "M19 5v5h-5M5 19v-5h5M18.5 10A7 7 0 0 0 6 8M5.5 14A7 7 0 0 0 18 16",
@@ -224,6 +247,9 @@ pub fn Button(
     /// More about it, as a tooltip and for screen readers.
     #[props(default)]
     hint: Option<String>,
+    /// The page it opens is the one shown.
+    #[props(default)]
+    current: bool,
 ) -> Element {
     let mut itself = use_signal(|| None::<Rc<MountedData>>);
     let last_used = try_consume_context::<LastUsed>();
@@ -239,6 +265,7 @@ pub fn Button(
             title,
             "aria-label": name,
             "aria-disabled": if disabled { "true" },
+            "aria-current": if current { "page" },
             "aria-expanded": expanded.map(|is| if is { "true" } else { "false" }),
             onmounted: move |event| itself.set(Some(event.data())),
             onclick: move |event| {
@@ -255,7 +282,7 @@ pub fn Button(
                 Picture { icon }
             }
             if !icon_only {
-                "{label}"
+                span { "{label}" }
             }
         }
     }
@@ -332,9 +359,9 @@ pub fn Switch(
                 Picture { icon }
             }
             div { class: "what",
-                "{label}"
+                span { "{label}" }
                 if let Some(hint) = &hint {
-                    p { class: "quiet", "{hint}" }
+                    p { class: "hint", "{hint}" }
                 }
             }
             {children}
@@ -362,13 +389,21 @@ pub fn Line(
     /// The value.
     #[props(default)]
     value: Option<String>,
+    /// What it is for.
+    #[props(default)]
+    hint: Option<String>,
     /// A control, such as a button.
     #[props(default)]
     children: Element,
 ) -> Element {
     rsx! {
         div { class: "line",
-            div { class: "what", "{label}" }
+            div { class: "what",
+                span { "{label}" }
+                if let Some(hint) = &hint {
+                    p { class: "hint", "{hint}" }
+                }
+            }
             if let Some(value) = value {
                 div { class: "value", "{value}" }
             }
@@ -627,10 +662,11 @@ pub fn Choice(
     let name = about.map(|about| full_name(&label, Some(&about)));
     rsx! {
         div { class: "line",
-            label { class: "what", r#for: "{id}", "{label}" }
+            label { class: "what", r#for: "{id}",
+                span { "{label}" }
+            }
             select {
                 class: "input",
-                style: "width: auto; max-width: 60%",
                 id: "{id}",
                 "aria-label": name,
                 onchange: move |event| onchange.call(event.value()),
@@ -716,6 +752,17 @@ pub fn Announcement(
     }
 }
 
+/// Whether the side lies over the page, in a window too narrow for both.
+#[derive(Clone, Copy)]
+struct SideOpen(Signal<bool>);
+
+/// Puts the side away once the user has chosen something in it.
+fn close_side() {
+    if let Some(mut open) = try_consume_context::<SideOpen>() {
+        open.0.set(false);
+    }
+}
+
 /// An entry of the side.
 #[component]
 pub fn SideEntry(
@@ -728,12 +775,18 @@ pub fn SideEntry(
     /// A picture before the name.
     #[props(default)]
     icon: Option<Icon>,
+    /// An account's letters before the name, from [`letters`].
+    #[props(default)]
+    mark: Option<String>,
     /// A number after it.
     #[props(default)]
     count: Option<usize>,
     /// Under the name of an account: which service it is.
     #[props(default)]
     service: Option<String>,
+    /// What is after the name, such as a [`StatusMark`].
+    #[props(default)]
+    end: Option<Element>,
     /// What the page's script knows it by, if something can be let go over it.
     #[props(default)]
     into: Option<String>,
@@ -751,11 +804,18 @@ pub fn SideEntry(
                 }
             },
             button {
+                class: "entry",
                 r#type: "button",
                 "aria-current": if current { "page" },
-                onclick: move |_| onclick.call(()),
+                onclick: move |_| {
+                    close_side();
+                    onclick.call(());
+                },
                 if let Some(icon) = icon {
                     Picture { icon }
+                }
+                if let Some(letters) = mark {
+                    Mark { letters }
                 }
                 span { class: "grow",
                     "{label}"
@@ -764,8 +824,9 @@ pub fn SideEntry(
                         span { class: "service", "{service}" }
                     }
                 }
+                {end}
                 if let Some(count) = count {
-                    strong { "{count}" }
+                    strong { class: "count", "{count}" }
                 }
             }
         }
@@ -778,6 +839,9 @@ pub fn SideEntry(
 pub fn SideAccount(
     /// Its address or name.
     name: String,
+    /// Its letters, from [`letters`].
+    #[props(default)]
+    mark: Option<String>,
     /// The service it's at.
     service: String,
     /// Whether what is under it shows.
@@ -793,16 +857,32 @@ pub fn SideAccount(
     rsx! {
         section { class: "account", "aria-label": "{name} ({service})",
             button {
+                class: "entry",
                 r#type: "button",
                 "aria-expanded": if open { "true" } else { "false" },
                 onclick: move |_| ontoggle.call(()),
-                Picture { icon: Icon::Next }
+                if let Some(letters) = mark.clone() {
+                    Mark { letters }
+                } else {
+                    Picture { icon: Icon::Next }
+                }
                 span { class: "grow",
                     "{name}"
                     span { class: "service", "{service}" }
                 }
                 if let Some(badge) = badge {
                     span { class: "badge", "{badge}" }
+                }
+                if mark.is_some() {
+                    svg {
+                        class: "fold",
+                        view_box: "0 0 24 24",
+                        fill: "none",
+                        stroke: "currentColor",
+                        stroke_width: "1.8",
+                        "aria-hidden": "true",
+                        path { d: Icon::Next.path() }
+                    }
                 }
             }
             if open {
@@ -818,36 +898,82 @@ pub fn SideAccount(
 pub fn Frame(
     /// The app's name.
     title: String,
+    /// The app's picture beside its name. With it, the side folds away in a
+    /// narrow window.
+    #[props(default)]
+    icon: Option<Icon>,
     /// The search field.
     #[props(default)]
     search: Option<Element>,
-    /// Buttons for the top bar.
+    /// Buttons for the top bar: the app's main one, and the settings last.
     actions: Element,
     /// [`SideEntry`]s in `ul`s, with an `h2` above each further group.
     side: Element,
     /// A [`Dialog`].
     #[props(default)]
     dialog: Option<Element>,
+    /// What was just done, if anything ([`Message`]).
+    #[props(default)]
+    said: Option<String>,
     /// Which page it is, in any words. When they change, it is shown from its top.
     #[props(default)]
     place: String,
     /// The page.
     children: Element,
 ) -> Element {
-    use_context_provider(|| LastUsed(Signal::new(None)));
+    let mut last_used = use_context_provider(|| LastUsed(Signal::new(None)));
     use_context_provider(|| OpenMenu(Signal::new(None)));
+    let mut side_open = use_context_provider(|| SideOpen(Signal::new(false)));
+    let mut side_button = use_signal(|| None::<Rc<MountedData>>);
     use_future(crate::look::follow);
     let asking = dialog.is_some();
+    let is_open = (side_open.0)();
+    let unopened = platform::UNOPENED.read().clone();
     rsx! {
         div { class: "app", inert: if asking { "true" },
             header { class: "top",
-                h1 { "{title}" }
+                div { class: "brand",
+                    if let Some(icon) = icon {
+                        button {
+                            class: "button bare opens-side",
+                            r#type: "button",
+                            "aria-label": "Menu",
+                            "aria-controls": "side",
+                            "aria-expanded": if is_open { "true" } else { "false" },
+                            onmounted: move |event| side_button.set(Some(event.data())),
+                            onclick: move |_| {
+                                last_used.0.set(side_button());
+                                side_open.0.set(!is_open);
+                            },
+                            Picture { icon: Icon::Menu }
+                        }
+                        span { class: "sign",
+                            Picture { icon }
+                        }
+                    }
+                    h1 { "{title}" }
+                }
                 div { class: "rest",
                     {search}
                     div { class: "actions", {actions} }
                 }
             }
-            nav { class: "side", id: "side", "aria-label": "{title}", {side} }
+            nav {
+                class: if is_open { "side open" } else { "side" },
+                id: "side",
+                "aria-label": "{title}",
+                onkeydown: move |event| {
+                    if is_open && event.key() == Key::Escape {
+                        side_open.0.set(false);
+                        if let Some(button) = side_button.peek().clone() {
+                            spawn(async move {
+                                let _ = button.set_focus(true).await;
+                            });
+                        }
+                    }
+                },
+                {side}
+            }
             div {
                 class: "edge",
                 role: "separator",
@@ -862,10 +988,54 @@ pub fn Frame(
             }
             // Another page is another element, so that it starts at its top.
             for place in [place] {
-                main { key: "{place}", class: "body", {children.clone()} }
+                main { key: "{place}", class: "body",
+                    if let Some(page) = unopened.clone() {
+                        Unopened { page }
+                    }
+                    {children.clone()}
+                }
             }
         }
+        // Outside the page, which scrolls.
+        if let Some(text) = said {
+            Message { text }
+        }
         {dialog}
+    }
+}
+
+/// A page that no browser opened, and how to get there still.
+#[component]
+fn Unopened(page: String) -> Element {
+    rsx! {
+        Notice { title: "No browser opened", danger: true,
+            p { "Open this link yourself:" }
+            p { "{page}" }
+            div { class: "buttons",
+                Button {
+                    label: "Close",
+                    icon: Icon::Close,
+                    onclick: move |()| *platform::UNOPENED.write() = None,
+                }
+            }
+        }
+    }
+}
+
+/// What was just done, at the bottom of the window. Screen readers say it. It
+/// must be there all the time, empty until there is something to say, so a
+/// [`Frame`] has it.
+#[component]
+fn Message(
+    /// What to say.
+    text: String,
+) -> Element {
+    rsx! {
+        p { class: "message", role: "status",
+            if !text.is_empty() {
+                "{text}"
+            }
+        }
     }
 }
 

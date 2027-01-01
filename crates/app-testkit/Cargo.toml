@@ -10,10 +10,15 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+app-ui.workspace = true
+axum.workspace = true
 chromiumoxide.workspace = true
 futures-util.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["process", "io-util"] }
+
+[dev-dependencies]
+dioxus.workspace = true
 
 [lints]
 workspace = true

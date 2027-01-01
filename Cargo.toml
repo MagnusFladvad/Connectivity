@@ -71,6 +71,7 @@ zip = { version = "9.10.1", default-features = false }
 
 account-guard = { path = "crates/account-guard" }
 accounts-client = { path = "crates/accounts-client" }
+app-core = { path = "crates/app-core" }
 app-mcp = { path = "crates/app-mcp" }
 app-testkit = { path = "crates/app-testkit" }
 app-ui = { path = "crates/app-ui" }

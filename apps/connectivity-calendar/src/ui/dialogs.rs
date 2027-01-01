@@ -6,7 +6,6 @@ use calendar_data::{Role, Scope, Told};
 use dioxus::prelude::*;
 
 use super::edit::{Editing, calendar_options, value_of, writable};
-use super::load::use_loaded;
 use super::{Shared, send};
 use crate::{Calendar, CalendarChange, Event, NewCalendar, Problem, Shown, is_repeating, words};
 
@@ -343,7 +342,7 @@ fn Make(
         let first = account.as_ref().or(accounts.first());
         first.map_or_else(|| AccountId(String::new()), |one| one.id.clone())
     });
-    let known = use_loaded(move |hub| {
+    let known = shared.use_loaded(move |hub| {
         let id = chosen();
         async move {
             let service = hub.service(&id).await?;
@@ -468,7 +467,7 @@ fn Make(
 fn AddHolidays(account: AccountInfo) -> Element {
     let shared = Shared::use_it();
     let id = account.id.clone();
-    let known = use_loaded(move |hub| {
+    let known = shared.use_loaded(move |hub| {
         let id = id.clone();
         async move {
             let service = hub.service(&id).await?;
@@ -535,7 +534,7 @@ fn AddHolidays(account: AccountInfo) -> Element {
 fn EditCalendar(account: AccountInfo, calendar: Calendar) -> Element {
     let shared = Shared::use_it();
     let id = account.id.clone();
-    let colors = use_loaded(move |hub| {
+    let colors = shared.use_loaded(move |hub| {
         let id = id.clone();
         async move { Ok(hub.service(&id).await?.colors()) }
     });
@@ -609,7 +608,7 @@ fn DeleteCalendar(account: AccountInfo, calendar: Calendar) -> Element {
     let mut busy = use_signal(|| false);
     let asked = {
         let (account, id) = (account.id.clone(), calendar.id.clone());
-        use_loaded(move |hub| {
+        shared.use_loaded(move |hub| {
             let (account, id) = (account.clone(), id.clone());
             async move { hub.service(&account).await?.needs_password(&id).await }
         })
@@ -742,7 +741,7 @@ fn Import(account: AccountInfo, calendar: Calendar) -> Element {
                 let imported = async {
                     let text = send::chosen_file(FILE).await?;
                     let text =
-                        text.ok_or_else(|| Problem::Other("Choose a file first.".to_owned()))?;
+                        text.ok_or_else(|| Problem::other("Choose a file first.".to_owned()))?;
                     hub.service(&account).await?.import(&id, &text, zone).await
                 };
                 match imported.await {

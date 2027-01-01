@@ -435,7 +435,8 @@ pub enum Request {
         /// Whether to.
         on: bool,
     },
-    /// Tells the user when an account stops, or not.
+    /// Tells the user when an account stops, or not. Any app may, for the
+    /// accounts it can use.
     SetNotify {
         /// The account.
         account: AccountId,

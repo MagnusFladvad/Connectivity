@@ -31,7 +31,7 @@ use self::sign_in::SignIn;
 /// The app, for a window or a browser.
 #[must_use]
 pub fn program() -> Program {
-    Program::new("Connectivity", crate::APP_ID, Root)
+    Program::new("Connectivity", crate::APP_ID, Root).in_the_look_before()
 }
 
 /// What the page shows.
