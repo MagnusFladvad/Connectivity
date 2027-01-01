@@ -239,9 +239,10 @@ async fn several_files_are_used_together() {
         page.click("button", &s.folder.name).await;
         page.click("button", "Move here").await;
         // One of them has a name that is taken there.
-        page.read("1 of 2 did not work.").await;
+        page.read("something called a.txt").await;
         page.check("a move that half worked").await;
-        page.click("button", "Close this message").await;
+        page.click("button", "Skip").await;
+        page.read("a.txt is left out.").await;
         assert_eq!(s.names(letters).await, ["a.txt"]);
         page.click("button", &s.folder.name).await;
         in_order(&page, &["Letters", "a.txt", "b.txt"]).await;
@@ -593,6 +594,14 @@ async fn a_taken_name_is_asked_about() {
     .await;
 }
 
+/// How much of the only transfer on the page has arrived, in percent.
+async fn arrived(page: &Page) -> u32 {
+    let text = page.text().await;
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let percent = words.windows(2).find(|two| two[1].starts_with("percent"));
+    percent.and_then(|two| two[0].parse().ok()).unwrap_or(0)
+}
+
 /// Waits for the only transfer on the page as long as it gets further, however
 /// slow the line is.
 async fn uploaded(page: &Page, name: &str) {
@@ -639,6 +648,27 @@ async fn a_transfer_is_paused_on_the_page() {
         page.read("Cancelled").await;
         assert!(s.names(&s.folder.id).await.is_empty());
         page.click("button", "Try again").await;
+        // Paused on the way. What is being sent just then still arrives.
+        // The first parts take long on a slow line.
+        let since = Instant::now();
+        while arrived(&page).await == 0 {
+            assert!(since.elapsed() < Duration::from_mins(3), "nothing arrives");
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+        page.click("button", "Pause").await;
+        page.read("Paused at").await;
+        let (mut before, mut now) = (0, arrived(&page).await);
+        for _ in 0..6 {
+            tokio::time::sleep(Duration::from_secs(15)).await;
+            (before, now) = (now, arrived(&page).await);
+            if before == now {
+                break;
+            }
+        }
+        assert_eq!(before, now, "nothing more is sent");
+        println!("it was held at {now} percent");
+        assert!(now < 99, "it was sent before it could be held");
+        page.click("button", "Go on").await;
         uploaded(&page, "big.bin").await;
         assert_eq!(s.names(&s.folder.id).await, ["big.bin"]);
         page.click("button", "Clear finished").await;

@@ -19,6 +19,7 @@ fn content(data: &[u8]) -> FileContent<&[u8]> {
         reader: data,
         size: data.len() as u64,
         modified: UNIX_EPOCH + Duration::from_secs(1_761_136_496),
+        way: None,
     }
 }
 

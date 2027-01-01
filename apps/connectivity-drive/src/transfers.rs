@@ -17,7 +17,7 @@ use tokio::task::AbortHandle;
 
 use crate::files::{free_path, local_name, numbered};
 use crate::opened::{Opened, Opener};
-use crate::{Content, DriveService, Hub, Item, ItemId, Kind, Problem};
+use crate::{Content, DriveService, Hub, Item, ItemId, Kind, OnItsWay, Problem};
 
 /// How many transfers run at once. The account's own limits come on top.
 const AT_ONCE: usize = 3;
@@ -266,23 +266,44 @@ impl Meter {
     }
 }
 
-struct Metered<T> {
+/// Counts what the service has received of one file: it is read much faster
+/// than it is sent.
+struct Sending {
+    meter: Arc<Meter>,
+    received: AtomicU64,
+}
+
+impl OnItsWay for Sending {
+    fn poll_may_go(&self, cx: &mut Context<'_>) -> Poll<()> {
+        self.meter.poll(cx)
+    }
+
+    fn received(&self, bytes: u64) {
+        self.received.fetch_add(bytes, Ordering::Relaxed);
+        self.meter.add(usize::try_from(bytes).unwrap_or(0));
+    }
+}
+
+/// Holds a file back while paused.
+struct Held<T> {
     inner: T,
     meter: Arc<Meter>,
 }
 
-impl<T: AsyncRead + Unpin> AsyncRead for Metered<T> {
+impl<T: AsyncRead + Unpin> AsyncRead for Held<T> {
     fn poll_read(
         mut self: Pin<&mut Self>,
         cx: &mut Context<'_>,
         buf: &mut ReadBuf<'_>,
     ) -> Poll<std::io::Result<()>> {
         std::task::ready!(self.meter.poll(cx));
-        let before = buf.filled().len();
-        std::task::ready!(Pin::new(&mut self.inner).poll_read(cx, buf))?;
-        self.meter.add(buf.filled().len() - before);
-        Poll::Ready(Ok(()))
+        Pin::new(&mut self.inner).poll_read(cx, buf)
     }
+}
+
+struct Metered<T> {
+    inner: T,
+    meter: Arc<Meter>,
 }
 
 impl<T: AsyncWrite + Unpin> AsyncWrite for Metered<T> {
@@ -631,10 +652,29 @@ struct Source {
     from: From,
     size: u64,
     modified: SystemTime,
-    meter: Arc<Meter>,
+    sending: Arc<Sending>,
 }
 
 impl Source {
+    fn new(from: From, size: u64, modified: SystemTime, meter: &Arc<Meter>) -> Self {
+        let sending = Arc::new(Sending {
+            meter: Arc::clone(meter),
+            received: AtomicU64::new(0),
+        });
+        Self {
+            from,
+            size,
+            modified,
+            sending,
+        }
+    }
+
+    /// Counts what the service didn't tell of, once all of it is there.
+    fn is_there(&self) {
+        let told = self.sending.received.load(Ordering::Relaxed);
+        self.sending.received(self.size.saturating_sub(told));
+    }
+
     async fn content(&self) -> Result<Content, Problem> {
         let file = match &self.from {
             From::Path(path) => tokio::fs::File::open(path).await?,
@@ -645,12 +685,13 @@ impl Source {
             }
         };
         Ok(Content {
-            reader: Box::new(Metered {
+            reader: Box::new(Held {
                 inner: file,
-                meter: Arc::clone(&self.meter),
+                meter: Arc::clone(&self.sending.meter),
             }),
             size: self.size,
             modified: self.modified,
+            way: Some(Arc::clone(&self.sending) as _),
         })
     }
 }
@@ -871,12 +912,8 @@ impl Work {
             self.meter.add(usize::try_from(found.len()).unwrap_or(0));
             return Ok(());
         }
-        let source = Source {
-            from: From::Path(from.to_owned()),
-            size: found.len(),
-            modified: found.modified()?,
-            meter: Arc::clone(&self.meter),
-        };
+        let path = From::Path(from.to_owned());
+        let source = Source::new(path, found.len(), found.modified()?, &self.meter);
         if put(files, folder, &name, if_taken, &source).await? {
             let file = (from.to_owned(), source.size, source.modified);
             lock(&self.arrived).files.push(file);
@@ -1178,12 +1215,7 @@ impl Work {
         let size = file.metadata()?.len();
         let changed = u64::try_from(item.changed).unwrap_or(0);
         let modified = UNIX_EPOCH + Duration::from_secs(changed);
-        let source = Source {
-            from: From::Open(file),
-            size,
-            modified,
-            meter: Arc::clone(&self.meter),
-        };
+        let source = Source::new(From::Open(file), size, modified, &self.meter);
         put(to, folder, &item.name, if_taken, &source).await
     }
 }
@@ -1364,6 +1396,7 @@ async fn put(
             files.upload(folder, name, source.content().await?).await?;
         }
     }
+    source.is_there();
     Ok(true)
 }
 
@@ -1489,6 +1522,7 @@ mod tests {
             reader: Box::new(std::io::Cursor::new(text.as_bytes().to_vec())),
             size: text.len() as u64,
             modified: UNIX_EPOCH,
+            way: None,
         };
         files.upload(folder, name, content).await.expect("adds")
     }
@@ -1615,6 +1649,33 @@ mod tests {
         assert_eq!(over.status, Status::Done);
         assert_eq!(read("b.txt"), "new b");
         assert!(files.left_trash.lock().expect("is free").contains(&b.id));
+    }
+
+    #[tokio::test]
+    async fn an_upload_is_as_far_as_the_service_has_it() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let slow = folder.path().join("slow.bin");
+        std::fs::write(&slow, [1; 400]).expect("writes");
+        let (transfers, files) = plain(folder.path());
+        let mut changed = transfers.watch();
+        let id = transfers.start(up(&slow, &files.top(), IfTaken::Ask));
+        while transfers.list()[0].done == 0 {
+            changed.changed().await.expect("goes on");
+        }
+        transfers.pause(id, true);
+        let held = transfers.list()[0].clone();
+        assert!(held.done < 400 && held.percent() < 99, "{held:?}");
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(transfers.list()[0].done, held.done);
+        transfers.pause(id, false);
+        let over = transfers.wait(id).await.expect("is there");
+        assert_eq!((over.status, over.done), (Status::Done, 400));
+        // A service that doesn't tell: all at once, when it is there.
+        let quick = folder.path().join("quick.bin");
+        std::fs::write(&quick, [1; 400]).expect("writes");
+        let id = transfers.start(up(&quick, &files.top(), IfTaken::Ask));
+        let over = transfers.wait(id).await.expect("is there");
+        assert_eq!((over.status, over.done), (Status::Done, 400));
     }
 
     #[tokio::test]

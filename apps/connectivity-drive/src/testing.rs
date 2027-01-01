@@ -256,6 +256,14 @@ impl DriveService for Samples {
         self.is_free(folder, name).await?;
         let mut bytes = Vec::new();
         content.reader.read_to_end(&mut bytes).await?;
+        // One that is sent in four parts, after all of it is read.
+        if let Some(way) = content.way.filter(|_| name.starts_with("slow")) {
+            for _ in 0..4 {
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                std::future::poll_fn(|cx| way.poll_may_go(cx)).await;
+                way.received(content.size / 4);
+            }
+        }
         let changed = content.modified.duration_since(UNIX_EPOCH);
         let changed = changed.map_or(0, |time| time.as_secs().cast_signed());
         Ok(self.add(folder, name, Kind::File, bytes, changed))

@@ -424,6 +424,7 @@ async fn with_files(setup: &Setup) -> (Page, Arc<dyn crate::DriveService>) {
             reader: Box::new(name.as_bytes()),
             size: name.len() as u64,
             modified: std::time::UNIX_EPOCH,
+            way: None,
         };
         files.upload(&work, name, content).await.expect("adds");
     }

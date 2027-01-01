@@ -30,5 +30,5 @@ pub use proton_crypto::Verification;
 pub use sharing::{
     Access, Letter, LinkSettings, Person, ReceivedInvitation, SavedLink, SharedLink, Sharing,
 };
-pub use upload::{BLOCK_SIZE, FileContent};
+pub use upload::{BLOCK_SIZE, FileContent, OnItsWay};
 pub use versions::Version;

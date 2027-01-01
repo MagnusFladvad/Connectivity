@@ -725,6 +725,7 @@ mod tests {
             reader: Box::new(std::io::Cursor::new(name.as_bytes().to_vec())),
             size: name.len() as u64,
             modified: UNIX_EPOCH,
+            way: None,
         };
         files.upload(folder, name, content).await.expect("adds")
     }
