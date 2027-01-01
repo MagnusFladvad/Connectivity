@@ -14,7 +14,7 @@ Each crate says at the top of its `lib.rs` what it is for. In short:
 | Part | Crates |
 | --- | --- |
 | For every service | `account-guard`, `accounts-client` |
-| For every app | `app-ui`, `app-mcp`, `app-testkit`. Planned: `app-core`, `app-run` |
+| For every app | `app-ui`, `app-mcp`, `app-testkit`. Planned: `app-core` |
 | Proton | `proton-api` (calls), `proton-crypto` (keys), `proton-auth` (sign-in), `proton-drive`, `proton-calendar` |
 | Calendars of any service | `calendar-data` (events, repeats, calendar files) |
 | Tests against the real Proton | `proton-testkit` |
@@ -35,13 +35,11 @@ Every app shows things (files, events, mails, photos) in places (folders, calend
 | Colors, parts, light and dark | `app-ui` | There, in the old design |
 | The window: top bar, side menu with accounts, pages and going back, messages, "No accounts yet", "Try again", reading again after a change | `app-ui` | Parts are there. The rest is copied in each app |
 | The settings page, and its settings for every app | `app-ui` | Separate in each app |
-| The web page: key, lock, live updates | `app-ui` | There |
 | Opening each account once, asking all of them at once, going on when one fails | `app-core` (new) | Copied. Differs without a reason |
 | Finding an account by name, address or ID | `app-core` | Copied. Drive can't tell one address at two services apart, Calendar can |
 | Errors every app can have: offline, paused, sign in again, a file on this computer | `app-core` | Copied. Calendar explains more of them than Drive |
 | The app's settings and private files, and safe file names | `app-core` | Copied |
-| Starting: window, log, `mcp`, `web`, `package-files` | `app-run` (new) | Copied |
-| Commands: `--json`, "are you sure?", text that can't control the terminal | `app-run` | Copied |
+| Starting: the window, the MCP server, the log, the files of a package | `app-ui` | Copied |
 | The MCP protocol | `app-mcp` | There |
 | Reading a tool's input, cutting long lists, the sentences about safety and paused accounts | `app-mcp` | Copied |
 | Sign-ins, limits, pauses | `accounts-client`, `account-guard` | There |
@@ -82,24 +80,21 @@ Its errors become the user's words once, for all apps, in `app-core`. Today Driv
 
 What a second service needs as well, such as sending and pacing calls, moves out of the first one's crate then, not before.
 
-### One action, described once
+### How an app is used
 
-Most of what an app can do is a command and also an MCP tool, and each is described by itself today. One description can give both: its name, its sentence, its inputs, whether it reads, changes or destroys, and the function that does it. The window calls the same function.
-
-This is tried in one app first. The others follow if it gets simpler there.
+An app has a window and an MCP server, and nothing else. Both call the same functions. Today's apps also have a web page and a command line. Those are removed from each app as it moves onto the shared code. The page tests still need the pages in a browser, so showing them there stays as a tool for tests, and isn't in the installed apps.
 
 ### What was tried
 
-On 2027-01-01, in a small program that was not kept: one way of opening accounts for two different service traits, shared commands beside an app's own, one action as both a command and an MCP tool, and one window state for any app's pages. All four compiled and ran. Not tried: a whole app on them.
+On 2027-01-01, in a small program that was not kept: one way of opening accounts for two different service traits, and one window state for any app's pages. Both compiled and ran.
 
 ### In this order
 
 Calendar moves first, to prove each part in a real app. Drive and Connectivity follow.
 
 1. `app-core`.
-2. The window and the settings page in `app-ui`, in the new design.
+2. The window, the settings page and starting an app in `app-ui`, in the new design.
 3. The shared parts of `app-mcp` and `app-testkit`.
-4. `app-run`, and one action described once. Not before it is decided whether every app keeps a command line and a web page.
 
 Mail and every later app start on the finished parts.
 

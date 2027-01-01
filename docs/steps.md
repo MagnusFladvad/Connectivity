@@ -2,6 +2,19 @@
 
 How repeated work is done, the same way each time. Why, and what always holds, is in the [rules](rules.md) and [development practices](development.md). Where code belongs is in [How it is built](architecture.md#the-same-in-every-app).
 
+## Who does what
+
+Work is divided by kind, not by app, and each kind has one owner:
+
+| Kind | What |
+| --- | --- |
+| Shared code | The crates for every app, and this structure |
+| Sketch | The clickable sketches and the shared design |
+| Build | The apps' own code |
+| Test | Live runs and their results |
+
+Only the owner changes the shared crates. Whoever needs something there asks for it.
+
 ## Before any work
 
 1. Read [How it is built](architecture.md), the app's own page in `docs/`, and its newest [test results](test-results.md).
@@ -14,7 +27,7 @@ How repeated work is done, the same way each time. Why, and what always holds, i
 1. Name the assumption that would hurt most if it were wrong, and test that first, against the real service if it is about one.
 2. For a change the user sees, have the [sketch](#change-a-sketch) approved.
 3. Write shared parts first, then the app's own.
-4. Make it reachable in the window, as a command and as an MCP tool, all through one function.
+4. Make it reachable in the window and as an MCP tool, both through one function.
 5. Add its offline tests in the same change ([Test](#test)).
 6. Look at the real window: wide, narrow, and wide again, light and dark.
 7. Update the app's page in `docs/`.
@@ -25,8 +38,6 @@ How repeated work is done, the same way each time. Why, and what always holds, i
 2. Move the best one to the shared crate, with its tests.
 3. Use it in one app first, and delete that app's copy. Once it is proven there, do the same in every other app that has one.
 4. Run the tests of all those apps. What the user sees stays the same, unless a fault is corrected: say so.
-
-Only one change at a time touches a shared crate. Others wait for it or build on it.
 
 ## Correct a fault
 
