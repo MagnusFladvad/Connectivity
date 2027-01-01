@@ -11,6 +11,7 @@
 
 mod detail;
 mod dialogs;
+mod hands;
 #[cfg(test)]
 mod layout;
 mod listing;
@@ -21,6 +22,7 @@ mod send;
 mod share;
 mod upload;
 
+use std::collections::HashMap;
 use std::time::Duration;
 
 use account_guard::State;
@@ -31,7 +33,8 @@ use app_ui::parts::{
 use app_ui::{Platform, Program, use_platform, words};
 use dioxus::prelude::*;
 
-use self::dialogs::{Dialogs, Question};
+use self::dialogs::{Dialogs, Question, Target};
+use self::hands::{Clip, Hands};
 use self::listing::Listing;
 use self::manage::{Computers, Overview, TransfersPage};
 use self::menu::{ItemMenu, Subject};
@@ -113,6 +116,10 @@ struct Said {
 enum Offer {
     /// To take these out of the trash again.
     PutBack(Vec<Here>),
+    /// To move these back to where they were.
+    MoveBack(Vec<Here>),
+    /// To stop the transfers of a batch, and whether there are several.
+    Stop(u64, bool),
 }
 
 impl From<&str> for Said {
@@ -137,7 +144,12 @@ impl Said {
 
     /// How long it stays.
     fn time(&self) -> Duration {
-        Duration::from_secs(if self.offer.is_some() { 10 } else { 5 })
+        match self.offer {
+            // Until all of it is over, which is said then.
+            Some(Offer::Stop(..)) => Duration::from_hours(24),
+            Some(_) => Duration::from_secs(10),
+            None => Duration::from_secs(5),
+        }
     }
 }
 
@@ -153,6 +165,20 @@ struct Shared {
     before: Signal<Page>,
     /// The items that are ticked on this page.
     ticked: Signal<Vec<Here>>,
+    /// The one that was ticked last: Shift selects from there.
+    anchor: Signal<Option<String>>,
+    /// The items of this page, in the order shown.
+    shown: Signal<Vec<Here>>,
+    /// What was cut or copied here.
+    clip: Signal<Option<Clip>>,
+    /// What is dragged, until it is let go.
+    dragging: Signal<Vec<Here>>,
+    /// What was dragged last. A file explorer may tell only later where it went.
+    dragged: Signal<Vec<Here>>,
+    /// Whether the page is being told if Ctrl is held.
+    is_told_of_ctrl: Signal<bool>,
+    /// Where each batch of transfers goes, until all of it is over.
+    places: Signal<HashMap<u64, String>>,
     /// The folder shown.
     folder: Signal<Option<Here>>,
     question: Signal<Option<Question>>,
@@ -183,6 +209,13 @@ impl Shared {
             page: signal(Page::All),
             before: signal(Page::All),
             ticked: signal(Vec::new()),
+            anchor: signal(None),
+            shown: signal(Vec::new()),
+            clip: signal(None),
+            dragging: signal(Vec::new()),
+            dragged: signal(Vec::new()),
+            is_told_of_ctrl: signal(false),
+            places: signal(HashMap::new()),
             folder: signal(None),
             question: signal(None),
             chosen: signal(Vec::new()),
@@ -243,6 +276,8 @@ impl Shared {
             self.before.set(now);
         }
         self.ticked.set(Vec::new());
+        self.anchor.set(None);
+        self.shown.set(Vec::new());
         self.folder.set(None);
         self.quiet();
         self.page.set(page);
@@ -319,7 +354,9 @@ async fn follow_transfers(backend: Backend, mut shared: Shared) {
         let now = ready.transfers.list();
         let was = |id: u64| before.iter().find(|one| one.id == id);
         for transfer in now.iter().filter(|one| one.status.is_over()) {
-            if was(transfer.id).is_none_or(|was| !was.status.is_over()) {
+            // Those of a batch are told of together.
+            let alone = !shared.places.peek().contains_key(&transfer.batch);
+            if alone && was(transfer.id).is_none_or(|was| !was.status.is_over()) {
                 ended(shared, transfer);
             }
         }
@@ -341,7 +378,7 @@ async fn follow_transfers(backend: Backend, mut shared: Shared) {
 fn ended(mut shared: Shared, transfer: &Transfer) {
     match &transfer.status {
         Status::Failed(Problem::NameTaken { .. }) if shared.question.peek().is_none() => {
-            shared.ask(Question::Taken(transfer.id, transfer.name.clone()));
+            shared.ask(Question::Taken(transfer.id));
         }
         Status::Failed(problem) => {
             let text = format!("{}: {problem}", transfer.name);
@@ -353,6 +390,72 @@ fn ended(mut shared: Shared, transfer: &Transfer) {
             shared.refresh();
         }
         _ => {}
+    }
+}
+
+/// Asks what a batch needs to know, and tells when all of it is over.
+fn follow_batches(mut shared: Shared) {
+    let transfers = shared.transfers.read().clone();
+    let is_free = shared.question.read().is_none();
+    let places = shared.places.peek().clone();
+    for (batch, place) in places {
+        let those = || transfers.iter().filter(move |one| one.batch == batch);
+        if those().next().is_none() {
+            continue;
+        }
+        if let Some(taken) = those().find(|one| one.is_taken()) {
+            if is_free {
+                shared.ask(Question::Taken(taken.id));
+                return;
+            }
+        } else if those().all(|one| one.status.is_over()) {
+            shared.places.write().remove(&batch);
+            shared.refresh();
+            over(shared, &those().collect::<Vec<_>>(), &place);
+        }
+    }
+}
+
+fn over(mut shared: Shared, batch: &[&Transfer], place: &str) {
+    let failed: Vec<String> = batch
+        .iter()
+        .filter_map(|one| match &one.status {
+            Status::Failed(problem) => Some(format!("{}: {problem}", one.name)),
+            _ => None,
+        })
+        .collect();
+    if let Some(first) = failed.first() {
+        let more = match failed.len() - 1 {
+            0 => String::new(),
+            more => format!(" And {more} more, see Transfers."),
+        };
+        shared.problem.set(Some(format!("{first}{more}")));
+    }
+    if batch.iter().any(|one| one.status == Status::Cancelled) {
+        shared.say("Stopped. What had already arrived is kept.");
+        return;
+    }
+    let done = batch.iter().filter(|one| one.status == Status::Done);
+    let (left, done): (Vec<&&Transfer>, Vec<&&Transfer>) = done.partition(|one| one.left_out);
+    let of = |those: &[&&Transfer]| {
+        let what = hands::called(those.iter().map(|one| &*one.name));
+        format!("{what} {}", if those.len() == 1 { "is" } else { "are" })
+    };
+    let mut said = Vec::new();
+    if !done.is_empty() {
+        let moved = if done.iter().all(|one| one.job.moves()) {
+            "moved"
+        } else {
+            "copied"
+        };
+        said.push(format!("{} {moved} to {place}.", of(&done)));
+    }
+    if !left.is_empty() {
+        said.push(format!("{} left out.", of(&left)));
+    }
+    said.extend(batch.iter().filter_map(|one| one.note.clone()));
+    if !said.is_empty() {
+        shared.say(said.join(" "));
     }
 }
 
@@ -376,6 +479,7 @@ fn Root() -> Element {
         move || follow_accounts(backend.clone(), shared)
     });
     use_future(move || follow_transfers(backend.clone(), shared));
+    use_effect(move || follow_batches(shared));
     let page = (shared.page)();
     let question = (shared.question)().map(|question| rsx! { Dialogs { question } });
     let wanted = match &page {
@@ -414,6 +518,7 @@ fn Root() -> Element {
         }
         }
         Notice {}
+        Hands {}
     }
 }
 
@@ -464,10 +569,18 @@ fn Notice() -> Element {
                             shared.said.write().1 = None;
                             match &offer {
                                 Offer::PutBack(items) => menu::restore(shared, items),
+                                Offer::MoveBack(items) => hands::move_back(shared, items),
+                                Offer::Stop(batch, _) => {
+                                    if let Some(ready) = shared.ready.peek().as_ref() {
+                                        ready.transfers.stop_all(*batch);
+                                    }
+                                }
                             }
                         },
                         match &offer {
-                            Offer::PutBack(_) => "Undo",
+                            Offer::PutBack(_) | Offer::MoveBack(_) => "Undo",
+                            Offer::Stop(_, true) => "Stop all",
+                            Offer::Stop(_, false) => "Stop",
                         }
                     }
                 }
@@ -558,6 +671,12 @@ fn AccountRow(account: AccountInfo) -> Element {
         button {
             class: "account",
             r#type: "button",
+            "data-into": "{account.id}",
+            "data-into-name": "{account.name}",
+            ondrop: {
+                let to = Target::top(&account);
+                move |event| hands::dropped_on(shared, &event, to.clone())
+            },
             "aria-label": "{account.name}, {account.service.name()}",
             onclick: move |_| shared.go(Page::Folder(id.clone(), None)),
             Picture { icon: Icon::Folder }
@@ -702,6 +821,11 @@ fn Side() -> Element {
                         onclick: {
                             let id = account.id.clone();
                             move |()| shared.go(Page::Folder(id.clone(), None))
+                        },
+                        into: account.id.to_string(),
+                        ondrop: {
+                            let to = Target::top(&account);
+                            move |event| hands::dropped_on(shared, &event, to.clone())
                         },
                     }
                 }

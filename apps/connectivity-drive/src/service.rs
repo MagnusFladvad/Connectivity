@@ -27,6 +27,11 @@ impl ItemId {
             item: item.to_owned(),
         }
     }
+
+    /// Whether they are in the same tree: only then can one move to the other.
+    pub(crate) fn is_near(&self, other: &Self) -> bool {
+        self.scope == other.scope
+    }
 }
 
 impl fmt::Display for ItemId {

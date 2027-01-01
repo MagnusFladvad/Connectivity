@@ -8,6 +8,8 @@ use tempfile::TempDir;
 use tokio::sync::OnceCell;
 
 use crate::files::data_folder;
+use crate::handed::Handed;
+use crate::opened::Opener;
 use crate::{Hub, Item, Problem, Transfers};
 
 /// The accounts' files and the transfers, ready to use.
@@ -17,6 +19,8 @@ pub struct Ready {
     pub hub: Arc<Hub>,
     /// The transfers.
     pub transfers: Transfers,
+    /// What other programs get.
+    pub handed: Handed,
 }
 
 /// The app behind its pages. It connects when it is first needed.
@@ -33,9 +37,10 @@ struct Inner {
 impl Backend {
     /// One that is connected already.
     #[cfg(test)]
-    pub(crate) fn with(hub: Hub, opener: crate::opened::Opener) -> Self {
+    pub(crate) fn with(hub: Hub, opener: Opener) -> Self {
         let hub = Arc::new(hub);
         let ready = Ready {
+            handed: Handed::new(Arc::clone(&hub), opener.under()),
             transfers: Transfers::with(Arc::clone(&hub), opener),
             hub,
         };
@@ -51,8 +56,10 @@ impl Backend {
             let hub = Arc::new(Hub::connect().await?);
             clean(hub.folder());
             hub.forget_gone().await?;
+            let opener = Opener::of_user();
             Ok::<_, Problem>(Ready {
-                transfers: Transfers::new(Arc::clone(&hub)),
+                handed: Handed::new(Arc::clone(&hub), opener.under()),
+                transfers: Transfers::with(Arc::clone(&hub), opener),
                 hub,
             })
         });
@@ -152,6 +159,9 @@ impl Ready {
                 item,
                 version: None,
                 to: to.clone(),
+                if_taken: crate::IfTaken::KeepBoth,
+                merge: false,
+                then_trash: false,
             });
             let over = self.transfers.wait(id).await.ok_or(Problem::Cancelled)?;
             match over.status {

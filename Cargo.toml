@@ -32,6 +32,8 @@ dioxus-ssr = "0.7.10"
 dirs = "7"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 glib = "0.18" # the one that dioxus-desktop has
+# Drags files out of a window, and the clipboard. The same version as Dioxus' window.
+gtk = "0.18"
 hex = "0.4.3"
 hmac = "0.13"
 nix = { version = "0.32", default-features = false, features = ["user", "socket"] }

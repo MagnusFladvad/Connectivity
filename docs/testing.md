@@ -27,6 +27,7 @@ These send nothing to Proton. They need Chromium or Chrome for the pages, found 
 | A service from before an update | It is recognized by its deleted file |
 | Drive's window | It opens, on a screen nobody sees (`xvfb-run` and `xdotool`) |
 | Dragging files in | On the web page, with files and folders in folders: into the open folder, and where Drive has to ask |
+| Moving files | `layout.rs`: dragging inside Drive, every shortcut, and one answer for several names. `transfers.rs` and `handed.rs`: an original goes only after all of it has arrived, and never if it was skipped, refused, stopped or changed meanwhile |
 | Opening a file | `apps/connectivity-drive/tests/opened.rs`, with stand-ins for the user's programs: the copy can only be read, and is deleted when the program closes, and the next time if Drive was stopped. It says so when no program can open the file. It needs `fusermount3` |
 | Links in a window | A click opens the page through the desktop: a real window on the same kind of screen, and a stand-in for `xdg-open` that notes the address |
 | That nothing in Drive is forgotten | `coverage.rs` fails if a command, tool, operation or control appears in no test. What is left out is listed there with the reason |
@@ -100,7 +101,7 @@ CI never runs these tests, because it has no account to sign in with. They run o
 - **Copying between two accounts.** It needs a second account to write to.
 - **Taking back an invitation that was declined.** The test is written but has not run, because each run sends an email.
 - **Letting in someone who made an account after the invitation.** It needs a new person each time.
-- **Dragging from a file manager into the real window** is not part of the tests. By hand, with Dolphin 23.08 on X11, files and folders arrived with the right names. It has not been tried on Wayland.
+- **Dragging and pasting between the real window and a file manager** is not part of the tests. It was tried with made-up files and a script that moves the pointer, on 2027-01-01: [what each one did](test-results.md). Plasma 6's own Dolphin has not been tried.
 - **Real programs that open files** are not part of the tests either. By hand, Kate, Okular, Gwenview and LibreOffice opened a copy, and it was gone a few seconds after they quit.
 - **Online documents.** Only Proton's own page makes them.
 - **"Show more" in long folders.** It needs hundreds of files.

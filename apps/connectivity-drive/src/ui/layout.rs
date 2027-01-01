@@ -12,8 +12,8 @@ use app_ui::web::{Options, Web};
 use connectivity::TestService;
 
 use crate::opened::Opener;
-use crate::testing::{LONG, Samples};
-use crate::{Backend, Hub, Ready};
+use crate::testing::{LONG, Samples, item};
+use crate::{Backend, Content, Hub, IfTaken, Job, Kind, Ready};
 
 struct Setup {
     link: String,
@@ -330,8 +330,7 @@ async fn a_file_tells_whether_it_is_on_this_computer() {
     look(&page, "local-transfers").await;
     page.click("button", &format!("Stop downloading {LONG}"))
         .await;
-    page.read("Downloads and copies appear here while they run.")
-        .await;
+    page.read("What is on its way appears here.").await;
 
     // How it goes for the first file that is closed is said once.
     let close = setup.folder.path().join("close");
@@ -409,4 +408,238 @@ async fn files_are_dragged_into_a_folder() {
         count += all.iter().filter(|one| one.name == "d.txt").count();
     }
     assert_eq!(count, 1);
+}
+
+/// The window of one account, with "Box" and three files that were added.
+async fn with_files(setup: &Setup) -> (Page, Arc<dyn crate::DriveService>) {
+    let accounts = setup.ready.hub.accounts().await.expect("lists");
+    let second = accounts.iter().find(|one| one.email == TWO);
+    let second = second.expect("is there").id.clone();
+    let files = setup.ready.hub.files(&second).await.expect("is there");
+    let top = files.top();
+    let work = files.create_folder(&top, "Work").await.expect("makes").id;
+    files.create_folder(&work, "Box").await.expect("makes");
+    for name in ["one.txt", "two.txt", "three.txt"] {
+        let content = Content {
+            reader: Box::new(name.as_bytes()),
+            size: name.len() as u64,
+            modified: std::time::UNIX_EPOCH,
+        };
+        files.upload(&work, name, content).await.expect("adds");
+    }
+    let page = Page::open(&setup.link, Scheme::Light).await;
+    page.click("button", &format!("{TWO}, {}", Service::ALL[0].name()))
+        .await;
+    page.click("button", "Work").await;
+    page.see("link", "one.txt").await;
+    (page, files)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn items_are_dragged_onto_folders_and_accounts() {
+    let setup = start(Platform::Web).await;
+    let (page, _) = with_files(&setup).await;
+    let (one, folder) = (("link", "one.txt"), ("button", "Box"));
+
+    // One alone, and then back again.
+    let held = page.carry(one, folder, false).await;
+    page.read("Drop to move one.txt to Box").await;
+    page.read("Hold Ctrl to copy instead").await;
+    look(&page, "drag-one").await;
+    let held = {
+        page.let_go(held).await;
+        page.read("one.txt is moved to Box.").await;
+        page.gone("link", "one.txt").await;
+        look(&page, "moved").await;
+        page.click("button", "Undo").await;
+        page.read("one.txt is back.").await;
+        page.see("link", "one.txt").await;
+
+        // With Ctrl it stays. Everything that is selected goes along.
+        page.click_with("Control", "link", "three.txt").await;
+        page.click_with("Shift", "link", "one.txt").await;
+        page.read("2 selected").await;
+        page.carry(one, folder, true).await
+    };
+    page.read("Drop to copy 2 items to Box").await;
+    page.read("Let go of Ctrl to move instead").await;
+    page.let_go(held).await;
+    page.read("2 items are copied to Box.").await;
+    page.see("link", "one.txt").await;
+
+    // To another account, over its name at the side.
+    let name = format!("{ONE} {}", Service::ALL[0].name());
+    let held = page.carry(one, ("button", &name), false).await;
+    page.read(&format!("Drop to move one.txt to {ONE}")).await;
+    look(&page, "drag-account").await;
+    page.let_go(held).await;
+    page.read("one.txt is moved to ").await;
+    page.gone("link", "one.txt").await;
+    page.click("button", "Box").await;
+    page.see("link", "one.txt").await;
+    page.see("link", "three.txt").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn every_shortcut_works() {
+    let setup = start(Platform::Web).await;
+    let (page, files) = with_files(&setup).await;
+    page.press("Control+v").await;
+    page.read("Nothing is cut or copied yet.").await;
+    page.press("Control+x").await;
+    page.read("Select something first.").await;
+    page.press("Control+a").await;
+    page.read("4 selected").await;
+    page.click_with("Control", "button", "Box").await;
+    page.read("3 selected").await;
+
+    // Cut, thought better of, and cut again.
+    let cut = "document.querySelectorAll('[data-cut]').length";
+    page.press("Control+x").await;
+    page.read("3 items are cut.").await;
+    page.until("they are dimmed", &format!("{cut} === 3")).await;
+    look(&page, "cut").await;
+    page.press("Escape").await;
+    page.until("they are not", &format!("{cut} === 0")).await;
+    page.press("Control+x").await;
+    page.until("they are dimmed", &format!("{cut} === 3")).await;
+    page.click("button", "Box").await;
+    page.read("This folder is empty.").await;
+    page.press("Control+v").await;
+    page.read("3 items are moved to Box.").await;
+    page.see("link", "two.txt").await;
+    page.press("Control+z").await;
+    page.read("3 items are back.").await;
+    page.gone("link", "two.txt").await;
+
+    // A copy beside the original counts on, and never twice.
+    page.click("button", "Work").await;
+    page.see("link", "two.txt").await;
+    page.focus("link", "two.txt").await;
+    page.press("Control+c").await;
+    page.read("two.txt is copied.").await;
+    page.press("Control+v").await;
+    page.see("link", "two (2).txt").await;
+    page.focus("link", "two (2).txt").await;
+    page.press("Control+c").await;
+    page.read("two (2).txt is copied.").await;
+    page.press("Control+v").await;
+    page.see("link", "two (3).txt").await;
+
+    page.focus("link", "two (3).txt").await;
+    page.press("F2").await;
+    page.write("textbox", "New name", "last.txt").await;
+    // In a field, the keys are the field's own.
+    page.press("Control+a").await;
+    page.press("Delete").await;
+    page.write("textbox", "New name", "last.txt").await;
+    page.press("Enter").await;
+    page.see("link", "last.txt").await;
+    page.focus("link", "last.txt").await;
+    page.press("Delete").await;
+    page.read("last.txt is in the trash.").await;
+    page.gone("link", "last.txt").await;
+
+    // On a page that is no folder, it asks where.
+    page.focus("link", "two.txt").await;
+    page.press("Control+x").await;
+    page.click("button", "All files").await;
+    page.press("Control+v").await;
+    page.see("dialog", "Move two.txt").await;
+    page.click("button", "Move here").await;
+    page.read(&format!("two.txt is moved to {TWO}")).await;
+    let work = files.list(&files.top()).await.expect("lists");
+    let work = work
+        .iter()
+        .find(|one| one.name == "Work")
+        .expect("is there");
+    let left = files.list(&work.id).await.expect("lists");
+    assert!(left.iter().all(|one| one.name != "two.txt"), "{left:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn one_answer_is_enough_for_all_names_that_are_taken() {
+    let setup = start(Platform::Web).await;
+    let (page, _) = with_files(&setup).await;
+    page.press("Control+a").await;
+    page.click_with("Control", "button", "Box").await;
+    page.press("Control+c").await;
+    page.click("button", "Box").await;
+    page.press("Control+v").await;
+    page.read("3 items are copied to Box.").await;
+    page.press("Control+v").await;
+    page.see("dialog", "The name is taken").await;
+    page.see("button", "New version").await;
+    page.click(
+        "checkbox",
+        "Do the same for the other 2 that are already there",
+    )
+    .await;
+    look(&page, "taken-all").await;
+    page.click("button", "Keep both").await;
+    page.read("3 items are copied to Box.").await;
+    for name in ["one (2).txt", "two (2).txt", "three (2).txt"] {
+        page.see("link", name).await;
+    }
+
+    // One after the other.
+    page.press("Control+v").await;
+    for name in ["one.txt", "three.txt", "two.txt"] {
+        page.read(&format!("something called {name}")).await;
+        page.click("button", "Skip").await;
+    }
+    page.gone("dialog", "The name is taken").await;
+    page.read("3 items are left out.").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_on_this_computer_is_replaced_only_if_the_user_says_so() {
+    let setup = start(Platform::Desktop).await;
+    let to = setup.folder.path().join("to");
+    std::fs::create_dir(&to).expect("makes");
+    let there = to.join("notes.txt");
+    std::fs::write(&there, "mine").expect("writes");
+    let accounts = setup.ready.hub.accounts().await.expect("lists");
+    let _ = setup.ready.transfers.start(Job::Download {
+        account: accounts[0].id.clone(),
+        item: item("notes.txt", Kind::File),
+        version: None,
+        to,
+        if_taken: IfTaken::Ask,
+        merge: true,
+        then_trash: true,
+    });
+    let page = Page::open(&setup.link, Scheme::Dark).await;
+    page.click("button", "Transfers").await;
+    page.see("button", "Keep both").await;
+    look(&page, "taken-here").await;
+    assert_eq!(std::fs::read_to_string(&there).expect("reads"), "mine");
+    page.click("button", "Replace").await;
+    page.read("Done").await;
+    let now = std::fs::read_to_string(&there).expect("reads");
+    assert!(now.starts_with("A line of text"), "{now}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_batch_is_stopped() {
+    let setup = start(Platform::Web).await;
+    let (page, _) = with_files(&setup).await;
+    // One that never ends, and one more.
+    page.click("button", TWO).await;
+    page.click_with("Control", "link", LONG).await;
+    page.click_with("Control", "link", "q").await;
+    page.press("Control+x").await;
+    let name = format!("{ONE} {}", Service::ALL[0].name());
+    page.click("button", &name).await;
+    page.click("button", "New folder").await;
+    page.write("textbox", "Name of the folder", "Empty").await;
+    page.press("Enter").await;
+    page.click("button", "Empty").await;
+    page.read("This folder is empty.").await;
+    page.press("Control+v").await;
+    page.read("Moving 2 items to Empty.").await;
+    look(&page, "moving").await;
+    page.click("button", "Stop all").await;
+    page.read("Stopped. What had already arrived is kept.")
+        .await;
 }

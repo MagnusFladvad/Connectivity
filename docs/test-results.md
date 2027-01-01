@@ -49,6 +49,19 @@ Found on the same day: with the service of `d861d97`, the apps from before it di
 
 [1] `a_sign_in_waits_for_approval_and_can_be_given_up`, because it begins a sign-in.
 
+### Drive's window beside file managers
+
+Drive's real window with made-up files, on 2027-01-01. A script moved the pointer and pressed the keys. Nothing was sent to Proton.
+
+| File manager | Dragged out | With Ctrl | Cut and pasted out | Dragged in |
+| --- | --- | --- | --- | --- |
+| Dolphin 23.08, X11 | Moved | Copied | Moved | Moved, with Ctrl copied |
+| Dolphin 23.08, Wayland (KWin) | Moved | Copied if Ctrl was held before the pointer left Drive, else moved | Moved | Moved, with Ctrl copied |
+| Thunar, X11 | Moved | Copied | Moved | Not tried |
+| GNOME Files, X11 | **Copied:** it always does that from another disk | Copied | Moved | Not tried |
+
+On Wayland, no program is told of the keyboard while the pointer is over another program's window, and Dolphin doesn't tell which it was. So Drive says at the pointer when to hold Ctrl.
+
 ## 2026-12-26 and 27
 
 | Commit | What | Result |
@@ -76,7 +89,7 @@ Found on the same day: with the service of `d861d97`, the apps from before it di
 
 ## Not run yet
 
-- **Dragging a file from Dolphin into Drive's window on Wayland.** No installed program could do it, so it needs a person's hand.
+- **Plasma 6's own Dolphin with Drive's window.** The one that was tried is from Plasma 5's time.
 - **Calendar:** its own `live_delete` after the fault above is corrected. It needs a sign-in with the password just before.
 - **Drive:** `a_declined_invitation_still_looks_open_to_the_sender`. It sends an email. It, `live_invites` and `receive` need somebody who agreed to get the emails.
 - **Proving the password again** to delete a calendar later (`the_password_again_unlocks_for_a_while`).

@@ -546,7 +546,7 @@ async fn a_taken_name_is_asked_about() {
         page.check("a taken name").await;
         keep(&page, "taken-light").await;
         page.click("button", "Skip").await;
-        page.read("a.txt is done.").await;
+        page.read("a.txt is left out.").await;
         assert_eq!(s.text(&old.id).await, "old");
         upload(&page, &new).await;
         page.see("dialog", "The name is taken").await;
@@ -573,7 +573,7 @@ async fn a_taken_name_is_asked_about() {
 
         // Whoever closes the question finds it again under Transfers.
         page.click("button", "Clear finished").await;
-        page.read("Downloads and copies appear here").await;
+        page.read("What is on its way appears here.").await;
         enter(s, &page).await;
         upload(&page, &new).await;
         page.see("dialog", "The name is taken").await;
@@ -642,7 +642,7 @@ async fn a_transfer_is_paused_on_the_page() {
         uploaded(&page, "big.bin").await;
         assert_eq!(s.names(&s.folder.id).await, ["big.bin"]);
         page.click("button", "Clear finished").await;
-        page.read("Downloads and copies appear here").await;
+        page.read("What is on its way appears here.").await;
     })
     .await;
 }

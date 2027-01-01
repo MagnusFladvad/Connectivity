@@ -136,6 +136,7 @@ impl Live {
             account: self.account.id.clone(),
             folder: self.folder.id.clone(),
             if_taken,
+            then_delete: false,
         }
     }
 
