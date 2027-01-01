@@ -111,10 +111,11 @@ async fn an_invitation_is_answered() {
             let id = written(&shown);
             let site = s.site().await;
             let page = Page::open(site.link(), Scheme::Dark).await;
+            // How many wait comes after the name, a moment later.
             page.until(
                 "the invitations",
-                "([...document.querySelectorAll('.side button')].find((one) => \
-                 one.textContent.startsWith('Invitations'))?.click(), true)",
+                "[...document.querySelectorAll('.side button')].some((one) => \
+                 one.textContent.startsWith('Invitations') && (one.click(), true))",
             )
             .await;
             let title = &shown.entry.event.title;
