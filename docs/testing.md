@@ -110,7 +110,7 @@ CI never runs these tests, because it has no account to sign in with. They run o
 - **Copying between two accounts.** It needs a second account to write to.
 - **Taking back an invitation that was declined.** The test is written but has not run, because each run sends an email.
 - **Letting in someone who made an account after the invitation.** It needs a new person each time.
-- **Dragging and pasting between the real window and a file manager** is not part of the tests. It was tried with made-up files and a script that moves the pointer, on 2027-01-01: [what each one did](test-results.md). Plasma 6's own Dolphin has not been tried.
+- **Dragging and pasting between the real window and a file manager** is not part of the tests. It was tried with made-up files and a script that moves the pointer, on 2027-01-01: [what each one did](test-results.md).
 - **Real programs that open files** are not part of the tests either. By hand, Kate, Okular, Gwenview and LibreOffice opened a copy, and it was gone a few seconds after they quit.
 - **Online documents.** Only Proton's own page makes them.
 - **"Show more" in long folders.** It needs hundreds of files.
