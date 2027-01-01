@@ -580,14 +580,13 @@ The steps of signing in happen in the browser, so the sketch only names them. **
 | | Feature | Proton | iCloud | Google | Microsoft | Drawn in |
 |---|---|---|---|---|---|---|
 | ☑ | Search | Yes | Yes |  | Yes | [Files and folders](README.md#files-and-folders) |
-| ☑ | Others can upload with a folder link | Yes, not confirmed |  |  |  | [Sharing](README.md#sharing) |
+| ☑ | Others can upload with a folder link | Yes, not confirmed |  |  |  | [Drive options for each service](README.md#drive-options-for-each-service) |
 | ☑ | Upload and download progress | Yes | Yes |  | Yes | [Versions, trash and computers](README.md#versions-trash-and-computers) |
-| ☑ | Preview or download an older version | Yes, paid |  |  | Yes, not confirmed | [Versions, trash and computers](README.md#versions-trash-and-computers) |
-| ☑ | Preview | Yes | Yes |  | Yes | [Files and folders](README.md#files-and-folders) |
-| ☑ | Download | Yes | Yes |  | Yes | [Files and folders](README.md#files-and-folders) |
+| ☑ | Open an older version | Yes, paid |  |  | Yes, not confirmed | [Versions, trash and computers](README.md#versions-trash-and-computers) |
+| ☑ | Open | Yes | Yes |  | Yes | [Files and folders](README.md#files-and-folders) |
 | ☑ | Rename | Yes | Yes |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
-| ☑ | Move to folder | Yes | Yes |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
-| ☑ | Make a copy | Yes | Yes |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
+| ☑ | Move | Yes | Yes |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
+| ☑ | Copy | Yes | Yes |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
 | ☑ | Copy link | Yes | Yes |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
 | ☑ | Email file |  | Yes |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
 | ☑ | Add to favorites |  | Yes |  |  | [Drive options for each service](README.md#drive-options-for-each-service) |
@@ -604,7 +603,7 @@ The steps of signing in happen in the browser, so the sketch only names them. **
 | ☑ | Favorites |  | Yes |  | Yes, not confirmed | [Drive options for each service](README.md#drive-options-for-each-service) |
 | ☑ | Shared by me | Yes | Yes |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
 | ☑ | Shared with me | Yes | Yes |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
-| ☑ | Links that others shared, saved in Drive | Yes |  |  |  | [Drive options for each service](README.md#drive-options-for-each-service) |
+| ☑ | Saved links | Yes |  |  |  | [Drive options for each service](README.md#drive-options-for-each-service) |
 | ☑ | Computers | Yes |  |  |  | [Drive options for each service](README.md#drive-options-for-each-service) |
 | ☑ | Personal Vault |  |  |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
 | ☑ | List or grid | Yes | Yes |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
@@ -627,7 +626,7 @@ The steps of signing in happen in the browser, so the sketch only names them. **
 | ☑ | Restore | Yes | Yes |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
 | ☑ | Delete forever | Yes | Yes |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
 | ☑ | Empty trash | Yes | Yes |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
-| ☑ | Restore the whole drive to a day in the last 30 days |  |  |  | Yes, paid | [Drive options for each service](README.md#drive-options-for-each-service) |
+| ☑ | Restore everything to a day |  |  |  | Yes, paid | [Drive options for each service](README.md#drive-options-for-each-service) |
 | ☑ | Rename or remove computer | Yes, not confirmed |  |  |  | [Drive options for each service](README.md#drive-options-for-each-service) |
 | ☑ | Import from Google Drive | Yes |  |  |  | [Drive options for each service](README.md#drive-options-for-each-service) |
 | ☑ | Keep versions for a set time | Yes, paid, not confirmed |  |  |  | [Drive options for each service](README.md#drive-options-for-each-service) |
