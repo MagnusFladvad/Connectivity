@@ -16,9 +16,9 @@ Proton showed no sign of a block or a limit in any of these runs.
 | `417973f` | Both `live_people`, with about 12 emails to two addresses | 3 of 3. That the emails arrived was not checked |
 | `c5191fe` | Calendar: `live_terminal`, `live_assistant`, and `a_repeat_changed_alone_goes_with_all_others` | 9 of 9 |
 | `c5191fe` | Calendar: two tests of `live_pages` | **Both failed:** the event was deleted, but the test looked while the question was still open. A fault in the test, fixed in `417973f` |
-| `7bfa1c7` | `proton-calendar` live | 15 of 15 |
+| `7bfa1c7` | `proton-calendar` live | 15 of 15. Still counts at `417973f`: only its tests have changed |
 | `7bfa1c7` | Calendar: `live`, `live_assistant`, `live_terminal`, `live_window` | 11 of 11. One was cut off by an empty battery, and passed when it ran again |
-| `7bfa1c7` | Calendar: `live_pages` | **5 of 7.** The color field was empty until Proton had answered: a fault in the app, fixed in `c5191fe`. The other was the fault in the test above |
+| `7bfa1c7` | Calendar: `live_pages` | **5 of 7.** The color field was empty until Proton had answered: a fault in the app, fixed in `c5191fe`. The other was most likely the fault in the test above: it passed after that fix |
 | `0fd67f5` | New versions of the libraries (oo7 0.7, zbus 6): the sign-in stored by the version before is read, renewed, and read again after a restart; Mail, Calendar and Drive get sessions; `connectivity` live | All passed, 7 of 7 live. One left out [1] |
 | `0fd67f5` | The notice on the desktop | Sent correctly to a stand-in for the desktop. Not seen in KDE itself |
 
