@@ -70,6 +70,7 @@ pub fn AccountPage(id: AccountId) -> Element {
                         Line { label: "Name", value: account.name.clone(),
                             Button { label: "Change name", icon: Icon::Edit, icon_only: true, look: Look::Bare, onclick: ask(Question::Rename) }
                         }
+                        Place { id: id.clone() }
                         Switch {
                             label: "Show together with other accounts",
                             on: account.in_combined,
@@ -103,6 +104,56 @@ pub fn AccountPage(id: AccountId) -> Element {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/// The account's place in the order of accounts, with buttons to move it.
+#[component]
+fn Place(id: AccountId) -> Element {
+    let shared = Shared::use_it();
+    let order: Vec<AccountId> = shared
+        .accounts
+        .read()
+        .iter()
+        .map(|account| account.id.clone())
+        .collect();
+    let all = order.len();
+    let Some(at) = order.iter().position(|other| other == &id) else {
+        return rsx! {};
+    };
+    if all < 2 {
+        return rsx! {};
+    }
+    let swap = move |with: usize| {
+        let mut order = order.clone();
+        order.swap(at, with);
+        move |()| {
+            let order = order.clone();
+            shared.act("The order is changed.", async move |client: Accounts| {
+                client.set_order(&order).await
+            });
+        }
+    };
+    let (up, down) = (at.saturating_sub(1), (at + 1).min(all - 1));
+    rsx! {
+        Line { label: "Place in the list of accounts", value: "{at + 1} of {all}",
+            Button {
+                label: "Move up",
+                icon: Icon::Up,
+                icon_only: true,
+                look: Look::Bare,
+                disabled: at == 0,
+                onclick: swap(up),
+            }
+            Button {
+                label: "Move down",
+                icon: Icon::Down,
+                icon_only: true,
+                look: Look::Bare,
+                disabled: at + 1 == all,
+                onclick: swap(down),
             }
         }
     }

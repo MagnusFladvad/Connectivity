@@ -219,9 +219,6 @@ async fn choices_are_kept_and_signing_out_is_asked_first() {
     page.focus("switch", "Show together with other accounts")
         .await;
     page.press("Space").await;
-    page.click("button", "Default accounts").await;
-    page.see("heading", "Default accounts").await;
-    page.check("default accounts").await;
 
     let again = setup.open(Scheme::Light).await;
     manage(&again).await;
@@ -288,6 +285,28 @@ async fn the_side_fits_its_names_until_the_user_sets_its_width() {
 }
 
 #[tokio::test]
+async fn the_order_of_accounts_is_changed_on_their_pages() {
+    const SIDE: &str = "[...document.querySelectorAll('.side .grow')].slice(1)\
+        .map((name) => name.textContent.split('@')[0]).join()";
+    let folder = tempfile::tempdir().expect("a folder");
+    for name in ["one", "two"] {
+        TestService::add_account(folder.path(), &format!("{name}@example.org")).await;
+    }
+    let setup = Setup::over(folder).await;
+    let page = setup.open(Scheme::Light).await;
+    page.click("button", "two@example.org (Proton)").await;
+    page.see("heading", "This sign-in").await;
+    page.read("2 of 2").await;
+    page.click("button", "Move up").await;
+    page.read("1 of 2").await;
+    page.until("it is first", &format!("{SIDE} === 'two,one'"))
+        .await;
+    page.click("button", "Move down").await;
+    page.until("it is last again", &format!("{SIDE} === 'one,two'"))
+        .await;
+}
+
+#[tokio::test]
 async fn every_page_starts_at_its_top() {
     let folder = tempfile::tempdir().expect("a folder");
     for name in ["one", "two", "three", "four", "five", "six"] {
@@ -303,8 +322,8 @@ async fn every_page_starts_at_its_top() {
          body.scrollTop = 200; return body.scrollTop === 200; })()",
     )
     .await;
-    page.click("button", "Default accounts").await;
-    page.see("heading", "Default accounts").await;
+    page.click("button", "one@example.org (Proton)").await;
+    page.see("heading", "This sign-in").await;
     page.until(
         "the next page is at its top",
         "document.querySelector('.body').scrollTop === 0",

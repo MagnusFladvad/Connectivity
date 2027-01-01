@@ -1,4 +1,4 @@
-//! The window, which is also the web page (docs/sketches, connectivity-1 to -3, -6 and -7).
+//! The window, which is also the web page (docs/sketches, connectivity-1 to -3 and -7).
 
 #![allow(
     unused_qualifications,
@@ -6,7 +6,6 @@
 )]
 
 mod account;
-mod defaults;
 mod home;
 mod password;
 mod questions;
@@ -21,7 +20,6 @@ use app_ui::parts::{
 use dioxus::prelude::*;
 
 use self::account::AccountPage;
-use self::defaults::Defaults;
 use self::home::Home;
 use self::questions::{Question, Questions};
 use self::sign_in::SignIn;
@@ -42,8 +40,6 @@ enum Page {
     /// Signing in to an account, at a service and in one way; to one that is
     /// there already, if named.
     SignIn(Option<AccountId>, Service, Way),
-    /// Defaults and order.
-    Defaults,
 }
 
 impl Page {
@@ -194,11 +190,6 @@ fn Root() -> Element {
                 current: page == Page::Home,
                 onclick: move |()| shared.go(Page::Home),
             }
-            SideEntry {
-                label: "Default accounts",
-                current: page == Page::Defaults,
-                onclick: move |()| shared.go(Page::Defaults),
-            }
         }
         if !accounts.is_empty() {
             h2 { "Accounts" }
@@ -250,9 +241,6 @@ fn Root() -> Element {
                 },
                 Page::SignIn(again, service, way) => rsx! {
                     SignIn { key: "{again:?} {service:?} {way:?}", again, service, way }
-                },
-                Page::Defaults => rsx! {
-                    Defaults {}
                 },
             }
         }

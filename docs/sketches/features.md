@@ -24,7 +24,6 @@ The steps of signing in happen in the browser, so the sketch only names them. **
 | ☑ | One view of all accounts, or only one account | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Read and sort mail](README.md#read-and-sort-mail) |
 | ☑ | Each item shows its account | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [See contacts](README.md#see-contacts) |
 | ☑ | Choose the account when creating something | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Create or edit a contact](README.md#create-or-edit-a-contact) |
-| ☑ | Default account for each app | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Default account for each app](README.md#default-account-for-each-app) |
 | ☑ | Copy or move something to another account, with a warning about what is lost | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Create or edit an event](README.md#create-or-edit-an-event) |
 | ☑ | Actions for a mixed selection: only those that every account has | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Read and sort mail](README.md#read-and-sort-mail) |
 | ☑ | Settings for one account at a time | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Settings: Proton](README.md#settings-proton) |
@@ -43,8 +42,8 @@ The steps of signing in happen in the browser, so the sketch only names them. **
 |---|---|---|---|---|---|---|
 | ☑ | Open the other apps from one place | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Your apps and accounts](README.md#your-apps-and-accounts) |
 | ☑ | See all accounts | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Your apps and accounts](README.md#your-apps-and-accounts) |
-| ☑ | Name and order of accounts | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Default account for each app](README.md#default-account-for-each-app) |
-| ☑ | Choose what is in the combined views | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Default account for each app](README.md#default-account-for-each-app) |
+| ☑ | Name and order of accounts | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [One account](README.md#one-account) |
+| ☑ | Choose what is in the combined views | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [One account](README.md#one-account) |
 | ☑ | Sign out of one or all accounts | Yes | Yes | Yes, not confirmed | Yes, not confirmed | [Your apps and accounts](README.md#your-apps-and-accounts) |
 | ☑ | Choose which apps use an account | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [One account](README.md#one-account) |
 | ☑ | Username, display name and password | Yes |  |  |  | [One account](README.md#one-account) |

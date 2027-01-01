@@ -261,11 +261,6 @@ impl Hub {
                 waiting_until: Some(record.guard.wait_until / 1000).filter(|&until| until > now()),
                 in_combined: record.in_combined,
                 apps: record.apps.clone(),
-                default_for: App::USERS
-                    .iter()
-                    .copied()
-                    .filter(|&app| registry.default_for(app) == Some(&record.id))
-                    .collect(),
                 notify: record.notify,
             })
             .collect()
@@ -853,15 +848,6 @@ impl Hub {
         })
     }
 
-    /// Makes an account the one an app uses for new things.
-    pub fn set_default(&self, app: App, id: &AccountId) -> Result<(), Failure> {
-        self.allow(app, id)?;
-        self.change(|registry| {
-            registry.defaults.insert(app, id.clone());
-            Ok(())
-        })
-    }
-
     /// Stops an account, because the user wants to.
     pub fn pause(&self, id: &AccountId) -> Result<(), Failure> {
         self.live(id)?.keeper.pause(Reason::ByUser);
@@ -914,7 +900,6 @@ impl Hub {
         self.config.secrets.remove(id).await.map_err(storage)?;
         self.change(|registry| {
             registry.accounts.retain(|record| &record.id != id);
-            registry.defaults.retain(|_, account| account != id);
             Ok(())
         })?;
         lock(&self.live).remove(id);
