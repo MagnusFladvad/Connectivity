@@ -6,13 +6,13 @@
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use proton_rpgp::{
     AsPublicKeyRef, DEFAULT_PROFILE, DataEncoding, Decryptor, EncryptedMessage,
     ExternalDetachedSignature, HAZARD_AEAD_PROFILE, LockedPrivateKey, PrivateKey, PublicKey,
     SessionKey,
 };
-use rand::RngCore;
+use rand::Rng;
 use sha2::Sha256;
 
 use crate::caught::caught;
