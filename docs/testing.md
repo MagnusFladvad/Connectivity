@@ -99,3 +99,13 @@ CI never runs these tests, because it has no account to sign in with. They run o
 - **"Show more" in long folders.** It needs hundreds of files.
 - **The desktop's own window for choosing files.**
 - **A screen reader**, by a person.
+
+## Against the real iCloud
+
+`tests/icloud-probe` only reads. It prints statuses, key names and counts, never values, and stops at the first sign of a block. It uses the iCloud login in Brave:
+
+```bash
+cd tests/icloud-probe && cargo run -- read brave
+```
+
+What it found is in the [iCloud notes](apis/icloud.md).

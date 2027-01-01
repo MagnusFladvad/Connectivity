@@ -18,8 +18,7 @@ For the areas that Apple supports, its route is the safer first choice. Drive, P
 
 - **Sign-in (Read, from [timlaing/pyicloud](https://github.com/timlaing/pyicloud)):** SRP at `idmsa.apple.com/appleauth/auth/signin/init` and `/signin/complete`, then a two-factor code at `/verify/trusteddevice/securitycode`, then `/2sv/trust` to remember the client.
 - **Session start (Observed):** `setup.icloud.com/setup/ws/1/accountLogin` after signing in. Later visits only call `/validate`, which answers `200` when signed in and `421` when signed out. Signed out, the answer has `reasonCode` `1008` and the error "Missing X-APPLE-WEBAUTH-TOKEN cookie" (Observed 2027-01-01).
-- **Our own code (Tested 2027-01-01, signed out only):** a Rust program that calls itself `Connectivity/0.1` gets the same `421` with a readable JSON answer from `/validate`, so Apple does not refuse it for its name. Calls with a login are not tested yet. The program is `tests/icloud-probe`. It only reads.
-- **The browser's login ends (Observed 2027-01-01):** a browser that was signed in on 2026-12-24 was signed out a week later, so apps that use it must handle that.
+- **The browser's login ends (Observed 2027-01-01):** a browser that was signed in on 2026-12-24 was signed out a week later. Without "Keep me signed in" (`isExtendedLogin` is `false`), the sign-in cookies, such as `X-APPLE-WEBAUTH-TOKEN`, are session cookies. They may then be gone once the browser closes, so our apps must expect an ended session.
 - **Service addresses:** most services are on a numbered host, written here as `p{n}-`, for example `p{n}-drivews.icloud.com` (Observed). The number belongs to the account, and the session answer lists the addresses (Read). So read them from there and never hard-code them.
 - **Headers (Observed, Drive only):** the web app itself sets only `content-type`, so the session is carried by cookies. Query parameters seen across the apps include `clientBuildNumber`, `clientMasteringNumber`, `clientId`, `requestId` and `dsid`. `dsid` is the account number and must be treated as personal data.
 - **Advanced Data Protection (Read):** when it is on, web access is off by default ([Apple](https://support.apple.com/en-us/102630)). pyicloud asks for access through `requestWebAccessState` and `requestPCS`.
@@ -43,6 +42,28 @@ For the areas that Apple supports, its route is the safer first choice. Drive, P
 `retrieveItemDetailsInFolders` takes `drivewsid`, `partialData` and `includeHierarchy`. It answers with `drivewsid`, `docwsid`, `zone`, `name`, `etag`, `type`, `items`, `numberOfItems` and more.
 
 `initClient` for Find Devices answers `450` when Apple wants the password again, even in a signed-in session. After the password was entered, `refreshClient` answered `200` and the devices and their locations appeared. No regular polling was seen in the following minute. The map itself comes from Apple's MapKit, with a token from `/setup/ws/1/mapkitToken`.
+
+### Our own code with the browser's login (Tested 2027-01-01)
+
+`tests/icloud-probe` is a Rust program that takes the iCloud cookies from Brave on Linux and reads each service once. It calls itself `Connectivity/0.1`, with the web app's `Origin` and `Referer`. Apple did not refuse it. The browser was still signed in afterwards.
+
+| Our app | Call | Answer |
+| --- | --- | --- |
+| Accounts | POST `/setup/ws/1/validate`, `/storageUsageInfo` | `200`. The first lists the address of every service |
+| Mail | POST `/mailws2/v1/geqs/query` with `domain` `mailbox` | `200`, folders with their message counts |
+| Mail | GET `/mailis/v1/mail/quota` | `200`, but not JSON. Format unknown |
+| Calendar | GET `/ca/allcollections/` | `200`, the calendars. Needs `lang`, `usertz`, `startDate` and `endDate`. Without the dates it answered `400` (Observed) |
+| Contacts | GET `/co/startup` | `200`, every contact at once |
+| Drive | POST `/retrieveItemDetailsInFolders` for `FOLDER::com.apple.CloudDocs::root` | `200`, the top folder and its items |
+| Photos, Notes, Tasks | POST `zones/list` in each CloudKit container | `200` |
+| Notes, Tasks | POST `changes/zone` with `resultsLimit` `1` | `200`, one record |
+| Find | POST `initClient` | `450`, Apple wants the password again |
+
+- Without a login, `/validate` answers `421` with `reasonCode` `1008`.
+- `/validate` renews 12 cookies. The program does not write them back to the browser.
+- Advanced Data Protection is off on this account.
+
+Not tested: anything that changes data, mail messages, events, file downloads, pictures, the text of notes and reminders, device locations, how long a login lasts, repeated use, and other browsers.
 
 ### CloudKit (Observed)
 
