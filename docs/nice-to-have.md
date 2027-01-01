@@ -12,3 +12,7 @@ What was learned:
 - Every program you run can read the folder. So it was off until you switched it on, for one account at a time.
 - Files could be added, but never replaced, changed or deleted there.
 - It was tried in Dolphin 23.08 and, without adding files, 26.08. It had not passed its tests on the real Proton.
+
+## Download rules in Drive, and folders on the computer
+
+**Sketched, not approved, so nothing is built.** In the Drive sketch, a file or folder can have a rule: always keep it on this computer, keep it after use, or free it up after use. What is in a folder follows the folder's rule unless it has its own. A folder can also be mounted, so that other programs see it as a folder on the computer, and can add, move and delete files there. That is more than the folder above could do.

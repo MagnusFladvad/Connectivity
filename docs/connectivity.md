@@ -37,6 +37,8 @@ An account that is signed in there can be signed in with the password later. Its
 
 ## Four ways to use it
 
+The terminal and the browser are [going away](architecture.md#how-an-app-is-used). The window and the assistant stay.
+
 | Way | How |
 | --- | --- |
 | Window | Open Connectivity from the application launcher |

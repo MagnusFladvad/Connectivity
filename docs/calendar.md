@@ -33,6 +33,8 @@ If an email can't be sent, nothing is changed. Emails are sent from the address 
 
 ## Four ways to use it
 
+The terminal and the browser are [going away](architecture.md#how-an-app-is-used). The window and the assistant stay.
+
 | Way | How |
 | --- | --- |
 | Window | Open Connectivity Calendar from the application launcher |

@@ -1,6 +1,6 @@
 # Connectivity
 
-Free and open-source apps that connect your devices and services. One app, Connectivity, opens the others and is where you sign in, once. The [full list of apps](docs/apps.md) shows what is planned, and ideas for later are on the [nice-to-have list](docs/nice-to-have.md). Drive comes first, then Mail and Calendar.
+Free and open-source apps that connect your devices and services. One app, Connectivity, opens the others and is where you sign in, once. The [full list of apps](docs/apps.md) shows what is planned, and ideas for later are on the [nice-to-have list](docs/nice-to-have.md). Connectivity, Calendar and Drive come first.
 
 Connectivity is independent. It is not made, endorsed or supported by the services it connects to.
 
