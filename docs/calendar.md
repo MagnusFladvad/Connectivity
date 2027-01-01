@@ -2,13 +2,13 @@
 
 `connectivity-calendar` shows the calendars of every account in one place. It is made for any service. So far it can connect to Proton Calendar. You sign in with [Connectivity](connectivity.md). The pages follow the [sketches](sketches/README.md#calendar).
 
-**It has no package yet**, because it hasn't been tested with Proton. [What is tested](testing.md). Calendar needs the sign-in [with your password](connectivity.md#signing-in): the one on Proton's page is only for Drive.
+**It is new.** It has been tested on the real Proton with one test account. [What is tested](testing.md). Calendar needs the sign-in [with your password](connectivity.md#signing-in): the one on Proton's page is only for Drive.
 
 ## What it does
 
 - **See:** a month, a week, the work week, three days or one, with the calendars of all accounts together. Hide a calendar, or fold an account's calendars away. When one account fails, the others go on.
 - **Time zones:** see your day as it is somewhere else (in Settings), put a second clock beside the hours, and give an event a time zone of its own.
-- **Events:** add, change, duplicate and delete them, also repeating ones: this one, this and later ones, or all. A press on an empty day or half hour starts a new event there.
+- **Events:** add, change, duplicate and delete them, also repeating ones: this one, this and later ones, or all. A press on an empty day or half hour starts a new event there. The form shows which account and calendar it goes to, and you can choose another: at first it is the first account in your list.
 - **Several accounts:** search in all of them, and copy or move events to another calendar or account.
 - **Calendars:** make, change and delete them, follow a link, add public holidays, and choose where new events go, how long they are and when you are told.
 - **Alerts:** as notices on the desktop while the window is open. Alerts by email come from Proton itself.
