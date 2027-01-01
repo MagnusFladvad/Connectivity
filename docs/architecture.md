@@ -86,7 +86,7 @@ What a second service needs as well, such as sending and pacing calls, moves out
 
 Most of what an app can do is a command and also an MCP tool, and each is described by itself today. One description can give both: its name, its sentence, its inputs, whether it reads, changes or destroys, and the function that does it. The window calls the same function.
 
-This is tried in Connectivity first, which has the fewest. The other apps follow if it gets simpler there.
+This is tried in one app first. The others follow if it gets simpler there.
 
 ### What was tried
 
@@ -94,10 +94,12 @@ On 2027-01-01, in a small program that was not kept: one way of opening accounts
 
 ### In this order
 
-1. `app-core`, then Drive and Calendar use it.
-2. The window and the settings page in `app-ui`, in the new design. Then Connectivity, Calendar and Drive move to it, one at a time.
-3. `app-run`, and the shared parts of `app-mcp` and `app-testkit`.
-4. One action described once, in Connectivity.
+Calendar moves first, to prove each part in a real app. Drive and Connectivity follow.
+
+1. `app-core`.
+2. The window and the settings page in `app-ui`, in the new design.
+3. The shared parts of `app-mcp` and `app-testkit`.
+4. `app-run`, and one action described once. Not before it is decided whether every app keeps a command line and a web page.
 
 Mail and every later app start on the finished parts.
 

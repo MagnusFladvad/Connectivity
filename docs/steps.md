@@ -23,7 +23,7 @@ How repeated work is done, the same way each time. Why, and what always holds, i
 
 1. Compare the copies. Where they differ, find out which one is right. A difference is often a fault that only one app had corrected.
 2. Move the best one to the shared crate, with its tests.
-3. Change every app that has a copy, in the same change, and delete the copies.
+3. Use it in one app first, and delete that app's copy. Once it is proven there, do the same in every other app that has one.
 4. Run the tests of all those apps. What the user sees stays the same, unless a fault is corrected: say so.
 
 Only one change at a time touches a shared crate. Others wait for it or build on it.
