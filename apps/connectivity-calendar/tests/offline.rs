@@ -380,3 +380,18 @@ async fn an_account_that_calendar_may_not_use_is_not_there() {
     let accounts = accounts_client::Accounts::at(setup.service.socket(), App::Calendar);
     assert_eq!(accounts.list().await.expect("lists").len(), 1);
 }
+
+/// Else a test takes something for deleted before the question about it is
+/// even closed.
+#[tokio::test]
+async fn nothing_counts_as_gone_behind_a_question() {
+    let setup = Setup::new(&["one@example.org"]).await;
+    let (_site, page) = setup.open(Scheme::Light).await;
+    page.see("button", "Next month").await;
+    page.click("button", "Go to date").await;
+    page.see("dialog", "Go to date").await;
+    assert!(!page.has("button", "Next month").await);
+    let gone = page.gone("button", "Next month");
+    let waited = tokio::time::timeout(std::time::Duration::from_secs(2), gone).await;
+    assert!(waited.is_err(), "it is only covered");
+}

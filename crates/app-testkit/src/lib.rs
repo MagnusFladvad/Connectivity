@@ -188,21 +188,22 @@ impl Page {
 
     async fn nodes(&self, role: &str, name: Option<&str>) -> Vec<AxNode> {
         // The page may be changing right now: then nothing is found this time.
-        let Ok(document) = self.tab.execute(GetDocumentParams::default()).await else {
-            return Vec::new();
-        };
+        self.asked_nodes(role, name).await.unwrap_or_default()
+    }
+
+    /// The same, or `None` if the page couldn't be asked.
+    async fn asked_nodes(&self, role: &str, name: Option<&str>) -> Option<Vec<AxNode>> {
+        let document = self.tab.execute(GetDocumentParams::default()).await.ok()?;
         let mut query = QueryAxTreeParams::builder()
             .backend_node_id(document.root.backend_node_id)
             .role(role);
         if let Some(name) = name {
             query = query.accessible_name(name);
         }
-        let Ok(found) = self.tab.execute(query.build()).await else {
-            return Vec::new();
-        };
+        let found = self.tab.execute(query.build()).await.ok()?;
         let mut nodes = found.result.nodes;
         nodes.retain(|node| !node.ignored);
-        nodes
+        Some(nodes)
     }
 
     /// Whether something with this role and name is there now.
@@ -219,14 +220,25 @@ impl Page {
         self.find(role, name).await;
     }
 
-    /// Waits until nothing has this role and name.
+    /// Waits until nothing has this role and name. While a question is open,
+    /// nobody can reach the page behind it, and nothing there is found. So this
+    /// waits until it is closed, unless it is about the question itself.
     ///
     /// # Panics
     ///
     /// If it stays.
     pub async fn gone(&self, role: &str, name: &str) {
         let gone = tokio::time::timeout(PATIENCE, async {
-            while self.has(role, name).await {
+            loop {
+                let covered = role != "dialog"
+                    && self
+                        .asked_nodes("dialog", None)
+                        .await
+                        .is_none_or(|open| !open.is_empty());
+                let there = self.asked_nodes(role, Some(name)).await;
+                if !covered && there.is_some_and(|there| there.is_empty()) {
+                    return;
+                }
                 tokio::time::sleep(Duration::from_millis(20)).await;
             }
         });

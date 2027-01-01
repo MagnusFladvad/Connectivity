@@ -460,7 +460,7 @@ async fn files_go_in_and_out_in_the_page() {
         page.read("Choose a file first.").await;
         page.choose("import-file", &wrong).await;
         page.click("button", "Import").await;
-        page.gone("status", "Imported 0 events.").await;
+        page.read("it isn't a calendar file").await;
         page.choose("import-file", &file).await;
         page.click("button", "Import").await;
         page.read("Imported 1 event.").await;
