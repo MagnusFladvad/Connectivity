@@ -7,6 +7,7 @@ Every statement carries one of these marks, so observed behaviour is never mixed
 | Mark | Meaning |
 | --- | --- |
 | Observed | Seen in the network traffic of the service's own web app |
+| Tested | Done by our own code in this repository, against the real service |
 | Read | Taken from the vendor's source code or documentation, not yet tested by us |
 
 "Observed" means the request was seen to succeed. It does not mean that our own code has made the same call. That takes a test in this repository.
