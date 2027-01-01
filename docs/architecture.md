@@ -54,9 +54,17 @@ Every app shows things (files, events, mails, photos) in places (folders, calend
 ### Only in an app
 
 - What its things are, and the trait that says what it needs from a service (`service.rs`)
-- Its own views, forms and dialogs, such as Calendar's week or Drive's transfers
+- Its own views, forms and dialogs
 - Its actions, and the words for them
 - Its name, icon and launcher text
+
+| App | Its things | Main view | Only there |
+| --- | --- | --- | --- |
+| Connectivity | Accounts, apps | Start page | Signing in, which app may use which account, pause history, adding apps to the Claude app |
+| Drive | Files, folders | List or tiles | Transfers, versions, trash, public links, computers, storage, dragging to the computer |
+| Calendar | Events, calendars | Day, week, month | Repeats, time zones, alerts, guests, holidays, calendar files |
+| Mail (not finished) | Mails, folders | List and reading | Drafts, sending, attachments, filters, newsletters, blocked senders |
+| Photos (only sketched) | Photos, albums | Grid by month | Slideshow, video, photo information, hiding |
 
 Two apps may have similar traits, such as "move" and "delete" in both. They stay two traits: a file and a repeating event need different answers, and one trait for both would fit neither. What both get is the same name, the same kind of question and the same button.
 
