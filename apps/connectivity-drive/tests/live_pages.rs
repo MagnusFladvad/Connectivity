@@ -158,7 +158,10 @@ async fn a_link_is_made() {
         choose(&page, "notes.txt", "Share").await;
         page.see("button", "Copy link").await;
         page.click("switch", "Anyone with the link").await;
-        page.gone("button", "Copy link").await;
+        // `gone` would wait until the question itself is closed.
+        let no_link = "![...document.querySelectorAll('button')]
+            .some((button) => button.innerText.includes('Copy link'))";
+        page.until("no link to copy", no_link).await;
         page.click("button", "Close").await;
     })
     .await;

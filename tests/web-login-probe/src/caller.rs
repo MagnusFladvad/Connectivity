@@ -149,6 +149,11 @@ impl Caller {
             .as_ref()
             .map_or("not JSON".into(), |b| shape(b, 3).to_string());
         println!("  {shown}");
+        // The service's own word for what is wrong, such as "accessDenied".
+        let code = body.as_ref().and_then(|b| b["error"]["code"].as_str());
+        if let Some(code) = code.filter(|c| c.len() < 60 && !c.contains(['@', ' '])) {
+            println!("  code {code}");
+        }
         if status.as_u16() == 403 {
             println!("Stopped: 403 may be a block.");
             std::process::exit(2);
