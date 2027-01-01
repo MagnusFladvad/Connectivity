@@ -137,7 +137,9 @@ fn read(name: &str) {
         c.call("drive root", Some(root), &format!("{u}/retrieveItemDetailsInFolders"), &[]);
     }
     if let Some(u) = at("calendar") {
-        c.call("calendar list", None, &format!("{u}/ca/allcollections/"), &[("lang", "en-us"), ("usertz", "UTC")]);
+        c.call("calendar list", None, &format!("{u}/ca/allcollections/"), &[
+            ("lang", "en-us"), ("usertz", "UTC"), ("startDate", "1990-01-01"), ("endDate", "1990-01-02"),
+        ]);
     }
     if let Some(u) = at("contacts") {
         c.call("contacts", None, &format!("{u}/co/startup"), &[("clientVersion", "2.1"), ("locale", "en_US"), ("order", "last,first")]);
@@ -158,6 +160,21 @@ fn read(name: &str) {
     }
     if let Some(u) = at("mccgateway") {
         c.call("mail quota", None, &format!("{u}/mailis/v1/mail/quota"), &[]);
+        // Folder identifiers and counts, without their names.
+        let ask = json!({
+            "domain": "mailbox", "includeLabels": true, "properties": ["identifier", "messageCount"],
+            "predicate": {"type": "eq", "expression": {"type": "property", "property": "isMboxDeleted"}, "value": false},
+        });
+        c.call("mail folders", Some(ask), &format!("{u}/mailws2/v1/geqs/query"), &[]);
+    }
+    // Find Devices: expects 450, the normal answer when it wants the password.
+    // `shouldLocate` is off, so no device is asked where it is.
+    if let Some(u) = at("findme") {
+        let ask = json!({"clientContext": {
+            "appName": "iCloud Find (Web)", "appVersion": "2.0", "timezone": "UTC", "inactiveTime": 0,
+            "apiVersion": "3.0", "fmly": false, "shouldLocate": false, "selectedDevice": "all",
+        }});
+        c.call("find devices", Some(ask), &format!("{u}/fmipservice/client/web/initClient"), &[]);
     }
 }
 
