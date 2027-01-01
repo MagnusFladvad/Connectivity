@@ -61,7 +61,7 @@ cargo test --workspace -- --ignored --test-threads=1
 | Deleting calendars, following a link, holidays | `crates/proton-calendar/tests/live_delete.rs`, and with the app itself `apps/connectivity-calendar/tests/live_delete.rs` |
 | Calendar's commands, MCP tools and pages, and the window's own version of the pages in a browser | `apps/connectivity-calendar/tests/live*.rs` |
 
-**Tests of Calendar:** every live test of `proton-calendar` and of Calendar has passed on the real Proton, on 2026-12-26 and 2026-12-27, except Calendar's own `live_delete.rs`, which has not run yet: it needs a sign-in with the password just before. The tests did not all run on the same commit.
+**Tests of Calendar:** every live test of `proton-calendar` and of Calendar has passed on the real Proton, between 2026-12-26 and 2027-01-01, except two that have not run yet: Calendar's own `live_delete.rs`, which needs a sign-in with the password just before, and `an_invitation_is_answered`. The tests did not all run on the same commit.
 
 ### Someone who receives
 
@@ -107,7 +107,7 @@ CI never runs these tests, because it has no account to sign in with. They run o
 - **"Empty the trash".** The test account's trash holds other things. It deletes the items it lists, as "Delete forever" does, and that is tested.
 - **Online documents.** Only Proton's own page makes them.
 - **"Show more" in long folders.** It needs hundreds of files.
-- **Events with people in Calendar:** neither `live_people.rs` has run yet. Also untested: events with more than one page of answers, and moving an event that has people.
+- **Events with people in Calendar:** answering an invitation has not run yet (`an_invitation_is_answered`), because another account has to send one first. Also untested: events with more than one page of answers, and moving an event that has people.
 - **Shared calendars.** They need a paid plan.
 - **Calendar's alerts as notices on the desktop.** When they are due is tested, but not that they appear.
 - **The desktop's own window for choosing files.**
