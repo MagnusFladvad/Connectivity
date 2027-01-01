@@ -59,6 +59,8 @@ pub(crate) fn account(name: &str) -> AccountInfo {
 #[derive(Default)]
 pub(crate) struct Samples {
     pub(crate) added: Mutex<Vec<(Item, Vec<u8>)>>,
+    /// What was taken out of the trash, or deleted for good.
+    pub(crate) left_trash: Mutex<Vec<ItemId>>,
     /// While every name is read.
     pub(crate) reading: std::sync::atomic::AtomicBool,
 }
@@ -69,6 +71,12 @@ pub(crate) const LONG: &str = "Minutes of the annual general meeting of the neig
 impl Samples {
     fn added(&self) -> MutexGuard<'_, Vec<(Item, Vec<u8>)>> {
         self.added.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn left_trash(&self) -> MutexGuard<'_, Vec<ItemId>> {
+        self.left_trash
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     fn add(&self, folder: &ItemId, name: &str, kind: Kind, content: Vec<u8>, changed: i64) -> Item {
@@ -89,6 +97,8 @@ impl Samples {
             item("budget.ods", Kind::File),
             item(&format!("{}.tar.gz", "a1b2c3d4e5f6".repeat(6)), Kind::File),
             item("notes.txt", Kind::File),
+            item("q", Kind::File),
+            item("i", Kind::Folder),
             item("Plans", Kind::Document),
         ];
         items.extend((1..=30).map(|n| item(&format!("IMG_{n:04}.jpg"), Kind::File)));
@@ -173,13 +183,16 @@ impl DriveService for Samples {
             };
             one.deleted = Some(one.changed + later * 86_400);
         }
+        let left = self.left_trash();
+        items.retain(|one| !left.contains(&one.id));
         Ok(items)
     }
-    async fn restore(&self, _: &[ItemId]) -> Result<Each, Problem> {
-        Err(NOT_HERE)
+    async fn restore(&self, ids: &[ItemId]) -> Result<Each, Problem> {
+        self.left_trash().extend_from_slice(ids);
+        Ok(ids.iter().map(|id| (id.clone(), Ok(()))).collect())
     }
-    async fn delete_forever(&self, _: &[ItemId]) -> Result<Each, Problem> {
-        Err(NOT_HERE)
+    async fn delete_forever(&self, ids: &[ItemId]) -> Result<Each, Problem> {
+        self.restore(ids).await
     }
     async fn upload(
         &self,

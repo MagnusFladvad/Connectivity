@@ -256,6 +256,49 @@ async fn the_newest_in_the_trash_come_first_until_the_user_sorts() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn the_trash_gives_back_and_deletes_only_what_is_chosen() {
+    let setup = start(Platform::Web).await;
+    let page = Page::open(&setup.link, Scheme::Light).await;
+    // The trash shows both accounts, so each name is there twice.
+    let accounts = setup.ready.hub.accounts().await.expect("lists");
+    let second = setup.ready.hub.files(&accounts[1].id).await;
+    let second = second.expect("is there");
+    let all = second.trashed().await.expect("lists");
+    let ids: Vec<_> = all.iter().map(|item| item.id.clone()).collect();
+    second.restore(&ids).await.expect("empties");
+
+    page.click("button", "Trash").await;
+    page.see("heading", "Trash").await;
+    page.click("button", "More for q").await;
+    page.see("button", "Restore").await;
+    look(&page, "trash-menu").await;
+    page.click("button", "Restore").await;
+    page.read("q is back where it was.").await;
+    page.gone("button", "q").await;
+    for name in ["i", "budget.ods"] {
+        page.click("checkbox", &format!("Select {name}")).await;
+    }
+    page.read("2 selected").await;
+    page.click("button", "Delete forever").await;
+    page.see("dialog", "Delete 2 items forever?").await;
+    page.read("budget.ods").await;
+    look(&page, "delete-forever").await;
+    page.press("Escape").await;
+    page.see("button", "i").await;
+    page.click("button", "Delete forever").await;
+    page.see("dialog", "Delete 2 items forever?").await;
+    // The one on the page behind can't be used now.
+    page.click("button", "Delete forever").await;
+    page.gone("button", "i").await;
+    page.gone("button", "budget.ods").await;
+    page.see("button", "notes.txt").await;
+    let accounts = setup.ready.hub.accounts().await.expect("lists");
+    let first = setup.ready.hub.files(&accounts[0].id).await;
+    let left = first.expect("is there").trashed().await.expect("lists");
+    assert_eq!(left.len(), all.len() - 3);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_first_reading_of_every_name_tells_how_far_it_is() {
     let setup = start(Platform::Web).await;
     let page = Page::open(&setup.link, Scheme::Light).await;
