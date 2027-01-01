@@ -10,6 +10,9 @@ Proton showed no sign of a block or a limit in any of these runs.
 
 | Commit | What | Result |
 | --- | --- | --- |
+| `9579117` | Calendar on a second, new test account: `live_assistant`, `live_terminal`, `live_pages`, `live_window` | **16 of 17.** `deleting_a_calendar_asks_for_the_password` must wait until the sign-in is older: 8 and 11 minutes after it, Proton still allowed deleting without the password |
+| `9579117` | Calendar with an account that has no calendar yet | Lists nothing, without a word about it. Making the first calendar and choosing it as the default work |
+| `ab52a82` | Drive with an account that never opened Drive | **Shows nothing.** The trash says "It is not there any more", and My files can't be listed |
 | `1d36c0a` | Calendar: `followed_calendars_come_and_go_in_the_page`, about 29 minutes after the sign-in | **Failed at the removal.** The page followed the link, under the name it was given. Then Proton wanted the password again: the session no longer had `locked`. So followed calendars need it, and public holidays don't |
 | `964b7dc` | Calendar: `live_follow`, and `live_holidays` | 4 of 4. A followed calendar keeps the name it is given. Following took 6 s |
 | `964b7dc` | Calendar: `live_delete followed_calendars` | **2 of 3.** The page's test pressed "Subscribe" before it could be pressed, so nothing was sent. Most likely a fault in the test |
