@@ -15,6 +15,7 @@ impl From<DriveError> for Problem {
             },
             DriveError::OutOfSync { .. } => Self::Changed,
             DriveError::NotFound(_) => Self::Gone,
+            DriveError::NoDrive => Self::NoDrive,
             DriveError::NotAFile => Self::NotAFile,
             DriveError::NotAFolder => Self::NotAFolder,
             DriveError::IsRoot => Self::TopFolder,

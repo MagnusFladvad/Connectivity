@@ -20,6 +20,10 @@ pub enum Problem {
     /// The item is gone.
     #[error("It is not there any more. Someone may have moved or deleted it.")]
     Gone,
+    /// The service makes the account's drive only when its own page is opened
+    /// for the first time.
+    #[error("This account has no drive yet. Open it once in the browser to set it up.")]
+    NoDrive,
     /// The item changed since it was shown.
     #[error("It changed in the meantime. Refresh and try again.")]
     Changed,
