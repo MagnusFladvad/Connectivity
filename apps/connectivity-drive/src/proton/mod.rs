@@ -6,6 +6,7 @@ mod problem;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::task::{Context, Poll};
 
 use async_trait::async_trait;
 use proton_api::{ApiClient, LinkId, ShareId};
@@ -236,11 +237,25 @@ fn to_proton(person: &Person) -> proton_drive::Person {
     }
 }
 
+/// Tells who follows a file in the app how far it is.
+struct Way(Arc<dyn crate::OnItsWay>);
+
+impl proton_drive::OnItsWay for Way {
+    fn poll_may_go(&self, cx: &mut Context<'_>) -> Poll<()> {
+        self.0.poll_may_go(cx)
+    }
+
+    fn received(&self, bytes: u64) {
+        self.0.received(bytes);
+    }
+}
+
 fn file_content(content: Content) -> FileContent<Box<dyn AsyncRead + Send + Unpin>> {
     FileContent {
         reader: content.reader,
         size: content.size,
         modified: content.modified,
+        way: content.way.map(|way| Arc::new(Way(way)) as _),
     }
 }
 

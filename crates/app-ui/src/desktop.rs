@@ -1,5 +1,7 @@
 //! An app in a window.
 
+pub mod files;
+
 use dioxus_desktop::{Config, LogicalSize, WindowBuilder};
 
 use crate::{Platform, Program, theme};

@@ -1,7 +1,7 @@
 //! Uploads, downloads and copies: a few at a time, each with its progress, and
 //! each can be paused, cancelled and tried again.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::Seek;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
@@ -17,7 +17,7 @@ use tokio::task::AbortHandle;
 
 use crate::files::{free_path, local_name, numbered};
 use crate::opened::{Opened, Opener};
-use crate::{Content, DriveService, Hub, Item, ItemId, Kind, Problem};
+use crate::{Content, DriveService, Hub, Item, ItemId, Kind, OnItsWay, Problem};
 
 /// How many transfers run at once. The account's own limits come on top.
 const AT_ONCE: usize = 3;
@@ -49,8 +49,11 @@ pub enum Job {
         folder: ItemId,
         /// If a file of that name is there.
         if_taken: IfTaken,
+        /// Delete it here once everything is uploaded. What changed meanwhile
+        /// stays.
+        then_delete: bool,
     },
-    /// An item, into a folder on this computer. Nothing there is replaced.
+    /// An item, into a folder on this computer.
     Download {
         /// The account.
         account: AccountId,
@@ -60,6 +63,13 @@ pub enum Job {
         version: Option<String>,
         /// The folder.
         to: PathBuf,
+        /// If a file of that name is there.
+        if_taken: IfTaken,
+        /// Put a folder's content into the folder of that name, if there is
+        /// one.
+        merge: bool,
+        /// Move the original to the trash once everything is here.
+        then_trash: bool,
     },
     /// A file, to look at in the user's program for it. The copy on this
     /// computer is deleted when that program has closed it.
@@ -89,7 +99,7 @@ pub enum Job {
 }
 
 impl Job {
-    fn name(&self) -> String {
+    pub(crate) fn name(&self) -> String {
         match self {
             Self::Upload { from, .. } => from
                 .file_name()
@@ -103,8 +113,30 @@ impl Job {
 
     fn set_if_taken(&mut self, choice: IfTaken) {
         match self {
-            Self::Upload { if_taken, .. } | Self::Copy { if_taken, .. } => *if_taken = choice,
-            Self::Download { .. } | Self::Open { .. } => {}
+            Self::Upload { if_taken, .. }
+            | Self::Download { if_taken, .. }
+            | Self::Copy { if_taken, .. } => *if_taken = choice,
+            Self::Open { .. } => {}
+        }
+    }
+
+    /// Whether the user wants to be asked when a name is taken.
+    fn asks(&self) -> bool {
+        matches!(
+            self,
+            Self::Upload { if_taken, .. }
+            | Self::Download { if_taken, .. }
+            | Self::Copy { if_taken, .. } if *if_taken == IfTaken::Ask
+        )
+    }
+
+    /// Whether the original goes.
+    #[must_use]
+    pub fn moves(&self) -> bool {
+        match self {
+            Self::Upload { then_delete, .. } => *then_delete,
+            Self::Download { then_trash, .. } | Self::Copy { then_trash, .. } => *then_trash,
+            Self::Open { .. } => false,
         }
     }
 }
@@ -145,6 +177,8 @@ impl Status {
 pub struct Transfer {
     /// Which one.
     pub id: u64,
+    /// The first of those that were started together with it.
+    pub batch: u64,
     /// What is transferred.
     pub job: Job,
     /// The name of what is transferred.
@@ -157,11 +191,20 @@ pub struct Transfer {
     pub status: Status,
     /// Something the user should know although it went well.
     pub note: Option<String>,
+    /// Whether it is done and nothing came of it: it is there already, or it
+    /// is no file.
+    pub left_out: bool,
     /// Where a download is now.
     pub result: Option<PathBuf>,
 }
 
 impl Transfer {
+    /// Whether the user must say what to do, because a name is taken.
+    #[must_use]
+    pub fn is_taken(&self) -> bool {
+        matches!(self.status, Status::Failed(Problem::NameTaken { .. }))
+    }
+
     /// How much is done, from 0 to 100.
     #[must_use]
     pub fn percent(&self) -> u8 {
@@ -223,23 +266,44 @@ impl Meter {
     }
 }
 
-struct Metered<T> {
+/// Counts what the service has received of one file: it is read much faster
+/// than it is sent.
+struct Sending {
+    meter: Arc<Meter>,
+    received: AtomicU64,
+}
+
+impl OnItsWay for Sending {
+    fn poll_may_go(&self, cx: &mut Context<'_>) -> Poll<()> {
+        self.meter.poll(cx)
+    }
+
+    fn received(&self, bytes: u64) {
+        self.received.fetch_add(bytes, Ordering::Relaxed);
+        self.meter.add(usize::try_from(bytes).unwrap_or(0));
+    }
+}
+
+/// Holds a file back while paused.
+struct Held<T> {
     inner: T,
     meter: Arc<Meter>,
 }
 
-impl<T: AsyncRead + Unpin> AsyncRead for Metered<T> {
+impl<T: AsyncRead + Unpin> AsyncRead for Held<T> {
     fn poll_read(
         mut self: Pin<&mut Self>,
         cx: &mut Context<'_>,
         buf: &mut ReadBuf<'_>,
     ) -> Poll<std::io::Result<()>> {
         std::task::ready!(self.meter.poll(cx));
-        let before = buf.filled().len();
-        std::task::ready!(Pin::new(&mut self.inner).poll_read(cx, buf))?;
-        self.meter.add(buf.filled().len() - before);
-        Poll::Ready(Ok(()))
+        Pin::new(&mut self.inner).poll_read(cx, buf)
     }
+}
+
+struct Metered<T> {
+    inner: T,
+    meter: Arc<Meter>,
 }
 
 impl<T: AsyncWrite + Unpin> AsyncWrite for Metered<T> {
@@ -263,11 +327,21 @@ impl<T: AsyncWrite + Unpin> AsyncWrite for Metered<T> {
     }
 }
 
+/// What is where it should be, so that the original may go.
+#[derive(Default)]
+pub(crate) struct Arrived {
+    pub(crate) items: HashSet<ItemId>,
+    /// Files on this computer, and how each was when it was read.
+    files: Vec<(PathBuf, u64, SystemTime)>,
+    folders: Vec<PathBuf>,
+}
+
 struct Entry {
     shown: Transfer,
     meter: Arc<Meter>,
     /// The parts that are done, so that trying again leaves them out.
     finished: Arc<Mutex<HashSet<String>>>,
+    arrived: Arc<Mutex<Arrived>>,
     task: Option<AbortHandle>,
 }
 
@@ -275,6 +349,8 @@ struct Inner {
     hub: Arc<Hub>,
     opener: Opener,
     entries: Mutex<Vec<Entry>>,
+    /// What the user said once for all that were started together.
+    answers: Mutex<HashMap<u64, IfTaken>>,
     changed: watch::Sender<u64>,
     places: Semaphore,
     next: AtomicU64,
@@ -302,6 +378,7 @@ impl Transfers {
             hub,
             opener,
             entries: Mutex::default(),
+            answers: Mutex::default(),
             changed: watch::Sender::new(0),
             places: Semaphore::new(AT_ONCE),
             next: AtomicU64::new(1),
@@ -336,25 +413,62 @@ impl Transfers {
     /// Starts a transfer and returns its ID.
     #[must_use]
     pub fn start(&self, job: Job) -> u64 {
-        let id = self.0.next.fetch_add(1, Ordering::Relaxed);
-        let entry = Entry {
-            shown: Transfer {
-                id,
-                name: job.name(),
-                job,
-                done: 0,
-                total: 0,
-                status: Status::Waiting,
-                note: None,
-                result: None,
-            },
-            meter: Arc::default(),
-            finished: Arc::default(),
-            task: None,
-        };
-        lock(&self.0.entries).push(entry);
-        self.run(id);
-        id
+        self.start_all([job]).unwrap_or_default()
+    }
+
+    /// Starts transfers that belong together, and returns what they are called
+    /// together: the ID of the first.
+    pub fn start_all(&self, jobs: impl IntoIterator<Item = Job>) -> Option<u64> {
+        let mut batch = None;
+        for job in jobs {
+            let id = self.0.next.fetch_add(1, Ordering::Relaxed);
+            let batch = *batch.get_or_insert(id);
+            let entry = Entry {
+                shown: Transfer {
+                    id,
+                    batch,
+                    name: job.name(),
+                    job,
+                    done: 0,
+                    total: 0,
+                    status: Status::Waiting,
+                    note: None,
+                    left_out: false,
+                    result: None,
+                },
+                meter: Arc::default(),
+                finished: Arc::default(),
+                arrived: Arc::default(),
+                task: None,
+            };
+            lock(&self.0.entries).push(entry);
+            self.run(id);
+        }
+        batch
+    }
+
+    fn batch(&self, batch: u64) -> Vec<Transfer> {
+        let mut all = self.list();
+        all.retain(|transfer| transfer.batch == batch);
+        all
+    }
+
+    /// Stops all that were started together.
+    pub fn stop_all(&self, batch: u64) {
+        for transfer in self.batch(batch) {
+            self.cancel(transfer.id);
+        }
+    }
+
+    /// Does the same wherever a name is taken, for all that were started
+    /// together, also those that find out later.
+    pub fn answer_all(&self, batch: u64, choice: IfTaken) {
+        lock(&self.0.answers).insert(batch, choice);
+        for transfer in self.batch(batch) {
+            if matches!(transfer.status, Status::Failed(Problem::NameTaken { .. })) {
+                self.try_again(transfer.id, Some(choice));
+            }
+        }
     }
 
     /// Waits until a transfer is over and returns how it went.
@@ -447,6 +561,8 @@ impl Transfers {
         });
         entry.meter = Arc::clone(&meter);
         let finished = Arc::clone(&entry.finished);
+        let arrived = Arc::clone(&entry.arrived);
+        let batch = entry.shown.batch;
         let job = entry.shown.job.clone();
         let task = tokio::spawn(async move {
             let place = transfers.0.places.acquire().await;
@@ -457,23 +573,38 @@ impl Transfers {
                 opener: transfers.0.opener.clone(),
                 meter,
                 finished,
+                arrived,
                 problems: Vec::new(),
                 documents: 0,
+                skipped: 0,
+                came: 0,
+                stays: None,
                 result: None,
                 opened: None,
             };
             let ended = work.run(job).await;
             drop(place);
             let opened = work.opened.take();
+            let answer = lock(&transfers.0.answers).get(&batch).copied();
+            let mut again = false;
             transfers.change(id, |entry| {
-                entry.shown.status = match work.ended(ended) {
-                    Ok(()) if opened.is_some() => Status::Open,
-                    Ok(()) => Status::Done,
-                    Err(problem) => Status::Failed(problem),
+                entry.shown.status = match (work.ended(ended), answer) {
+                    (Ok(()), _) if opened.is_some() => Status::Open,
+                    (Ok(()), _) => Status::Done,
+                    (Err(Problem::NameTaken { .. }), Some(answer)) if entry.shown.job.asks() => {
+                        entry.shown.job.set_if_taken(answer);
+                        again = true;
+                        Status::Waiting
+                    }
+                    (Err(problem), _) => Status::Failed(problem),
                 };
                 entry.shown.note = work.note();
+                entry.shown.left_out = work.came == 0 && work.documents + work.skipped > 0;
                 entry.shown.result = work.result;
             });
+            if again {
+                transfers.run(id);
+            }
             if let Some(opened) = opened {
                 match opened.closed().await {
                     Ok(()) => transfers.remove(id),
@@ -495,10 +626,17 @@ struct Work {
     opener: Opener,
     meter: Arc<Meter>,
     finished: Arc<Mutex<HashSet<String>>>,
+    arrived: Arc<Mutex<Arrived>>,
     /// What went wrong with parts of a folder, while the rest went on.
     problems: Vec<(String, Problem)>,
     /// Documents that were left out because they aren't files.
     documents: usize,
+    /// Files that were there already and were to be left out.
+    skipped: usize,
+    /// Files that arrived.
+    came: usize,
+    /// Why a file on this computer stays although it was to be moved.
+    stays: Option<String>,
     result: Option<PathBuf>,
     opened: Option<Opened>,
 }
@@ -514,10 +652,29 @@ struct Source {
     from: From,
     size: u64,
     modified: SystemTime,
-    meter: Arc<Meter>,
+    sending: Arc<Sending>,
 }
 
 impl Source {
+    fn new(from: From, size: u64, modified: SystemTime, meter: &Arc<Meter>) -> Self {
+        let sending = Arc::new(Sending {
+            meter: Arc::clone(meter),
+            received: AtomicU64::new(0),
+        });
+        Self {
+            from,
+            size,
+            modified,
+            sending,
+        }
+    }
+
+    /// Counts what the service didn't tell of, once all of it is there.
+    fn is_there(&self) {
+        let told = self.sending.received.load(Ordering::Relaxed);
+        self.sending.received(self.size.saturating_sub(told));
+    }
+
     async fn content(&self) -> Result<Content, Problem> {
         let file = match &self.from {
             From::Path(path) => tokio::fs::File::open(path).await?,
@@ -528,12 +685,13 @@ impl Source {
             }
         };
         Ok(Content {
-            reader: Box::new(Metered {
+            reader: Box::new(Held {
                 inner: file,
-                meter: Arc::clone(&self.meter),
+                meter: Arc::clone(&self.sending.meter),
             }),
             size: self.size,
             modified: self.modified,
+            way: Some(Arc::clone(&self.sending) as _),
         })
     }
 }
@@ -548,7 +706,7 @@ impl Drop for Part {
     }
 }
 
-type Files = Arc<dyn DriveService>;
+pub(crate) type Files = Arc<dyn DriveService>;
 
 /// Problems that stop everything, not just one file.
 fn stops_all(problem: &Problem) -> bool {
@@ -566,6 +724,7 @@ impl Work {
                 account,
                 folder,
                 if_taken,
+                then_delete,
             } => {
                 let files = self.hub.files(&account).await?;
                 let looked_at = from.clone();
@@ -573,22 +732,31 @@ impl Work {
                     .await
                     .map_err(|error| Problem::Other(error.to_string()))??;
                 self.meter.total.store(total, Ordering::Relaxed);
-                self.upload(&files, &from, &folder, if_taken).await
+                self.upload(&files, &from, &folder, if_taken).await?;
+                if then_delete && self.problems.is_empty() {
+                    self.delete_here();
+                }
+                Ok(())
             }
             Job::Download {
                 account,
                 item,
                 version,
                 to,
+                if_taken,
+                merge,
+                then_trash,
             } => {
                 let files = self.hub.files(&account).await?;
                 self.meter
                     .total
                     .store(item.size.unwrap_or(0), Ordering::Relaxed);
-                let path = self
-                    .download(&files, &item, version.as_deref(), &to)
+                self.result = self
+                    .download(&files, &item, version.as_deref(), &to, if_taken, merge)
                     .await?;
-                self.result = path;
+                if then_trash && self.problems.is_empty() {
+                    take_away(&files, &item, &self.arrived).await?;
+                }
                 Ok(())
             }
             Job::Open {
@@ -613,20 +781,42 @@ impl Work {
                 let from = self.hub.files(&account).await?;
                 let target = self.hub.files(&to).await?;
                 let same = account == to;
+                if same && then_trash && item.is_folder() {
+                    let mut path = target.above(&folder).await?;
+                    path.push(target.item(&folder).await?);
+                    if path.iter().any(|above| above.id == item.id) {
+                        return Err(Problem::Other(
+                            "A folder can't be moved into itself.".to_owned(),
+                        ));
+                    }
+                }
                 self.meter
                     .total
                     .store(item.size.unwrap_or(0), Ordering::Relaxed);
-                self.copy(&from, &item, &target, &folder, same, if_taken)
-                    .await?;
-                // Only when nothing at all was left behind.
-                if then_trash && self.problems.is_empty() && self.documents == 0 {
-                    let results = from.trash(std::slice::from_ref(&item.id)).await?;
-                    for (_, result) in results {
-                        result?;
-                    }
+                self.copy(
+                    &from,
+                    &item,
+                    &target,
+                    &folder,
+                    Ways {
+                        same,
+                        if_taken,
+                        moves: then_trash,
+                    },
+                )
+                .await?;
+                if then_trash && self.problems.is_empty() {
+                    take_away(&from, &item, &self.arrived).await?;
                 }
                 Ok(())
             }
+        }
+    }
+
+    fn delete_here(&mut self) {
+        let arrived = std::mem::take(&mut *lock(&self.arrived));
+        if let Some(stays) = delete_arrived(arrived) {
+            self.stays = Some(stays);
         }
     }
 
@@ -654,7 +844,7 @@ impl Work {
 
     fn note(&self) -> Option<String> {
         match self.documents {
-            0 => None,
+            0 => self.stays.clone(),
             1 => Some("1 document was left out. It opens only in the browser.".to_owned()),
             count => Some(format!(
                 "{count} documents were left out. They open only in the browser."
@@ -699,6 +889,12 @@ impl Work {
         let found = tokio::fs::metadata(from).await?;
         if found.is_dir() {
             let made = self.folder(files, folder, &name).await?;
+            {
+                let mut arrived = lock(&self.arrived);
+                if !arrived.folders.iter().any(|known| known == from) {
+                    arrived.folders.push(from.to_owned());
+                }
+            }
             let mut inside = tokio::fs::read_dir(from).await?;
             while let Some(entry) = inside.next_entry().await? {
                 let kind = entry.file_type().await?;
@@ -712,16 +908,19 @@ impl Work {
             return Ok(());
         }
         if self.is_finished(&part) {
+            self.came += 1;
             self.meter.add(usize::try_from(found.len()).unwrap_or(0));
             return Ok(());
         }
-        let source = Source {
-            from: From::Path(from.to_owned()),
-            size: found.len(),
-            modified: found.modified()?,
-            meter: Arc::clone(&self.meter),
-        };
-        put(files, folder, &name, if_taken, &source).await?;
+        let path = From::Path(from.to_owned());
+        let source = Source::new(path, found.len(), found.modified()?, &self.meter);
+        if put(files, folder, &name, if_taken, &source).await? {
+            let file = (from.to_owned(), source.size, source.modified);
+            lock(&self.arrived).files.push(file);
+            self.came += 1;
+        } else {
+            self.skipped += 1;
+        }
         self.finish(part);
         Ok(())
     }
@@ -744,20 +943,31 @@ impl Work {
         }
     }
 
-    /// Returns where the item is now; `None` if it was a document.
+    /// Returns where the item is now; `None` if it was left out.
     async fn download(
         &mut self,
         files: &Files,
         item: &Item,
         version: Option<&str>,
         to: &Path,
+        if_taken: IfTaken,
+        merge: bool,
     ) -> Result<Option<PathBuf>, Problem> {
         match item.kind {
             Kind::Document | Kind::Spreadsheet => {
                 self.documents += 1;
                 return Ok(None);
             }
-            Kind::File => return self.download_file(files, item, version, to).await.map(Some),
+            Kind::File => {
+                let here = self.download_file(files, item, version, to, if_taken);
+                let here = here.await?;
+                if here.is_some() {
+                    self.came += 1;
+                } else {
+                    self.skipped += 1;
+                }
+                return Ok(here);
+            }
             Kind::Folder => {}
         }
         // Tried again, it goes on in the folder it made.
@@ -768,21 +978,33 @@ impl Work {
         let folder = if let Some(folder) = known {
             folder
         } else {
-            let folder = free_path(to, &local_name(&item.name));
-            tokio::fs::create_dir(&folder).await?;
+            let name = local_name(&item.name);
+            let there = to.join(&name);
+            let folder = if merge && there.is_dir() {
+                there
+            } else if let Some(folder) = place(to, &name, true, if_taken)? {
+                tokio::fs::create_dir(&folder).await?;
+                folder
+            } else {
+                self.skipped += 1;
+                return Ok(None);
+            };
             self.finish(format!("{made}{}", folder.display()));
             folder
         };
+        lock(&self.arrived).items.insert(item.id.clone());
         let inside = files.list(&item.id).await?;
         let size: u64 = inside.iter().filter_map(|item| item.size).sum();
         self.meter.total.fetch_add(size, Ordering::Relaxed);
         for item in inside {
             if self.is_finished(&item.id.to_string()) {
+                self.came += 1;
                 let size = item.size.unwrap_or(0);
                 self.meter.add(usize::try_from(size).unwrap_or(0));
                 continue;
             }
-            let done = Box::pin(self.download(files, &item, None, &folder)).await;
+            let done = self.download(files, &item, None, &folder, if_taken, merge);
+            let done = Box::pin(done).await;
             self.go_on(&item.name, done.map(|_| ()))?;
         }
         Ok(Some(folder))
@@ -794,9 +1016,14 @@ impl Work {
         item: &Item,
         version: Option<&str>,
         to: &Path,
-    ) -> Result<PathBuf, Problem> {
+        if_taken: IfTaken,
+    ) -> Result<Option<PathBuf>, Problem> {
         let name = local_name(&item.name);
-        let part = Part(free_path(to, &format!(".{name}.part")));
+        if place(to, &name, false, if_taken)?.is_none() {
+            self.finish(item.id.to_string());
+            return Ok(None);
+        }
+        let part = Part(free_path(to, &format!(".{name}.part"), false));
         let file = tokio::fs::OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -814,10 +1041,15 @@ impl Work {
             file.set_modified(changed)?;
         }
         file.sync_all()?;
-        let path = free_path(to, &name);
+        // Something may have taken the name meanwhile.
+        let Some(path) = place(to, &name, false, if_taken)? else {
+            self.finish(item.id.to_string());
+            return Ok(None);
+        };
         tokio::fs::rename(&part.0, &path).await?;
         self.finish(item.id.to_string());
-        Ok(path)
+        lock(&self.arrived).items.insert(item.id.clone());
+        Ok(Some(path))
     }
 
     /// Downloads a file without a name, and opens it once it is whole: only
@@ -847,20 +1079,20 @@ impl Work {
         item: &Item,
         to: &Files,
         folder: &ItemId,
-        same: bool,
-        if_taken: IfTaken,
+        ways: Ways,
     ) -> Result<(), Problem> {
         if item.is_folder() {
             // Listed before the copy is made: it may go into itself.
             let inside = from.list(&item.id).await?;
-            let made = self.folder(to, folder, &item.name).await?;
+            let made = self.copy_of_folder(to, item, folder, ways.same).await?;
+            lock(&self.arrived).items.insert(item.id.clone());
             let size: u64 = inside.iter().filter_map(|item| item.size).sum();
             self.meter.total.fetch_add(size, Ordering::Relaxed);
             for item in inside {
-                if same && item.id == made {
+                if ways.same && item.id == made {
                     continue;
                 }
-                let done = Box::pin(self.copy(from, &item, to, &made, same, if_taken)).await;
+                let done = Box::pin(self.copy(from, &item, to, &made, ways)).await;
                 self.go_on(&item.name, done)?;
             }
             return Ok(());
@@ -868,21 +1100,58 @@ impl Work {
         let part = item.id.to_string();
         let size = item.size.unwrap_or(0);
         if self.is_finished(&part) {
+            self.came += 1;
             self.meter.add(usize::try_from(size).unwrap_or(0));
             return Ok(());
         }
         self.meter.unpaused().await;
-        if same {
-            self.copy_inside(from, item, folder, if_taken).await?;
+        let arrived = if ways.same {
+            let arrived = self.copy_inside(from, item, folder, ways).await?;
             self.meter.add(usize::try_from(size).unwrap_or(0));
+            arrived
         } else if item.kind == Kind::File {
-            self.copy_across(from, item, to, folder, if_taken).await?;
+            let copied = self.copy_across(from, item, to, folder, ways.if_taken);
+            Come::of(copied.await?)
         } else {
             self.documents += 1;
             return Ok(());
+        };
+        match arrived {
+            Come::Copied => {
+                lock(&self.arrived).items.insert(item.id.clone());
+                self.came += 1;
+            }
+            Come::Moved => self.came += 1,
+            Come::Skipped => self.skipped += 1,
         }
         self.finish(part);
         Ok(())
+    }
+
+    /// The folder that gets what is in this one. Beside the original it gets a
+    /// number.
+    async fn copy_of_folder(
+        &self,
+        to: &Files,
+        item: &Item,
+        folder: &ItemId,
+        same: bool,
+    ) -> Result<ItemId, Problem> {
+        if !same || item.parent.as_ref() != Some(folder) {
+            return self.folder(to, folder, &item.name).await;
+        }
+        // Tried again, it goes on in the folder it made.
+        let made = format!("folder {} ", item.id);
+        let known = lock(&self.finished)
+            .iter()
+            .find_map(|part| part.strip_prefix(&made)?.parse().ok());
+        if let Some(known) = known {
+            return Ok(known);
+        }
+        let name = free_name(to, folder, item).await?;
+        let new = to.create_folder(folder, &name).await?.id;
+        self.finish(format!("{made}{new}"));
+        Ok(new)
     }
 
     /// Copies a file inside an account: the service does the work.
@@ -891,25 +1160,41 @@ impl Work {
         files: &Files,
         item: &Item,
         folder: &ItemId,
-        if_taken: IfTaken,
-    ) -> Result<(), Problem> {
+        ways: Ways,
+    ) -> Result<Come, Problem> {
         // A copy next to the original always gets a number.
         let beside = item.parent.as_ref() == Some(folder);
-        let choice = if beside { IfTaken::KeepBoth } else { if_taken };
+        let choice = if beside {
+            IfTaken::KeepBoth
+        } else {
+            ways.if_taken
+        };
         match choice {
-            IfTaken::Skip if find(files, folder, &item.name).await?.is_some() => return Ok(()),
+            IfTaken::Skip if find(files, folder, &item.name).await?.is_some() => {
+                return Ok(Come::Skipped);
+            }
             IfTaken::KeepBoth => {
-                let name = free_name(files, folder, &item.name).await?;
+                let name = free_name(files, folder, item).await?;
+                // Moved as it is, it keeps its versions and who can see it.
+                if ways.moves && files.rename(&item.id, &name).await.is_ok() {
+                    let moved = files.move_to(std::slice::from_ref(&item.id), folder);
+                    moved
+                        .await?
+                        .into_iter()
+                        .try_for_each(|(_, result)| result)?;
+                    return Ok(Come::Moved);
+                }
                 files.copy_file(&item.id, folder, &name).await?;
             }
             IfTaken::Replace if find(files, folder, &item.name).await?.is_some() => {
-                self.copy_across(files, item, files, folder, choice).await?;
+                let copied = self.copy_across(files, item, files, folder, choice);
+                return Ok(Come::of(copied.await?));
             }
             _ => {
                 files.copy_file(&item.id, folder, &item.name).await?;
             }
         }
-        Ok(())
+        Ok(Come::Copied)
     }
 
     /// Copies a file through this computer. The content is on disk meanwhile,
@@ -921,7 +1206,7 @@ impl Work {
         to: &Files,
         folder: &ItemId,
         if_taken: IfTaken,
-    ) -> Result<(), Problem> {
+    ) -> Result<bool, Problem> {
         std::fs::create_dir_all(self.hub.folder())?;
         let file = tempfile::tempfile_in(self.hub.folder())?;
         let mut out = tokio::fs::File::from_std(file.try_clone()?);
@@ -930,14 +1215,38 @@ impl Work {
         let size = file.metadata()?.len();
         let changed = u64::try_from(item.changed).unwrap_or(0);
         let modified = UNIX_EPOCH + Duration::from_secs(changed);
-        let source = Source {
-            from: From::Open(file),
-            size,
-            modified,
-            meter: Arc::clone(&self.meter),
-        };
+        let source = Source::new(From::Open(file), size, modified, &self.meter);
         put(to, folder, &item.name, if_taken, &source).await
     }
+}
+
+/// What became of a file.
+enum Come {
+    /// There are two now.
+    Copied,
+    /// It went there itself.
+    Moved,
+    Skipped,
+}
+
+impl Come {
+    fn of(is_copied: bool) -> Self {
+        if is_copied {
+            Self::Copied
+        } else {
+            Self::Skipped
+        }
+    }
+}
+
+/// How a copy is made.
+#[derive(Clone, Copy)]
+struct Ways {
+    /// Inside one account.
+    same: bool,
+    if_taken: IfTaken,
+    /// The original goes afterwards.
+    moves: bool,
 }
 
 async fn find(files: &Files, folder: &ItemId, name: &str) -> Result<Option<Item>, Problem> {
@@ -945,51 +1254,150 @@ async fn find(files: &Files, folder: &ItemId, name: &str) -> Result<Option<Item>
     Ok(listed.into_iter().find(|item| item.name == name))
 }
 
-/// `name`, or the first number of it that is free in `folder`.
-async fn free_name(files: &Files, folder: &ItemId, name: &str) -> Result<String, Problem> {
-    let listed = files.list(folder).await?;
-    let taken: HashSet<&str> = listed.iter().map(|item| item.name.as_str()).collect();
-    if !taken.contains(name) {
-        return Ok(name.to_owned());
+/// Deletes what was uploaded from this computer, if it is still the same. Tells
+/// of what stays.
+fn delete_arrived(arrived: Arrived) -> Option<String> {
+    let mut stays = None;
+    for (path, size, modified) in arrived.files {
+        let now = std::fs::symlink_metadata(&path);
+        let is_same = now.is_ok_and(|now| {
+            now.len() == size && now.modified().is_ok_and(|time| time == modified)
+        });
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        if !is_same {
+            stays = Some(format!(
+                "{name} changed while it was uploaded, so it stays on this computer too."
+            ));
+        } else if let Err(error) = std::fs::remove_file(&path) {
+            stays = Some(format!(
+                "{name} is uploaded, but it can't be deleted from this computer: {error}"
+            ));
+        }
     }
-    Ok((2..=u32::MAX)
-        .map(|number| numbered(name, number))
-        .find(|name| !taken.contains(name.as_str()))
-        .expect("there are more numbers than files"))
+    // Those with something left in them stay.
+    for folder in arrived.folders.iter().rev() {
+        let _ = std::fs::remove_dir(folder);
+    }
+    stays
 }
 
-/// Uploads a file under `name`, or does what `if_taken` says.
+/// Moves what has arrived elsewhere to the trash. Documents that are no files,
+/// and what came into a folder meanwhile, stay where they are.
+pub(crate) async fn take_away(
+    files: &Files,
+    item: &Item,
+    arrived: &Mutex<Arrived>,
+) -> Result<(), Problem> {
+    let mut ids = Vec::new();
+    if has_all(files, item, arrived, &mut ids).await? {
+        ids = vec![item.id.clone()];
+    }
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let results = files.trash(&ids).await?;
+    results.into_iter().try_for_each(|(_, result)| result)
+}
+
+/// Whether all of an item has arrived elsewhere. Else `parts` gets what has.
+async fn has_all(
+    files: &Files,
+    item: &Item,
+    arrived: &Mutex<Arrived>,
+    parts: &mut Vec<ItemId>,
+) -> Result<bool, Problem> {
+    let mut all = lock(arrived).items.contains(&item.id);
+    if !item.is_folder() {
+        return Ok(all);
+    }
+    let mut mine = Vec::new();
+    for inside in files.list(&item.id).await? {
+        if Box::pin(has_all(files, &inside, arrived, &mut mine)).await? {
+            mine.push(inside.id);
+        } else {
+            all = false;
+        }
+    }
+    if !all {
+        parts.append(&mut mine);
+    }
+    Ok(all)
+}
+
+/// The item's name, or the first number of it that is free in `folder`.
+async fn free_name(files: &Files, folder: &ItemId, item: &Item) -> Result<String, Problem> {
+    let listed = files.list(folder).await?;
+    if !listed.iter().any(|one| one.name == item.name) {
+        return Ok(item.name.clone());
+    }
+    let taken: HashSet<String> = listed.iter().map(|one| one.name.to_lowercase()).collect();
+    Ok(numbered(&item.name, item.is_folder(), |name| {
+        taken.contains(name)
+    }))
+}
+
+/// Where something goes on this computer. `None`: nowhere, it is left out.
+fn place(
+    to: &Path,
+    name: &str,
+    is_folder: bool,
+    if_taken: IfTaken,
+) -> Result<Option<PathBuf>, Problem> {
+    let first = to.join(name);
+    let Ok(there) = first.symlink_metadata() else {
+        return Ok(Some(first));
+    };
+    match if_taken {
+        IfTaken::KeepBoth => Ok(Some(free_path(to, name, is_folder))),
+        IfTaken::Skip => Ok(None),
+        IfTaken::Replace if !is_folder && !there.is_dir() => Ok(Some(first)),
+        IfTaken::Ask | IfTaken::Replace => Err(Problem::NameTaken { existing: None }),
+    }
+}
+
+/// Uploads a file under `name`, or does what `if_taken` says. Returns whether
+/// its content is there now.
 async fn put(
     files: &Files,
     folder: &ItemId,
     name: &str,
     if_taken: IfTaken,
     source: &Source,
-) -> Result<(), Problem> {
+) -> Result<bool, Problem> {
     let there = match if_taken {
         IfTaken::Ask => None,
         _ => find(files, folder, name).await?,
     };
     match (there, if_taken) {
-        (Some(_), IfTaken::Skip) => Ok(()),
+        (Some(_), IfTaken::Skip) => return Ok(false),
         (Some(there), IfTaken::Replace) if there.kind == Kind::File => {
             files
                 .upload_version(&there.id, source.content().await?)
-                .await
+                .await?;
         }
-        (Some(_), IfTaken::KeepBoth) => {
-            let name = free_name(files, folder, name).await?;
+        (Some(there), IfTaken::KeepBoth) => {
+            let name = free_name(
+                files,
+                folder,
+                &Item {
+                    kind: Kind::File,
+                    ..there
+                },
+            )
+            .await?;
             files.upload(folder, &name, source.content().await?).await?;
-            Ok(())
         }
-        (Some(there), _) => Err(Problem::NameTaken {
-            existing: Some(there.id),
-        }),
+        (Some(there), _) => {
+            return Err(Problem::NameTaken {
+                existing: Some(there.id),
+            });
+        }
         (None, _) => {
             files.upload(folder, name, source.content().await?).await?;
-            Ok(())
         }
     }
+    source.is_there();
+    Ok(true)
 }
 
 /// The size of a file, or of every file in a folder.
@@ -1088,6 +1496,232 @@ mod tests {
         }
         let over = transfers.wait(id).await.expect("is there");
         assert!(format!("{over:?}").contains("no program"), "{over:?}");
+    }
+
+    const ONE: &str = "one";
+
+    /// Transfers of made-up files, and the files.
+    fn plain(folder: &Path) -> (Transfers, Arc<Samples>) {
+        let accounts = Accounts::at(&folder.join("none"), App::Drive);
+        let hub = Hub::new(accounts, folder.join("data"));
+        let samples = Arc::new(Samples::default());
+        hub.put(&AccountId(ONE.to_owned()), samples.clone());
+        let transfers = Transfers::with(Arc::new(hub), Opener::at(folder, None));
+        (transfers, samples)
+    }
+
+    async fn names(files: &Samples, folder: &ItemId) -> Vec<String> {
+        let listed = files.list(folder).await.expect("lists");
+        let mut names: Vec<String> = listed.into_iter().map(|item| item.name).collect();
+        names.sort();
+        names
+    }
+
+    async fn add(files: &Samples, folder: &ItemId, name: &str, text: &str) -> Item {
+        let content = Content {
+            reader: Box::new(std::io::Cursor::new(text.as_bytes().to_vec())),
+            size: text.len() as u64,
+            modified: UNIX_EPOCH,
+            way: None,
+        };
+        files.upload(folder, name, content).await.expect("adds")
+    }
+
+    fn up(from: &Path, folder: &ItemId, if_taken: IfTaken) -> Job {
+        Job::Upload {
+            from: from.to_owned(),
+            account: AccountId(ONE.to_owned()),
+            folder: folder.clone(),
+            if_taken,
+            then_delete: true,
+        }
+    }
+
+    fn down(item: &Item, to: &Path, if_taken: IfTaken) -> Job {
+        Job::Download {
+            account: AccountId(ONE.to_owned()),
+            item: item.clone(),
+            version: None,
+            to: to.to_owned(),
+            if_taken,
+            merge: true,
+            then_trash: true,
+        }
+    }
+
+    #[tokio::test]
+    async fn what_is_moved_in_leaves_the_computer_once_it_arrived() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let trip = folder.path().join("trip");
+        std::fs::create_dir_all(trip.join("day")).expect("makes");
+        std::fs::write(trip.join("a.txt"), "a").expect("writes");
+        std::fs::write(trip.join("day/b.txt"), "b").expect("writes");
+        let (transfers, files) = plain(folder.path());
+        let id = transfers.start(up(&trip, &files.top(), IfTaken::Ask));
+        let over = transfers.wait(id).await.expect("is there");
+        assert_eq!(over.status, Status::Done);
+        assert!(!trip.exists());
+        let there = find(&(files.clone() as Files), &files.top(), "trip").await;
+        let there = there.expect("lists").expect("is there");
+        assert_eq!(names(&files, &there.id).await, ["a.txt", "day"]);
+    }
+
+    #[tokio::test]
+    async fn what_did_not_arrive_stays_on_the_computer() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let trip = folder.path().join("trip");
+        std::fs::create_dir(&trip).expect("makes");
+        for name in ["a.txt", "refused.txt", "taken.txt"] {
+            std::fs::write(trip.join(name), name).expect("writes");
+        }
+        std::os::unix::fs::symlink("/etc", trip.join("link")).expect("links");
+        let (transfers, files) = plain(folder.path());
+        let there = files.create_folder(&files.top(), "trip").await;
+        let there = there.expect("makes").id;
+        add(&files, &there, "taken.txt", "old").await;
+        let id = transfers.start(up(&trip, &files.top(), IfTaken::Skip));
+        let over = transfers.wait(id).await.expect("is there");
+        assert!(matches!(over.status, Status::Failed(_)), "{over:?}");
+        assert_eq!(names(&files, &there).await, ["a.txt", "taken.txt"]);
+        // Nothing goes before all of it is over without a problem.
+        for name in ["a.txt", "refused.txt", "taken.txt", "link"] {
+            assert!(trip.join(name).symlink_metadata().is_ok(), "{name}");
+        }
+        std::fs::remove_file(trip.join("refused.txt")).expect("deletes");
+        transfers.try_again(id, None);
+        let over = transfers.wait(id).await.expect("is there");
+        assert_eq!(over.status, Status::Done);
+        assert!(!trip.join("a.txt").exists());
+        assert!(trip.join("taken.txt").exists());
+        assert!(trip.join("link").symlink_metadata().is_ok());
+    }
+
+    #[test]
+    fn a_file_that_changed_meanwhile_is_not_deleted() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let (same, other) = (folder.path().join("same"), folder.path().join("other"));
+        let mut arrived = Arrived::default();
+        for path in [&same, &other] {
+            std::fs::write(path, "old").expect("writes");
+            let known = path.metadata().expect("is there");
+            let time = known.modified().expect("has a time");
+            arrived.files.push((path.clone(), known.len(), time));
+        }
+        std::fs::write(&other, "longer").expect("writes");
+        let stays = delete_arrived(arrived).expect("tells");
+        assert!(stays.contains("other changed"), "{stays}");
+        assert!(!same.exists());
+        assert!(other.exists());
+    }
+
+    #[tokio::test]
+    async fn what_is_moved_out_goes_to_the_trash_once_it_arrived() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let to = folder.path().join("to");
+        std::fs::create_dir(&to).expect("makes");
+        let (transfers, files) = plain(folder.path());
+        let trip = files.create_folder(&files.top(), "trip").await;
+        let trip = trip.expect("makes");
+        let a = add(&files, &trip.id, "a.txt", "new a").await;
+        let b = add(&files, &trip.id, "b.txt", "new b").await;
+        // The folder is there already: what is in it is put together.
+        std::fs::create_dir(to.join("trip")).expect("makes");
+        std::fs::write(to.join("trip/b.txt"), "my b").expect("writes");
+        let id = transfers.start(down(&trip, &to, IfTaken::Ask));
+        let over = transfers.wait(id).await.expect("is there");
+        assert!(over.is_taken(), "{over:?}");
+        assert!(files.left_trash.lock().expect("is free").is_empty());
+
+        transfers.answer_all(over.batch, IfTaken::Skip);
+        let over = transfers.wait(id).await.expect("is there");
+        assert_eq!(over.status, Status::Done);
+        let read = |name| std::fs::read_to_string(to.join("trip").join(name)).expect("reads");
+        assert_eq!(
+            (read("a.txt"), read("b.txt")),
+            ("new a".into(), "my b".into())
+        );
+        // The one that was skipped keeps its place, and the folder too.
+        assert_eq!(*files.left_trash.lock().expect("is free"), [a.id]);
+        assert_eq!(names(&files, &trip.id).await, ["b.txt"]);
+
+        let id = transfers.start(down(&b, &to.join("trip"), IfTaken::Replace));
+        let over = transfers.wait(id).await.expect("is there");
+        assert_eq!(over.status, Status::Done);
+        assert_eq!(read("b.txt"), "new b");
+        assert!(files.left_trash.lock().expect("is free").contains(&b.id));
+    }
+
+    #[tokio::test]
+    async fn an_upload_is_as_far_as_the_service_has_it() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let slow = folder.path().join("slow.bin");
+        std::fs::write(&slow, [1; 400]).expect("writes");
+        let (transfers, files) = plain(folder.path());
+        let mut changed = transfers.watch();
+        let id = transfers.start(up(&slow, &files.top(), IfTaken::Ask));
+        while transfers.list()[0].done == 0 {
+            changed.changed().await.expect("goes on");
+        }
+        transfers.pause(id, true);
+        let held = transfers.list()[0].clone();
+        assert!(held.done < 400 && held.percent() < 99, "{held:?}");
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(transfers.list()[0].done, held.done);
+        transfers.pause(id, false);
+        let over = transfers.wait(id).await.expect("is there");
+        assert_eq!((over.status, over.done), (Status::Done, 400));
+        // A service that doesn't tell: all at once, when it is there.
+        let quick = folder.path().join("quick.bin");
+        std::fs::write(&quick, [1; 400]).expect("writes");
+        let id = transfers.start(up(&quick, &files.top(), IfTaken::Ask));
+        let over = transfers.wait(id).await.expect("is there");
+        assert_eq!((over.status, over.done), (Status::Done, 400));
+    }
+
+    #[tokio::test]
+    async fn one_answer_and_one_stop_are_for_all_that_were_started_together() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let (transfers, files) = plain(folder.path());
+        let jobs = ["a.txt", "b.txt"].map(|name| {
+            let path = folder.path().join(name);
+            std::fs::write(&path, "new").expect("writes");
+            up(&path, &files.top(), IfTaken::Ask)
+        });
+        for name in ["a.txt", "b.txt"] {
+            add(&files, &files.top(), name, "old").await;
+        }
+        let batch = transfers.start_all(jobs).expect("starts");
+        for transfer in transfers.list() {
+            let over = transfers.wait(transfer.id).await.expect("is there");
+            assert!(over.is_taken(), "{over:?}");
+            assert_eq!(over.batch, batch);
+        }
+        transfers.answer_all(batch, IfTaken::KeepBoth);
+        for transfer in transfers.list() {
+            let over = transfers.wait(transfer.id).await.expect("is there");
+            assert_eq!(over.status, Status::Done);
+        }
+        let there = names(&files, &files.top()).await;
+        for name in ["a.txt", "a (2).txt", "b.txt", "b (2).txt"] {
+            assert!(there.iter().any(|one| one == name), "{there:?}");
+        }
+
+        let endless = || Job::Download {
+            account: AccountId(ONE.to_owned()),
+            item: item(crate::testing::LONG, Kind::File),
+            version: None,
+            to: folder.path().to_owned(),
+            if_taken: IfTaken::KeepBoth,
+            merge: false,
+            then_trash: true,
+        };
+        let batch = transfers.start_all([endless(), endless()]).expect("starts");
+        transfers.stop_all(batch);
+        for transfer in transfers.list().iter().filter(|one| one.batch == batch) {
+            let over = transfers.wait(transfer.id).await.expect("is there");
+            assert_eq!(over.status, Status::Cancelled);
+        }
+        assert!(files.left_trash.lock().expect("is free").is_empty());
     }
 
     impl Transfers {

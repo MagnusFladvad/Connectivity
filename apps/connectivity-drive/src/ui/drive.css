@@ -70,8 +70,16 @@
 .folders button:hover { background: var(--chosen); }
 .folders p { padding: .6rem .8rem; }
 .side .last { margin-top: .8rem; padding-top: .4rem; border-top: 1px solid var(--line); }
-.drop-here { display: none; position: fixed; inset: .5rem; z-index: 14; place-items: center; padding: 1rem; border: 3px dashed var(--accent); border-radius: 10px; background: color-mix(in srgb, var(--page) 88%, transparent); font-size: 1.3rem; text-align: center; overflow-wrap: anywhere; pointer-events: none; }
+.drop-here { display: none; position: fixed; inset: 0; z-index: 14; place-items: center; padding: 1rem; background: color-mix(in srgb, var(--page) 60%, transparent); text-align: center; overflow-wrap: anywhere; pointer-events: none; }
+.drop-here > div { max-width: 100%; padding: 1.2rem 1.6rem; border: 3px dashed var(--accent); border-radius: 10px; background: var(--page); font-size: 1.2rem; }
+.drop-here small { display: block; margin-top: .3rem; font-size: 1rem; }
 [data-dropping] .drop-here { display: grid; }
+/* Over a folder, that is marked instead of the whole window. */
+[data-dropping-on] .drop-here { place-items: end center; background: none; }
+.to { outline: 3px solid var(--accent); outline-offset: -3px; background: var(--chosen); }
+.item, .tile, .columns { -webkit-user-select: none; user-select: none; }
+[data-cut] > :is(.icon, .picture, .name) { opacity: .7; }
+.tick { display: flex; align-items: center; gap: .6rem; min-height: 1.75rem; }
 .chosen li { overflow-wrap: anywhere; }
 .choose { position: relative; display: grid; }
 .choose input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }

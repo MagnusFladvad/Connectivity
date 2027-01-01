@@ -5,6 +5,7 @@
 
 use std::future::Future;
 use std::sync::Arc;
+use std::task::{Context, Poll};
 use std::time::SystemTime;
 
 use base64::Engine;
@@ -38,6 +39,15 @@ const UPLOADS_PER_FILE: usize = 5;
 /// The verification code of a small upload: the key packet's last bytes.
 const VERIFICATION_CODE_LEN: usize = 32;
 
+/// Follows an upload, and can hold it back.
+pub trait OnItsWay: Send + Sync {
+    /// Ready when the next block may be sent; else wakes the task then.
+    fn poll_may_go(&self, cx: &mut Context<'_>) -> Poll<()>;
+    /// Proton has received this many more bytes of the content. Files up to
+    /// 128 KiB go in one piece and are not reported.
+    fn received(&self, bytes: u64);
+}
+
 /// What to upload.
 pub struct FileContent<R> {
     /// The content.
@@ -46,6 +56,8 @@ pub struct FileContent<R> {
     pub size: u64,
     /// Modification time, recorded in the extended attributes.
     pub modified: SystemTime,
+    /// Who follows it.
+    pub way: Option<Arc<dyn OnItsWay>>,
 }
 
 /// The keys that encrypt and sign a file's content.
@@ -504,9 +516,18 @@ impl Drive {
                 let api = Arc::clone(self.api());
                 let slots = Arc::clone(&slots);
                 let data = Bytes::from(block.data);
+                let way = content.way.clone();
+                let size = totals.block_sizes[totals.hashes.len() - 1];
                 in_flight.spawn(async move {
                     let _slot = slots.acquire_owned().await.expect("never closed");
-                    upload_block(&api, &single, target, data).await
+                    if let Some(way) = &way {
+                        std::future::poll_fn(|cx| way.poll_may_go(cx)).await;
+                    }
+                    upload_block(&api, &single, target, data).await?;
+                    if let Some(way) = way {
+                        way.received(size);
+                    }
+                    Ok(())
                 });
             }
         }

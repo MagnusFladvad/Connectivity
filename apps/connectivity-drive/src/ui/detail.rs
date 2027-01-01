@@ -42,7 +42,7 @@ pub fn Details(here: Here) -> Element {
     let is_file = item.kind == Kind::File;
     let is_here = match local() {
         Some(Local::Open) => "Yes, until you close it",
-        Some(Local::Coming(..)) => "Downloading",
+        Some(Local::Coming(_, _, word)) => word,
         None => "No, only online",
     };
     let on_web = use_platform() == Platform::Web;

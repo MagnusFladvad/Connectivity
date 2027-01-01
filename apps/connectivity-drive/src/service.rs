@@ -3,6 +3,8 @@
 
 use std::fmt;
 use std::str::FromStr;
+use std::sync::Arc;
+use std::task::{Context, Poll};
 use std::time::SystemTime;
 
 use async_trait::async_trait;
@@ -26,6 +28,11 @@ impl ItemId {
             scope: scope.to_owned(),
             item: item.to_owned(),
         }
+    }
+
+    /// Whether they are in the same tree: only then can one move to the other.
+    pub(crate) fn is_near(&self, other: &Self) -> bool {
+        self.scope == other.scope
     }
 }
 
@@ -104,6 +111,15 @@ impl Item {
     }
 }
 
+/// Follows a file on its way to the service, and can hold it back.
+pub trait OnItsWay: Send + Sync {
+    /// Ready when more may be sent; else wakes the task then.
+    fn poll_may_go(&self, cx: &mut Context<'_>) -> Poll<()>;
+    /// The service has received this many more bytes. A service that can't tell
+    /// says nothing.
+    fn received(&self, bytes: u64);
+}
+
 /// A file's content on its way to the service.
 pub struct Content {
     /// The bytes.
@@ -112,6 +128,8 @@ pub struct Content {
     pub size: u64,
     /// When the file changed last.
     pub modified: SystemTime,
+    /// Who follows it.
+    pub way: Option<Arc<dyn OnItsWay>>,
 }
 
 /// One version of a file.

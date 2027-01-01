@@ -1,5 +1,6 @@
 //! Made-up items for the unit tests, and for looking at the layout.
 
+use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::UNIX_EPOCH;
 
@@ -54,13 +55,15 @@ pub(crate) fn account(name: &str) -> AccountInfo {
 
 /// An account's files as the pages show them, all made up, to look at the
 /// layout. It says nothing about how a service answers: only the real one
-/// can (`docs/testing.md`). Only files and folders can be added to it, and what
-/// was added can be deleted.
+/// can (`docs/testing.md`). Files and folders can be added to it, moved and
+/// deleted.
 #[derive(Default)]
 pub(crate) struct Samples {
     pub(crate) added: Mutex<Vec<(Item, Vec<u8>)>>,
     /// What was taken out of the trash, or deleted for good.
     pub(crate) left_trash: Mutex<Vec<ItemId>>,
+    /// The folder and the name of what was moved or renamed.
+    pub(crate) placed: Mutex<HashMap<ItemId, (ItemId, String)>>,
     /// While every name is read.
     pub(crate) reading: std::sync::atomic::AtomicBool,
 }
@@ -87,6 +90,36 @@ impl Samples {
         one.changed = changed;
         self.added().push((one.clone(), content));
         one
+    }
+
+    fn placed(&self) -> MutexGuard<'_, HashMap<ItemId, (ItemId, String)>> {
+        self.placed.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Everything, where it is now.
+    fn all(&self) -> Vec<Item> {
+        let added = self.added().iter().map(|(one, _)| one.clone()).collect();
+        let mut all = [added, Self::items()].concat();
+        let gone = self.left_trash();
+        all.retain(|one| !gone.contains(&one.id));
+        let placed = self.placed();
+        for one in &mut all {
+            if let Some((folder, name)) = placed.get(&one.id) {
+                one.parent = Some(folder.clone());
+                one.name.clone_from(name);
+            }
+        }
+        all
+    }
+
+    async fn is_free(&self, folder: &ItemId, name: &str) -> Result<(), Problem> {
+        let there = self.list(folder).await?;
+        let taken = there.into_iter().find(|one| one.name == name);
+        taken.map_or(Ok(()), |one| {
+            Err(Problem::NameTaken {
+                existing: Some(one.id),
+            })
+        })
     }
 
     fn items() -> Vec<Item> {
@@ -129,47 +162,64 @@ impl DriveService for Samples {
             top.parent = None;
             return Ok(top);
         }
-        let added = self.added().iter().map(|(one, _)| one.clone()).collect();
-        let mut all = [added, Self::items()].concat().into_iter();
+        let mut all = self.all().into_iter();
         all.find(|one| one.id == *id).ok_or(NOT_HERE)
     }
     async fn list(&self, folder: &ItemId) -> Result<Vec<Item>, Problem> {
-        let mut items = if folder.scope == "added" {
-            Vec::new()
-        } else {
-            Self::items()
-        };
-        let added = self.added();
-        let here = added.iter().map(|(one, _)| one);
-        items.extend(
-            here.filter(|one| one.parent.as_ref() == Some(folder))
-                .cloned(),
-        );
+        let top = self.top();
+        let mut items = self.all();
+        // Every folder that was not added has the same in it.
+        items.retain(|one| {
+            let is_everywhere = one.id.scope == "my" && one.parent.as_ref() == Some(&top);
+            one.parent.as_ref() == Some(folder) || (is_everywhere && folder.scope == "my")
+        });
         Ok(items)
     }
     async fn above(&self, id: &ItemId) -> Result<Vec<Item>, Problem> {
-        if *id == self.top() {
-            return Ok(Vec::new());
+        let mut path = Vec::new();
+        let mut at = self.item(id).await?;
+        while let Some(parent) = at.parent {
+            at = self.item(&parent).await?;
+            path.insert(0, at.clone());
         }
-        Ok(vec![self.item(&self.top()).await?])
+        Ok(path)
     }
     async fn create_folder(&self, folder: &ItemId, name: &str) -> Result<Item, Problem> {
         if name.contains('/') {
             return Err(Problem::BadName);
         }
+        self.is_free(folder, name).await?;
         Ok(self.add(folder, name, Kind::Folder, Vec::new(), 0))
     }
-    async fn rename(&self, _: &ItemId, _: &str) -> Result<(), Problem> {
-        Err(NOT_HERE)
+    async fn rename(&self, id: &ItemId, name: &str) -> Result<(), Problem> {
+        let parent = self.item(id).await?.parent.ok_or(NOT_HERE)?;
+        self.placed().insert(id.clone(), (parent, name.to_owned()));
+        Ok(())
     }
-    async fn move_to(&self, _: &[ItemId], _: &ItemId) -> Result<Each, Problem> {
-        Err(NOT_HERE)
+    async fn move_to(&self, ids: &[ItemId], folder: &ItemId) -> Result<Each, Problem> {
+        let mut each = Each::new();
+        for id in ids {
+            let name = self.item(id).await?.name;
+            let there = self.list(folder).await?;
+            let is_taken = there.iter().any(|one| one.name == name && one.id != *id);
+            each.push((
+                id.clone(),
+                if is_taken {
+                    Err(Problem::NameTaken { existing: None })
+                } else {
+                    self.placed().insert(id.clone(), (folder.clone(), name));
+                    Ok(())
+                },
+            ));
+        }
+        Ok(each)
     }
-    async fn copy_file(&self, _: &ItemId, _: &ItemId, _: &str) -> Result<Item, Problem> {
-        Err(NOT_HERE)
+    async fn copy_file(&self, _: &ItemId, folder: &ItemId, name: &str) -> Result<Item, Problem> {
+        self.is_free(folder, name).await?;
+        Ok(self.add(folder, name, Kind::File, b"copied".to_vec(), 0))
     }
     async fn trash(&self, ids: &[ItemId]) -> Result<Each, Problem> {
-        self.added().retain(|(one, _)| !ids.contains(&one.id));
+        self.left_trash().extend_from_slice(ids);
         Ok(ids.iter().map(|id| (id.clone(), Ok(()))).collect())
     }
     async fn trashed(&self) -> Result<Vec<Item>, Problem> {
@@ -203,8 +253,17 @@ impl DriveService for Samples {
         if name.starts_with("refused") {
             return Err(Problem::Full);
         }
+        self.is_free(folder, name).await?;
         let mut bytes = Vec::new();
         content.reader.read_to_end(&mut bytes).await?;
+        // One that is sent in four parts, after all of it is read.
+        if let Some(way) = content.way.filter(|_| name.starts_with("slow")) {
+            for _ in 0..4 {
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                std::future::poll_fn(|cx| way.poll_may_go(cx)).await;
+                way.received(content.size / 4);
+            }
+        }
         let changed = content.modified.duration_since(UNIX_EPOCH);
         let changed = changed.map_or(0, |time| time.as_secs().cast_signed());
         Ok(self.add(folder, name, Kind::File, bytes, changed))
@@ -225,6 +284,11 @@ impl DriveService for Samples {
         _: Option<&str>,
         out: &mut (dyn AsyncWrite + Send + Unpin),
     ) -> Result<(), Problem> {
+        let added = self.added().iter().find(|(one, _)| one.id == *id).cloned();
+        if let Some((_, content)) = added {
+            out.write_all(&content).await?;
+            return Ok(());
+        }
         let text = "A line of text that is long enough to need several lines. ".repeat(20);
         out.write_all(text.as_bytes()).await?;
         // One that never ends, to see how far it is.

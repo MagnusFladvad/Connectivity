@@ -595,6 +595,9 @@ async fn transfer(hub: &Arc<Hub>, out: &Out, command: Command) -> Outcome {
                     item: place.item,
                     version: version.clone(),
                     to: to.clone(),
+                    if_taken: IfTaken::KeepBoth,
+                    merge: false,
+                    then_trash: false,
                 });
             }
         }
@@ -612,6 +615,7 @@ async fn transfer(hub: &Arc<Hub>, out: &Out, command: Command) -> Outcome {
                     account: folder.account.id.clone(),
                     folder: folder.item.id.clone(),
                     if_taken: if_taken.into(),
+                    then_delete: false,
                 });
             }
         }

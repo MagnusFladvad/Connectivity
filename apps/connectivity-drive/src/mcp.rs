@@ -544,6 +544,9 @@ async fn transfer_tool(hub: &Arc<Hub>, tool: &str, arguments: &Value) -> Result<
                 item: place.item,
                 version: arguments["version"].as_str().map(ToOwned::to_owned),
                 to,
+                if_taken: IfTaken::KeepBoth,
+                merge: false,
+                then_trash: false,
             }
         }
         "upload" => {
@@ -553,6 +556,7 @@ async fn transfer_tool(hub: &Arc<Hub>, tool: &str, arguments: &Value) -> Result<
                 account: folder.account.id,
                 folder: folder.item.id,
                 if_taken: if_taken_argument(arguments)?,
+                then_delete: false,
             }
         }
         _ => {

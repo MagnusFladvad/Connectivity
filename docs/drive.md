@@ -13,6 +13,7 @@
 - **Older versions:** see, open and restore them. How long Proton keeps them depends on the plan.
 - **Trash:** put back or delete for good.
 - **Computers:** open, rename or remove the computers that Proton's own app syncs.
+- **Moving files** between Drive and your file explorer, by dragging or with the keyboard. [How](#moving-files)
 - **Transfers:** see what is on its way, and stop it or try again. If a name is taken, you choose what happens; nothing is replaced without asking.
 
 Drive does not sync a folder on this computer. How long versions are kept, emails about shared files and imports from other services open on Proton's page. So do Proton documents, because they exist only there.
@@ -27,11 +28,32 @@ A press on a file in the window opens it in your default program for it. While D
 
 ### Adding files
 
-Drag files or folders into the window or the web page. If a folder is open, they go there. On other pages, such as "All files", Drive asks where.
-
-Or press "Upload" and choose them. If you drag more in while it asks, they are added to the list.
+Press "Upload" and choose them. If you drag more in while it asks, they are added to the list.
 
 The web page also has "Download", because a browser can't open files in your own programs.
+
+### Moving files
+
+Drag files and folders between Drive and your file explorer, in either direction, or onto folders and accounts inside Drive. On pages without one folder, such as "All files", Drive asks where.
+
+**Dragging moves. Hold Ctrl to copy.** The original goes only after everything has arrived. An original in Drive goes to Drive's trash, so you can put it back. One on your computer is deleted.
+
+| To | Do this |
+| --- | --- |
+| Select several | Ctrl+click or Shift+click, or Ctrl+A for all |
+| Cut, copy and paste, also to and from the file explorer | Ctrl+X, Ctrl+C, Ctrl+V |
+| Rename, delete | F2, Delete |
+| Undo a delete or a move inside an account | Ctrl+Z, while Drive shows "Undo" |
+| Take back a cut | Esc |
+
+- **If a name is taken,** you choose: skip, keep both, or a new version ("Replace" on your computer). One answer can be for all of them. A folder is put together with the one that is there.
+- **What others share with you** is copied, not moved.
+- **Online documents,** such as Proton Docs, stay where they are.
+- **On Wayland,** hold Ctrl before the pointer leaves Drive's window. After that, Drive isn't told of the key.
+- **GNOME Files copies** what is dragged to it, and the original stays in Drive. Cut and paste moves there too.
+- **The web page** takes files that are dragged in, and copies them. A browser can't move files out.
+
+Other programs get a place in memory from which they read the file. It has a name that can't be guessed and shows no list, and a file is fetched only when it is read.
 
 ## Four ways to use it
 

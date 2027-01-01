@@ -4,83 +4,107 @@ use std::path::PathBuf;
 
 use app_ui::parts::{Button, Dialog, Look};
 use app_ui::{Platform, use_platform};
-use dioxus::html::{FileData, HasFileData};
+use dioxus::html::FileData;
+
 use dioxus::prelude::*;
 
 use super::dialogs::{PickFolder, Question, Target, close};
-use super::{Page, Shared, send};
+use super::{Page, Shared, hands, send};
 use crate::{Backend, IfTaken, Job, Problem};
 
 /// Starts uploading what was chosen or dragged in. A window knows where the
 /// files are; a browser sends them first.
 async fn start(
+    shared: Shared,
     backend: &Backend,
     platform: Platform,
     target: &Target,
     chosen: Vec<PathBuf>,
+    moves: bool,
 ) -> Result<(), Problem> {
     let ready = backend.ready().await?;
     let folder = target.folder(&ready).await?;
-    let start = |from| {
-        ready.transfers.start(Job::Upload {
-            from,
-            account: target.account.id.clone(),
-            folder: folder.clone(),
-            if_taken: IfTaken::Ask,
-        })
-    };
-    if platform == Platform::Desktop {
-        if chosen.is_empty() {
-            return Err(nothing());
-        }
-        for path in chosen {
-            let _ = start(path);
-        }
+    let received = if platform == Platform::Web {
+        Some(receive(backend).await?)
+    } else if chosen.is_empty() {
+        return Err(nothing());
     } else {
-        let (name, paths) = receive(backend).await?;
-        let ids: Vec<u64> = paths.into_iter().map(start).collect();
-        keep_until_done(backend.clone(), ready.transfers.clone(), name, ids);
+        None
+    };
+    let (name, paths) = received.map_or((None, chosen), |(name, paths)| (Some(name), paths));
+    let jobs = paths.into_iter().map(|from| Job::Upload {
+        from,
+        account: target.account.id.clone(),
+        folder: folder.clone(),
+        if_taken: IfTaken::Ask,
+        then_delete: moves,
+    });
+    let batch = hands::start(shared, &ready, jobs.collect(), target.short_name());
+    if let (Some(name), Some(batch)) = (name, batch) {
+        keep_until_done(backend.clone(), ready.transfers.clone(), name, batch);
     }
     Ok(())
 }
 
-const STARTED: &str = "Uploading. See Transfers for how far it is.";
+/// Starts moving or copying files of this computer to a folder.
+pub(super) fn put(shared: Shared, places: Vec<PathBuf>, target: Target, moves: bool) {
+    let backend = consume_context::<Backend>();
+    launch(shared, backend, Platform::Desktop, places, target, moves);
+}
+
+fn launch(
+    shared: Shared,
+    backend: Backend,
+    platform: Platform,
+    places: Vec<PathBuf>,
+    target: Target,
+    moves: bool,
+) {
+    shared.quiet();
+    let mut problem = shared.problem;
+    dioxus::core::spawn_forever(async move {
+        let started = start(shared, &backend, platform, &target, places, moves);
+        if let Err(why) = started.await {
+            problem.set(Some(why.to_string()));
+        }
+    });
+}
 
 fn nothing() -> Problem {
     Problem::Other("Choose a file or a folder first.".to_owned())
 }
 
-fn paths(files: &[FileData]) -> Vec<PathBuf> {
+pub(super) fn paths(files: &[FileData]) -> Vec<PathBuf> {
     files.iter().map(FileData::path).collect()
 }
 
-/// Takes what is dragged into the window. On the page of a folder it goes into
-/// that folder; elsewhere, the dialog asks where.
-fn dropped(mut shared: Shared, backend: Backend, platform: Platform, files: Vec<PathBuf>) {
-    if files.is_empty() || shared.accounts.peek().is_empty() {
+/// Takes what is dragged or pasted into the window. It goes `into` a folder that
+/// it was let go over, else to the one that is open; on other pages, a dialog
+/// asks where.
+pub(super) fn dropped(
+    mut shared: Shared,
+    backend: Backend,
+    platform: Platform,
+    places: Vec<PathBuf>,
+    into: Option<Target>,
+    moves: bool,
+) {
+    if places.is_empty() || shared.accounts.peek().is_empty() {
         return;
     }
-    let open = shared.question.peek().clone();
-    let is_folder =
-        matches!(&*shared.page.peek(), Page::Folder(..)) && shared.folder.peek().is_some();
-    match open {
-        None if is_folder => {
-            let Some(target) = Target::near(shared, None) else {
-                return;
-            };
-            shared.quiet();
-            dioxus::core::spawn_forever(async move {
-                match start(&backend, platform, &target, files).await {
-                    Ok(()) => shared.say(STARTED),
-                    Err(problem) => shared.problem.set(Some(problem.to_string())),
-                }
-            });
-        }
+    let question = shared.question.peek().clone();
+    match question {
         None => {
-            shared.chosen.set(files);
-            shared.ask(Question::Upload);
+            if let Some(target) = into.or_else(|| Target::open(shared)) {
+                launch(shared, backend, platform, places, target, moves);
+            } else if platform == Platform::Desktop {
+                shared.ask(Question::Put(places, moves));
+            } else {
+                shared.chosen.set(places);
+                shared.ask(Question::Upload);
+            }
         }
-        Some(Question::Upload) => shared.chosen.write().extend(files),
+        Some(Question::Upload) => shared.chosen.write().extend(places),
         Some(_) => {}
     }
 }
@@ -97,34 +121,33 @@ pub(super) fn DropZone(children: Element) -> Element {
             let backend = backend.clone();
             async move {
                 let mut names = send::dropped_names(platform);
-                while let Ok(files) = names.recv::<Vec<PathBuf>>().await {
+                while let Ok((files, into)) = names.recv::<(Vec<PathBuf>, Option<String>)>().await {
                     // A window gets the files themselves, below.
                     if platform == Platform::Web {
-                        dropped(shared, backend.clone(), platform, files);
+                        let into = into.and_then(|key| Target::called(shared, &key));
+                        dropped(shared, backend.clone(), platform, files, into, false);
                     }
                 }
             }
         }
     });
-    let page = shared.page.read().clone();
-    let into = match (&page, &*shared.folder.read()) {
-        (Page::Folder(..), Some(folder)) if folder.item.parent.is_some() => {
-            format!("Drop to upload to {}", folder.item.name)
-        }
-        (Page::Folder(..), Some(folder)) => format!("Drop to upload to {}", folder.account.title()),
-        _ => "Drop to upload".to_owned(),
+    let place = match (&*shared.page.read(), &*shared.folder.read()) {
+        (Page::Folder(_, Some(_)), Some(folder)) => Some(folder.item.name.clone()),
+        (Page::Folder(..), Some(folder)) => Some(folder.account.title()),
+        _ => None,
     };
     rsx! {
         div {
             class: "drop-zone",
-            ondrop: move |event| {
-                event.prevent_default();
+            "data-place": place,
+            ondragenter: move |_| {
                 if platform == Platform::Desktop {
-                    dropped(shared, backend.clone(), platform, paths(&event.files()));
+                    hands::tell_of_ctrl(shared.is_told_of_ctrl);
                 }
             },
+            ondrop: move |event| hands::dropped(shared, &event, None),
             {children}
-            div { class: "drop-here", "aria-hidden": "true", strong { "{into}" } }
+            div { class: "drop-here", "aria-hidden": "true", div { strong {} small {} } }
         }
     }
 }
@@ -163,13 +186,10 @@ pub(super) fn Upload() -> Element {
         let chosen = shared.chosen.peek().clone();
         spawn(async move {
             sending.set(true);
-            let started = start(&backend, platform, &target, chosen).await;
+            let started = start(shared, &backend, platform, &target, chosen, false).await;
             sending.set(false);
             match started {
-                Ok(()) => {
-                    close(shared);
-                    shared.say(STARTED);
-                }
+                Ok(()) => close(shared),
                 Err(problem) => mistake.set(Some(problem.to_string())),
             }
         });
@@ -243,14 +263,14 @@ async fn receive(backend: &Backend) -> Result<(String, Vec<PathBuf>), Problem> {
 
 /// Keeps what a browser sent while it may still be needed: a failed upload can
 /// be tried again.
-fn keep_until_done(backend: Backend, transfers: crate::Transfers, name: String, ids: Vec<u64>) {
+fn keep_until_done(backend: Backend, transfers: crate::Transfers, name: String, batch: u64) {
     tokio::spawn(async move {
         let mut changed = transfers.watch();
         loop {
             let still = transfers
                 .list()
                 .iter()
-                .any(|t| ids.contains(&t.id) && t.status != crate::Status::Done);
+                .any(|t| t.batch == batch && t.status != crate::Status::Done);
             if !still || changed.changed().await.is_err() {
                 backend.forget(&name);
                 return;

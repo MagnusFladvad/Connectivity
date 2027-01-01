@@ -10,6 +10,17 @@ Proton showed no sign of a block or a limit in any of these runs.
 
 | Commit | What | Result |
 | --- | --- | --- |
+| `a5874e3` | Drive, again what the two corrections touch: two of `live_pages`, three of `live`, and `files_of_every_size_come_back_the_same` of `proton-drive` | 6 of 6. A 60 MB upload was held at 40 percent, and went on evenly from there |
+| `59eb960` | Drive with moving files: `live`, `live_window`, `live_web`, `live_terminal`, `live_assistant` | 14 of 14, 1 of 1, 1 of 1, 6 of 6, 6 of 6 |
+| `59eb960` | Drive: `live_pages` | **12 of 14.** `a_transfer_is_paused_on_the_page`: a fault in the app. A file counted as sent once it was read, so 60 MB said 99 percent after 2 s and stood still for 3 minutes, and "Pause" held nothing back. `several_files_are_used_together`: the test expected a message where Drive now asks about the taken name. Both corrected in `a5874e3` |
+| `9579117` | Calendar on a second, new test account: `live_assistant`, `live_terminal`, `live_pages`, `live_window` | **16 of 17.** `deleting_a_calendar_asks_for_the_password` must wait until the sign-in is older: 8 and 11 minutes after it, Proton still allowed deleting without the password |
+| `9579117` | Calendar with an account that has no calendar yet | Lists nothing, without a word about it. Making the first calendar and choosing it as the default work |
+| `ab52a82` | Drive with an account that never opened Drive | **Shows nothing.** The trash says "It is not there any more", and My files can't be listed |
+| `1d36c0a` | Calendar: `followed_calendars_come_and_go_in_the_page`, about 29 minutes after the sign-in | **Failed at the removal.** The page followed the link, under the name it was given. Then Proton wanted the password again: the session no longer had `locked`. So followed calendars need it, and public holidays don't |
+| `964b7dc` | Calendar: `live_follow`, and `live_holidays` | 4 of 4. A followed calendar keeps the name it is given. Following took 6 s |
+| `964b7dc` | Calendar: `live_delete followed_calendars` | **2 of 3.** The page's test pressed "Subscribe" before it could be pressed, so nothing was sent. Most likely a fault in the test |
+| `de76974` | A third sign-in with the password that day, in the window | Worked. Followed calendars could still be deleted about 3 minutes after it, and public holidays removed about 4 minutes after it |
+| `de76974` | A second sign-in with the password that day, in the window | **Refused.** Proton first asked whether a person was there, and took the answer. Then it answered 8002, which it gives for a wrong address or password. The window said so, nothing was saved or tried again, and the sign-in from before still worked |
 | `98e72b1` | Drive: `the_trash_gives_back_and_deletes`. Only the smallest width of buttons differs from `bcb184e` | 1 of 1. The older items in the trash were unchanged |
 | `bcb184e` | Drive: `search_finds_and_keeps_up`, `live_window` | 2 of 2 |
 | `bcb184e` | Drive: `live_pages` | **13 of 14.** `the_trash_gives_back_and_deletes` now finds its file, but items with very short names have buttons narrower than the 24 pixels that WCAG 2.5.8 asks for: a fault in the page. Restoring and deleting for good were not reached. Every name was read in 66 s |
@@ -49,6 +60,19 @@ Found on the same day: with the service of `d861d97`, the apps from before it di
 
 [1] `a_sign_in_waits_for_approval_and_can_be_given_up`, because it begins a sign-in.
 
+### Drive's window beside file managers
+
+Drive's real window with made-up files, on 2027-01-01. A script moved the pointer and pressed the keys. Nothing was sent to Proton.
+
+| File manager | Dragged out | With Ctrl | Cut and pasted out | Dragged in |
+| --- | --- | --- | --- | --- |
+| Dolphin 23.08, X11 | Moved | Copied | Moved | Moved, with Ctrl copied |
+| Dolphin 23.08, Wayland (KWin) | Moved | Copied if Ctrl was held before the pointer left Drive, else moved | Moved | Moved, with Ctrl copied |
+| Thunar, X11 | Moved | Copied | Moved | Not tried |
+| GNOME Files, X11 | **Copied:** it always does that from another disk | Copied | Moved | Not tried |
+
+On Wayland, no program is told of the keyboard while the pointer is over another program's window, and Dolphin doesn't tell which it was. So Drive says at the pointer when to hold Ctrl.
+
 ## 2026-12-26 and 27
 
 | Commit | What | Result |
@@ -76,7 +100,7 @@ Found on the same day: with the service of `d861d97`, the apps from before it di
 
 ## Not run yet
 
-- **Dragging a file from Dolphin into Drive's window on Wayland.** No installed program could do it, so it needs a person's hand.
-- **Calendar:** its own `live_delete` after the fault above is corrected. It needs a sign-in with the password just before.
+- **Plasma 6's own Dolphin with Drive's window.** The one that was tried is from Plasma 5's time.
+- **Calendar:** removing a followed calendar in the page. It works in the terminal and for an assistant, and for one's own calendars in the page.
 - **Drive:** `a_declined_invitation_still_looks_open_to_the_sender`. It sends an email. It, `live_invites` and `receive` need somebody who agreed to get the emails.
 - **Proving the password again** to delete a calendar later (`the_password_again_unlocks_for_a_while`).
