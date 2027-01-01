@@ -26,8 +26,8 @@ These send nothing to Proton. They need Chromium or Chrome for the pages, found 
 | Connectivity's window | It opens the other apps, with a made-up one |
 | A service from before an update | It is recognized by its deleted file |
 | Drive's window | It opens, on a screen nobody sees (`xvfb-run` and `xdotool`) |
-| Accounts in the file explorer | With made-up files on a real mount: listing, reading parts, adding files and folders as Dolphin does, refusing to replace, change or delete, the switch in the settings, what "Show in file explorer" opens, and one background program. It needs `fusermount3` |
-| Opening a file | `apps/connectivity-drive/tests/opened.rs`, with stand-ins for the user's programs: the copy can only be read, and is deleted when the program closes, and the next time if Drive was stopped. It says so when no program can open the file |
+| Dragging files in | On the web page, with files and folders in folders: into the open folder, and where Drive has to ask |
+| Opening a file | `apps/connectivity-drive/tests/opened.rs`, with stand-ins for the user's programs: the copy can only be read, and is deleted when the program closes, and the next time if Drive was stopped. It says so when no program can open the file. It needs `fusermount3` |
 | Links in a window | A click opens the page through the desktop: a real window on the same kind of screen, and a stand-in for `xdg-open` that notes the address |
 | That nothing in Drive is forgotten | `coverage.rs` fails if a command, tool, operation or control appears in no test. What is left out is listed there with the reason |
 
@@ -53,7 +53,6 @@ cargo test --workspace -- --ignored --test-threads=1
 | Account, keys, space, the change feed, free names, odd names, folders in every order, more items than fit in one call | `crates/proton-drive/tests/live_calls.rs` |
 | A key dated after Proton's own time, which Proton refuses | `crates/proton-drive/tests/live_clock.rs` |
 | Taken names, changes from elsewhere, deleted items, broken-off uploads, unfinished drafts, wrong use | `crates/proton-drive/tests/live_refusals.rs` |
-| An account as a folder that other programs read, over several blocks, and add files to | `apps/connectivity-drive/tests/live.rs` |
 | Drive's commands, MCP tools and pages, and the window's own version of the pages in a browser | `apps/connectivity-drive/tests/live*.rs` |
 
 ### Someone who receives
@@ -97,7 +96,7 @@ CI never runs these tests, because it has no account to sign in with. They run o
 - **Copying between two accounts.** It needs a second account to write to.
 - **Taking back an invitation that was declined.** The test is written but has not run, because each run sends an email.
 - **Letting in someone who made an account after the invitation.** It needs a new person each time.
-- **Dolphin** is not part of the tests. By hand, with made-up files, versions 23.08 and 26.08 showed the folders and saved no previews. Adding files was tried with version 23.08.
+- **Dragging from a file manager into the real window** is not part of the tests. By hand, with Dolphin 23.08 on X11, files and folders arrived with the right names. It has not been tried on Wayland.
 - **Real programs that open files** are not part of the tests either. By hand, Kate, Okular, Gwenview and LibreOffice opened a copy, and it was gone a few seconds after they quit.
 - **Online documents.** Only Proton's own page makes them.
 - **"Show more" in long folders.** It needs hundreds of files.

@@ -1,6 +1,6 @@
 //! Items as the user or an assistant writes them.
 //!
-//! - `/Letters/a.txt`: in "My files" of the default account.
+//! - `/Letters/a.txt`: in "My files" of the first account.
 //! - `Work:/Letters/a.txt`: in the account with that name or address.
 //! - `id:…`: any item, also in the trash, on a computer or shared by others.
 //!   Listings have these.
@@ -41,7 +41,7 @@ impl Hub {
                 })?;
                 (found, &path[account.len() + 1..])
             }
-            None => (self.default_account().await?, path),
+            None => (self.first_account().await?, path),
         };
         Ok((account, rest.split('/').filter(|n| !n.is_empty()).collect()))
     }

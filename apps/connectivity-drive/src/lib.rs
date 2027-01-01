@@ -3,7 +3,6 @@
 mod backend;
 pub mod described;
 pub mod files;
-pub mod folders;
 mod hub;
 pub mod mcp;
 pub mod opened;
@@ -11,6 +10,7 @@ mod place;
 pub mod preview;
 mod problem;
 mod proton;
+mod readers;
 mod search;
 mod service;
 mod services;

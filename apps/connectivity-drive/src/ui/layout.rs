@@ -5,17 +5,15 @@
 use std::os::unix::fs::PermissionsExt;
 use std::sync::Arc;
 
-use accounts_client::{AccountInfo, Accounts, App, Service};
+use accounts_client::{Accounts, App, Service};
 use app_testkit::{Page, Scheme};
 use app_ui::Platform;
 use app_ui::web::{Options, Web};
 use connectivity::TestService;
-use tokio::task::JoinHandle;
 
-use crate::folders::{Folders, serve};
 use crate::opened::Opener;
 use crate::testing::{LONG, Samples};
-use crate::{Backend, Hub, Problem, Ready};
+use crate::{Backend, Hub, Ready};
 
 struct Setup {
     link: String,
@@ -45,12 +43,6 @@ async fn start(platform: Platform) -> Setup {
         key_file: folder.path().join("key"),
     };
     let at = folder.path();
-    let folders = Folders::at(
-        hub.folder(),
-        &at.join("run/drive"),
-        &at.join("config"),
-        Some("/usr/bin/drive".into()),
-    );
     // A program for every file, until there is a file "close".
     let program = at.join("program");
     let script =
@@ -58,7 +50,7 @@ async fn start(platform: Platform) -> Setup {
     std::fs::write(&program, script).expect("writes");
     let may_run = std::fs::Permissions::from_mode(0o700);
     std::fs::set_permissions(&program, may_run).expect("may run");
-    let backend = Backend::with(hub, folders, Opener::at(at, Some(program)));
+    let backend = Backend::with(hub, Opener::at(at, Some(program)));
     let ready = backend.ready().await.expect("is ready");
     let program = super::program(backend.clone()).with(platform);
     let web = Web::bind(program, &options, crate::web::routes(backend)).await;
@@ -253,137 +245,64 @@ async fn a_file_tells_whether_it_is_on_this_computer() {
     assert!(!page.text().await.contains(closed));
 }
 
-/// Shows the folder of the second account, as the program in the background
-/// does.
-async fn serve_one(setup: &Setup) -> (Vec<AccountInfo>, JoinHandle<Result<(), Problem>>) {
-    let Ready { hub, folders, .. } = setup.ready.clone();
-    let accounts = hub.accounts().await.expect("lists");
-    let chosen = serde_json::to_vec(&[&accounts[1].id]).expect("JSON");
-    std::fs::create_dir_all(hub.folder()).expect("makes");
-    std::fs::write(hub.folder().join("folders.json"), chosen).expect("writes");
-    let serving = tokio::spawn(async move { serve(hub, &folders).await });
-    (accounts, serving)
-}
-
-/// Named in the environment of a second run of this program, whose desktop
-/// only notes what it was asked to open.
-const NOTE: &str = "CONNECTIVITY_TEST_NOTE";
-
 #[tokio::test(flavor = "multi_thread")]
-async fn the_file_explorer_opens_where_the_user_is() {
-    let Some(note) = std::env::var_os(NOTE) else {
-        let folder = tempfile::tempdir().expect("a folder");
-        let opener = folder.path().join("xdg-open");
-        let script = format!("#!/bin/sh\necho \"$1\" >> \"${NOTE}\"");
-        std::fs::write(&opener, script).expect("writes");
-        let may_run = std::fs::Permissions::from_mode(0o700);
-        std::fs::set_permissions(&opener, may_run).expect("may run");
-        let path = std::env::var("PATH").expect("a path");
-        let run = tokio::process::Command::new(std::env::current_exe().expect("this program"))
-            .args(["--exact", "--nocapture"])
-            .arg("ui::layout::the_file_explorer_opens_where_the_user_is")
-            .env(NOTE, folder.path().join("note"))
-            .env("PATH", format!("{}:{path}", folder.path().display()))
-            // Without one, nothing can be asked to select files.
-            .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nowhere")
-            .status()
-            .await;
-        assert!(run.expect("runs").success());
-        return;
-    };
-    let asked = async |place: &std::path::Path| {
-        let started = std::time::Instant::now();
-        loop {
-            let asked = std::fs::read_to_string(&note).unwrap_or_default();
-            if asked.ends_with('\n') {
-                assert_eq!(std::path::Path::new(asked.trim_end()), place);
-                return std::fs::remove_file(&note).expect("forgets");
-            }
-            assert!(
-                started.elapsed().as_secs() < 10,
-                "{} is not opened",
-                place.display()
-            );
-            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-        }
-    };
-    let setup = start(Platform::Desktop).await;
-    let (accounts, serving) = serve_one(&setup).await;
-    let folders = setup.ready.folders.clone();
-    let service = Service::ALL[0].name();
-    let page = Page::open(&setup.link, Scheme::Dark).await;
-
-    // No account comes before the other, so it asks. The folder that was off
-    // is turned on, and can be turned off again at once.
-    page.see("heading", "All files").await;
-    page.click("button", "Show in file explorer").await;
-    page.see("dialog", "Show which account?").await;
-    look(&page, "explorer-which").await;
-    page.click("button", &format!("{ONE} ({service})")).await;
-    asked(&folders.place(&accounts[0])).await;
-    page.read(&format!("{ONE} ({service}) is in the file explorer now."))
+async fn files_are_dragged_into_a_folder() {
+    let setup = start(Platform::Web).await;
+    let from = setup.folder.path().join("from");
+    std::fs::create_dir_all(from.join("Trip/Inner")).expect("makes");
+    for name in ["a b.txt", "Trip/b.txt", "Trip/Inner/c.txt", "d.txt"] {
+        std::fs::write(from.join(name), name).expect("writes");
+    }
+    let (file, trip, other) = (from.join("a b.txt"), from.join("Trip"), from.join("d.txt"));
+    let page = Page::open(&setup.link, Scheme::Light).await;
+    page.click("button", &format!("{TWO}, {}", Service::ALL[0].name()))
         .await;
-    assert!(folders.is_shown(&accounts[0]));
-    look(&page, "explorer-on").await;
-    page.click("button", "Turn off").await;
-    page.read("The folder is gone from the file explorer.")
-        .await;
-    assert!(!folders.is_shown(&accounts[0]));
-
-    let place = folders.place(&accounts[1]);
-    page.click("button", &format!("{TWO}, {service}")).await;
-    page.see("heading", TWO).await;
     page.click("button", "Documents").await;
     page.see("heading", "Documents").await;
-    page.click("button", "Show in file explorer").await;
-    asked(&place.join("Documents")).await;
-    // The menu's first entry has the focus.
-    page.click("button", "More for notes.txt").await;
-    page.until(
-        "it is in the menu",
-        "document.activeElement.closest('#item-menu')",
-    )
-    .await;
-    page.press("Enter").await;
-    asked(&place).await;
-    folders.choose(&accounts[1], false).await.expect("hides");
-    serving.await.expect("ends").expect("ends well");
-}
+    page.see("link", "notes.txt").await;
 
-#[tokio::test(flavor = "multi_thread")]
-async fn the_switch_shows_an_account_in_the_file_explorer() {
-    let setup = start(Platform::Desktop).await;
-    let folders = setup.ready.folders.clone();
-    let (accounts, serving) = serve_one(&setup).await;
-    let (one, two) = (&accounts[0], &accounts[1]);
+    let is_shown = "getComputedStyle(document.querySelector('.drop-here')).display === 'grid'";
+    page.drag(&[&file]).await;
+    page.until("it says where they go", is_shown).await;
+    page.read("Drop to upload to Documents").await;
+    look(&page, "drop").await;
+    page.drop_in(&[&file, &trip]).await;
+    page.until("it is over", &format!("!({is_shown})")).await;
+    page.see("link", "a b.txt").await;
+    page.click("button", "Trip").await;
+    page.see("link", "b.txt").await;
+    page.click("button", "Inner").await;
+    page.see("link", "c.txt").await;
 
-    let page = Page::open(&setup.link, Scheme::Light).await;
-    page.see("heading", "All files").await;
-    page.click("button", "Settings").await;
-    page.see("region", ONE).await;
-    let is = |at: usize, on: bool| {
-        format!(
-            "document.querySelectorAll('[role=switch]')[{at}]?.getAttribute('aria-checked') === '{on}'"
-        )
-    };
-    page.until("the first is off", &is(0, false)).await;
-    page.until("the second is on", &is(1, true)).await;
-    page.click("switch", "Show in file explorer").await;
-    page.read("The folder is in the file explorer now.").await;
-    page.until("the first is on", &is(0, true)).await;
-    assert!(folders.is_shown(one) && folders.is_shown(two));
-    page.click("switch", "Show in file explorer").await;
-    page.read("The folder is gone from the file explorer.")
+    // A question that is open takes none.
+    page.click("button", "New folder").await;
+    page.see("dialog", "New folder").await;
+    page.drop_in(&[&other]).await;
+    page.click("button", "Cancel").await;
+    page.gone("dialog", "New folder").await;
+
+    // Where no folder is shown, it asks for one. More can be added there.
+    page.click("button", "All files").await;
+    page.drop_in(&[&other]).await;
+    page.see("dialog", "Upload").await;
+    page.read("d.txt").await;
+    page.drop_in(&[&file]).await;
+    page.read("a b.txt").await;
+    look(&page, "drop-where").await;
+    page.click("button", "Start upload").await;
+    page.gone("dialog", "Upload").await;
+    page.click("button", &format!("{ONE}, {}", Service::ALL[0].name()))
         .await;
-    assert!(!folders.is_shown(one) && folders.is_shown(two));
-    folders.choose(two, false).await.expect("hides");
-    serving.await.expect("ends").expect("ends well");
+    page.see("link", "d.txt").await;
+    page.see("link", "a b.txt").await;
 
-    // A browser may be on another computer.
-    let setup = start(Platform::Web).await;
-    let page = Page::open(&setup.link, Scheme::Light).await;
-    page.see("heading", "All files").await;
-    page.click("button", "Settings").await;
-    page.see("region", ONE).await;
-    page.gone("switch", "Show in file explorer").await;
+    // Each went up once, and the one over the question nowhere.
+    let accounts = setup.ready.hub.accounts().await.expect("lists");
+    let mut count = 0;
+    for account in accounts {
+        let files = setup.ready.hub.files(&account.id).await.expect("is there");
+        let all = files.list(&files.top()).await.expect("lists");
+        count += all.iter().filter(|one| one.name == "d.txt").count();
+    }
+    assert_eq!(count, 1);
 }

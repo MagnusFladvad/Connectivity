@@ -303,7 +303,7 @@ Proton Drive, iCloud Drive and OneDrive.
 
 No account comes before the others. A press on a file opens it in the user's own program for it. The row says when it is on its way, and when it is on this computer. The copy is deleted when the program closes.
 
-New files are added by pasting them in the file explorer. The web page has "Upload", "New folder" and "Download" instead, because a browser can't use the file explorer.
+New files are added with "Upload", or by dragging them into the window. The web page also has "Download", because a browser can't open files in the user's own programs.
 
 ![Files and folders, light](light/drive-1-files.png)
 
@@ -322,14 +322,6 @@ It opens over the list. It leaves out what the account's service does not have.
 ![Versions, trash and computers, light](light/drive-3-versions-trash.png)
 
 ![Versions, trash and computers, dark](dark/drive-3-versions-trash.png)
-
-### Accounts in the file explorer
-
-Files can be opened, copied out and pasted in, and nothing is saved on the computer. It works the same for every service.
-
-![An account in the file explorer, light](light/drive-5-file-explorer.png)
-
-![An account in the file explorer, dark](dark/drive-5-file-explorer.png)
 
 ### Drive options for each service
 
@@ -387,4 +379,4 @@ iCloud Find Devices, and Find my device in a Microsoft account. Proton has no su
 - Which items have a web address of their own in each service. This is not checked yet.
 - Which map Find uses.
 - Which answers from each service mean that an account is about to be blocked, and how many it takes to pause it.
-- How the apps connect to the rest of KDE, such as Drive files in Dolphin.
+- How the apps connect to the rest of KDE. Drive files in Dolphin are on the [nice-to-have list](../nice-to-have.md#accounts-as-folders-in-the-file-explorer).

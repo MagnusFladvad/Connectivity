@@ -6,7 +6,7 @@ use app_ui::{Platform, use_platform};
 use dioxus::prelude::*;
 
 use super::load::{by_account, settle};
-use super::{Here, Offer, Question, Said, Shared, explorer, send};
+use super::{Here, Offer, Question, Said, Shared, send};
 use crate::services::{Feature, has};
 use crate::{Computer, Job, Kind};
 
@@ -238,12 +238,6 @@ fn OfItem(here: Here) -> Element {
                     onclick: move |_| shared.menu.set(None),
                     "Download"
                 }
-            }
-        }
-        if is_whole && !on_web {
-            Action {
-                label: "Show in file explorer",
-                onclick: with(|shared, here| explorer::show_items(shared, std::slice::from_ref(here))),
             }
         }
         if !is_others {

@@ -1,6 +1,6 @@
 //! Made-up items for the unit tests, and for looking at the layout.
 
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::UNIX_EPOCH;
 
 use account_guard::State;
@@ -10,8 +10,7 @@ use tokio::io::{AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 use crate::{
     Access, Computer, Content, DriveService, Each, Invitation, Invite, Item, ItemId, Kind,
-    LinkSettings, OpenFile, Person, Problem, PublicLink, Role, SavedLink, Sharing, Storage,
-    Version,
+    LinkSettings, Person, Problem, PublicLink, Role, SavedLink, Sharing, Storage, Version,
 };
 
 /// An item with this name, and an ID made of it.
@@ -102,18 +101,8 @@ impl Samples {
     }
 }
 
-/// The content of every made-up file: `0123456789` again and again.
-struct Bytes;
-
-pub(crate) const SIZE: u64 = 1_234_567;
-
-#[async_trait::async_trait]
-impl OpenFile for Bytes {
-    async fn read_at(&self, from: u64, length: usize) -> Result<Vec<u8>, Problem> {
-        let bytes = (from..SIZE).take(length);
-        Ok(bytes.map(|at| b'0' + (at % 10) as u8).collect())
-    }
-}
+/// The size of every made-up file.
+const SIZE: u64 = 1_234_567;
 
 const NOT_HERE: Problem = Problem::Gone;
 
@@ -224,13 +213,6 @@ impl DriveService for Samples {
             std::future::pending::<()>().await;
         }
         Ok(())
-    }
-    async fn open_file(&self, id: &ItemId) -> Result<Arc<dyn OpenFile>, Problem> {
-        match self.item(id).await?.kind {
-            Kind::File => Ok(Arc::new(Bytes)),
-            Kind::Folder => Err(Problem::NotAFile),
-            _ => Err(Problem::OnlyInBrowser),
-        }
     }
     async fn thumbnail(&self, _: &ItemId) -> Result<Option<Vec<u8>>, Problem> {
         Ok(None)

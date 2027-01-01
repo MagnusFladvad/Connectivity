@@ -11,7 +11,6 @@ use std::time::Duration;
 
 use accounts_client::{Accounts, App};
 use common::{content, live, names, new_word, soon};
-use connectivity_drive::folders::Folders;
 use connectivity_drive::{
     Hub, IfTaken, ItemId, Job, Kind, LinkSettings, Problem, Role, Status, View,
 };
@@ -502,86 +501,6 @@ async fn a_folder_is_copied_in_the_account() {
         // The original goes only once the copy is there.
         assert_eq!(copy(&from.id, IfTaken::Ask, true).await, Status::Done);
         assert_eq!(s.names(&s.folder.id).await, ["From", "To", "b (2).txt"]);
-    })
-    .await;
-}
-
-#[tokio::test]
-#[ignore = "calls Proton, on the test account"]
-async fn an_account_is_a_folder_that_other_programs_use() {
-    live(async |s| {
-        let letters = s.make("Letters").await;
-        s.file(&letters.id, "a.txt", "hello").await;
-        // Three blocks at Proton, each with other bytes.
-        let bytes: Vec<u8> = (0..9_000_000u32)
-            .map(|n| n.wrapping_mul(2_654_435_761).to_be_bytes()[0])
-            .collect();
-        let whole = s.write("whole.bin", &bytes);
-        let sent = s.run(s.upload(whole, IfTaken::Ask)).await;
-        assert_eq!(sent.status, Status::Done);
-        let inside = s.files.list(&s.folder.id).await.expect("lists");
-        let big = inside.iter().find(|item| item.name == "whole.bin");
-        let big = s.files.open_file(&big.expect("is there").id).await;
-        let big = big.expect("opens");
-        let border = 4 * 1024 * 1024;
-        let part = big.read_at(border as u64 - 3, 7).await.expect("reads");
-        assert_eq!(part, bytes[border - 3..border + 4]);
-        let end = big.read_at(8_999_998, 100).await.expect("reads");
-        assert_eq!(end, bytes[8_999_998..]);
-        assert_eq!(big.read_at(9_000_000, 1).await, Ok(Vec::new()));
-
-        // The program itself, as the window starts it.
-        let data = s.local.path().join("data");
-        let own = data.join("connectivity/drive");
-        std::fs::create_dir_all(&own).expect("makes");
-        let chosen = serde_json::to_vec(&[&s.account.id]).expect("JSON");
-        std::fs::write(own.join("folders.json"), chosen).expect("writes");
-        let folders = Folders::of(&s.hub);
-        assert!(
-            !folders.is_shown(&s.account),
-            "it is in use: turn it off first"
-        );
-        let mut program = tokio::process::Command::new(env!("CARGO_BIN_EXE_connectivity-drive"))
-            .arg("folders")
-            .env("XDG_DATA_HOME", &data)
-            .spawn()
-            .expect("starts");
-        soon("the folder is there", async || folders.is_shown(&s.account)).await;
-        let at = folders.place(&s.account).join(&s.folder.name);
-        let read = tokio::task::spawn_blocking(move || {
-            let started = std::time::Instant::now();
-            let all = std::fs::read(at.join("whole.bin")).expect("reads");
-            eprintln!("9 MB read in {:?}", started.elapsed());
-            let text = std::fs::read_to_string(at.join("Letters/a.txt")).expect("reads");
-            // Files can be added, but what is there stays as it is.
-            std::fs::write(at.join("added.txt"), "from another program").expect("adds");
-            assert!(std::fs::write(at.join("whole.bin"), "x").is_err());
-            assert!(std::fs::remove_file(at.join("whole.bin")).is_err());
-            (all, text)
-        });
-        let (all, text) = read.await.expect("ends well");
-        assert!(all == bytes, "other bytes");
-        assert_eq!(text, "hello");
-        let inside = s.files.list(&s.folder.id).await.expect("lists");
-        let added = inside.iter().find(|item| item.name == "added.txt");
-        let added = added.expect("is uploaded");
-        assert_eq!(s.text(&added.id).await, "from another program");
-        let same = inside.iter().find(|item| item.name == "whole.bin");
-        assert_eq!(same.expect("is there").size, Some(9_000_000));
-        // What is new shows up when the folder is opened again.
-        s.file(&letters.id, "b.txt", "later").await;
-        let at = folders.place(&s.account).join(&s.folder.name);
-        soon("the new file is there", async || {
-            let names = std::fs::read_dir(at.join("Letters")).expect("lists");
-            names.count() == 2
-        })
-        .await;
-
-        let pid = program.id().expect("runs").to_string();
-        let told = std::process::Command::new("kill").arg(pid).status();
-        assert!(told.expect("runs").success());
-        assert!(program.wait().await.expect("ends").success());
-        assert!(!folders.is_shown(&s.account));
     })
     .await;
 }

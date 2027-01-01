@@ -97,16 +97,12 @@ impl Hub {
         Ok(self.accounts.list().await?)
     }
 
-    /// The account for new things: the default one, else the first.
-    pub async fn default_account(&self) -> Result<AccountInfo, Problem> {
-        let mut listed = self.accounts().await?;
-        let default = listed.iter().position(|a| a.is_default(App::Drive));
-        if listed.is_empty() {
-            return Err(Problem::Account(
-                "There is no account yet. Add one in Connectivity.".to_owned(),
-            ));
-        }
-        Ok(listed.swap_remove(default.unwrap_or(0)))
+    /// The first account, for a place that names none.
+    pub async fn first_account(&self) -> Result<AccountInfo, Problem> {
+        let first = self.accounts().await?.into_iter().next();
+        first.ok_or_else(|| {
+            Problem::Account("There is no account yet. Add one in Connectivity.".to_owned())
+        })
     }
 
     /// The account with this name, address or ID.
@@ -211,7 +207,6 @@ impl Hub {
         let listed = self.accounts().await?;
         let here = |id: &str| listed.iter().any(|a| a.id.0 == id);
         self.slots().retain(|id, _| here(&id.0));
-        crate::folders::Folders::of(self).forget_gone(|id| here(&id.0))?;
         let Ok(stored) = std::fs::read_dir(&self.folder) else {
             return Ok(());
         };

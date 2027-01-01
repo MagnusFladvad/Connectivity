@@ -1,7 +1,7 @@
 //! Versions, computers, transfers and settings.
 
 use accounts_client::{AccountId, AccountInfo};
-use app_ui::parts::{Button, Card, Dialog, Icon, Line, Look, Picture, Progress, Switch, Weight};
+use app_ui::parts::{Button, Card, Dialog, Icon, Line, Look, Picture, Progress, Weight};
 use app_ui::{Platform, use_platform, words};
 use dioxus::prelude::*;
 
@@ -9,7 +9,7 @@ use super::dialogs::close;
 use super::listing::{Crumbs, Dots};
 use super::load::use_loaded;
 use super::menu::{self, Subject};
-use super::{Here, ManageAccounts, Page, Problems, Shared, explorer, send};
+use super::{Here, ManageAccounts, Page, Problems, Shared, send};
 use crate::preview::Preview;
 use crate::{Computer, IfTaken, Job, Problem, Status, Transfer, Version};
 
@@ -343,39 +343,6 @@ fn AccountCard(account: AccountInfo) -> Element {
                     Line { label: "By files", value: words::size(storage.files) }
                 },
             }
-            InExplorer { account: account.clone() }
-        }
-    }
-}
-
-/// Whether the account is a folder in the file explorer. That is on the
-/// computer Drive runs on, so a browser doesn't offer it.
-#[component]
-fn InExplorer(account: AccountInfo) -> Element {
-    let shared = Shared::use_it();
-    // What the user just asked for, while it isn't done.
-    let mut wanted = use_signal(|| None::<bool>);
-    // After every change, also one from a notice.
-    use_effect(move || {
-        let _ = shared.changes.read();
-        wanted.set(None);
-    });
-    let ready = shared.ready.read().clone();
-    let (Some(ready), Platform::Desktop) = (ready, use_platform()) else {
-        return rsx! {};
-    };
-    let on = wanted().unwrap_or_else(|| ready.folders.chosen().contains(&account.id));
-    rsx! {
-        Switch {
-            label: "Show in file explorer",
-            hint: "Browse the files online, and paste files to add them. Nothing is saved on this computer. All your programs can read them.",
-            on,
-            onchange: move |on| {
-                if wanted.peek().is_none() {
-                    wanted.set(Some(on));
-                    explorer::choose(shared, &account, on);
-                }
-            },
         }
     }
 }

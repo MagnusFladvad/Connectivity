@@ -1,7 +1,5 @@
 //! The questions the app asks, one at a time.
 
-use std::path::PathBuf;
-
 use accounts_client::AccountInfo;
 use app_ui::parts::{Button, Dialog, Icon, Look, Picture, TextField};
 use dioxus::prelude::*;
@@ -10,8 +8,9 @@ use super::detail::Details;
 use super::load::{by_account, settle, use_loaded};
 use super::manage::Versions;
 use super::share::SharePage;
-use super::{Here, Page, Shared, explorer, send};
-use crate::{Backend, Computer, IfTaken, ItemId, Job, Problem};
+use super::upload::Upload;
+use super::{Here, Page, Shared};
+use crate::{Computer, IfTaken, ItemId, Job, Problem};
 
 /// What the app asks.
 #[derive(Clone, Debug, PartialEq)]
@@ -23,8 +22,6 @@ pub(super) enum Question {
     Details(Here),
     Share(Here),
     Versions(Here),
-    /// Which account to show in the file explorer.
-    WhichAccount,
     /// Copy these somewhere, or move them if true.
     Send(Vec<Here>, bool),
     DeleteForever(Vec<Here>),
@@ -44,7 +41,6 @@ pub fn Dialogs(question: Question) -> Element {
         Question::Details(here) => rsx! { Details { here } },
         Question::Share(here) => rsx! { SharePage { here } },
         Question::Versions(here) => rsx! { Versions { here } },
-        Question::WhichAccount => rsx! { WhichAccount {} },
         Question::Rename(here) => rsx! { Rename { here } },
         Question::Send(items, moves) => rsx! { SendTo { items, moves } },
         Question::DeleteForever(items) => rsx! { DeleteForever { items } },
@@ -62,13 +58,14 @@ pub fn Dialogs(question: Question) -> Element {
 
 pub(super) fn close(mut shared: Shared) {
     shared.problem.set(None);
+    shared.chosen.set(Vec::new());
     shared.question.set(None);
 }
 
 /// A folder of an account, chosen in a dialog.
 #[derive(Clone, Debug, PartialEq)]
-struct Target {
-    account: AccountInfo,
+pub(super) struct Target {
+    pub account: AccountInfo,
     /// The folders from the top to the chosen one. Empty: the top.
     folders: Vec<(ItemId, String)>,
 }
@@ -76,7 +73,7 @@ struct Target {
 impl Target {
     /// The folder that is shown. Else the top of this account, or of the
     /// first one.
-    fn near(shared: Shared, account: Option<&AccountInfo>) -> Option<Self> {
+    pub fn near(shared: Shared, account: Option<&AccountInfo>) -> Option<Self> {
         let first = || shared.accounts.peek().first().cloned();
         let account = shared
             .account_here()
@@ -92,7 +89,7 @@ impl Target {
         })
     }
 
-    fn name(&self) -> String {
+    pub fn name(&self) -> String {
         let account = self.account.title();
         match self.folders.last() {
             Some((_, name)) => format!("{account}: {name}"),
@@ -100,7 +97,7 @@ impl Target {
         }
     }
 
-    async fn folder(&self, ready: &crate::Ready) -> Result<ItemId, Problem> {
+    pub async fn folder(&self, ready: &crate::Ready) -> Result<ItemId, Problem> {
         match self.folders.last() {
             Some((id, _)) => Ok(id.clone()),
             None => Ok(ready.hub.files(&self.account.id).await?.top()),
@@ -110,7 +107,7 @@ impl Target {
 
 /// Chooses an account and a folder in it.
 #[component]
-fn PickFolder(target: Signal<Option<Target>>) -> Element {
+pub(super) fn PickFolder(target: Signal<Option<Target>>) -> Element {
     let shared = Shared::use_it();
     let mut target = target;
     let accounts = shared.accounts.read().clone();
@@ -193,147 +190,6 @@ fn PickFolder(target: Signal<Option<Target>>) -> Element {
             }
         }
     }
-}
-
-/// Uploads from a browser. The window has the file explorer for that.
-#[component]
-fn Upload() -> Element {
-    let shared = Shared::use_it();
-    let backend = use_context::<Backend>();
-    let target = use_signal(move || Target::near(shared, None));
-    let mut chosen = use_signal(Vec::<String>::new);
-    let mut sending = use_signal(|| false);
-    let mut mistake = use_signal(|| None::<String>);
-    // A browser only tells the names. The files come through the page's own
-    // route when the upload starts.
-    use_effect(move || {
-        spawn(async move {
-            let mut names = send::chosen_names();
-            while let Ok(now) = names.recv::<Vec<String>>().await {
-                chosen.set(now);
-            }
-        });
-    });
-    let upload = move |()| {
-        let Some(target) = target() else {
-            return;
-        };
-        let backend = backend.clone();
-        mistake.set(None);
-        spawn(async move {
-            let ready = match backend.ready().await {
-                Ok(ready) => ready,
-                Err(problem) => return mistake.set(Some(problem.to_string())),
-            };
-            let folder = match target.folder(&ready).await {
-                Ok(folder) => folder,
-                Err(problem) => return mistake.set(Some(problem.to_string())),
-            };
-            let start = |from| {
-                ready.transfers.start(Job::Upload {
-                    from,
-                    account: target.account.id.clone(),
-                    folder: folder.clone(),
-                    if_taken: IfTaken::Ask,
-                })
-            };
-            sending.set(true);
-            let received = receive(&backend).await;
-            sending.set(false);
-            let (name, paths) = match received {
-                Ok(received) => received,
-                Err(problem) => return mistake.set(Some(problem.to_string())),
-            };
-            let ids: Vec<u64> = paths.into_iter().map(start).collect();
-            keep_until_done(backend, ready.transfers.clone(), name, ids);
-            shared.say("Uploading. See Transfers for how far it is.");
-            close(shared);
-        });
-    };
-    rsx! {
-        Dialog {
-            title: "Upload",
-            onclose: move |()| close(shared),
-            actions: rsx! {
-                Button { label: "Cancel", onclick: move |()| close(shared) }
-                Button {
-                    label: if sending() { "Sending…" } else { "Start upload" },
-                    look: Look::Primary,
-                    disabled: sending(),
-                    onclick: upload,
-                }
-            },
-            for (id , label , folder) in [("upload-files", "Choose files", false), ("upload-folder", "Choose a folder", true)] {
-                div { key: "{id}", class: "choose",
-                    input {
-                        id,
-                        r#type: "file",
-                        multiple: !folder,
-                        directory: folder,
-                        "webkitdirectory": if folder { "true" },
-                        "data-upload": "true",
-                    }
-                    label { class: "button", r#for: id, "{label}" }
-                }
-            }
-            if !chosen.read().is_empty() {
-                ul { "aria-label": "Chosen",
-                    for name in chosen.read().iter() {
-                        li { key: "{name}", "{name}" }
-                    }
-                }
-            }
-            PickFolder { target }
-            if let Some(mistake) = mistake() {
-                p { role: "alert", "{mistake}" }
-            }
-        }
-    }
-}
-
-/// Takes the chosen files from the browser. Returns the folder's name and what
-/// is at its top.
-async fn receive(backend: &Backend) -> Result<(String, Vec<PathBuf>), Problem> {
-    let name = backend.receive()?;
-    let taken = async {
-        if send::send_chosen(&name).await? == 0 {
-            return Err(Problem::Other(
-                "Choose a file or a folder first.".to_owned(),
-            ));
-        }
-        let folder = backend.received(&name).ok_or(Problem::Gone)?;
-        let mut paths = Vec::new();
-        for entry in std::fs::read_dir(folder.path())? {
-            paths.push(entry?.path());
-        }
-        Ok(paths)
-    };
-    match taken.await {
-        Ok(paths) => Ok((name, paths)),
-        Err(problem) => {
-            backend.forget(&name);
-            Err(problem)
-        }
-    }
-}
-
-/// Keeps what a browser sent while it may still be needed: a failed upload can
-/// be tried again.
-fn keep_until_done(backend: Backend, transfers: crate::Transfers, name: String, ids: Vec<u64>) {
-    tokio::spawn(async move {
-        let mut changed = transfers.watch();
-        loop {
-            let still = transfers
-                .list()
-                .iter()
-                .any(|t| ids.contains(&t.id) && t.status != crate::Status::Done);
-            if !still || changed.changed().await.is_err() {
-                backend.forget(&name);
-                return;
-            }
-            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
-        }
-    });
 }
 
 #[component]
@@ -548,32 +404,6 @@ fn DeleteForever(items: Vec<Here>) -> Element {
                 }
                 if more > 0 {
                     li { "and {more} more" }
-                }
-            }
-        }
-    }
-}
-
-/// Asks which account to open in the file explorer.
-#[component]
-fn WhichAccount() -> Element {
-    let shared = Shared::use_it();
-    let accounts = shared.accounts.read().clone();
-    rsx! {
-        Dialog {
-            title: "Show which account?",
-            onclose: move |()| close(shared),
-            actions: rsx! {
-                Button { label: "Cancel", onclick: move |()| close(shared) }
-            },
-            for account in accounts {
-                Button {
-                    key: "{account.id}",
-                    label: account.title(),
-                    onclick: move |()| {
-                        close(shared);
-                        explorer::show_folder(shared, &account, None);
-                    },
                 }
             }
         }

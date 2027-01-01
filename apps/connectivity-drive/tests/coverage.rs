@@ -108,6 +108,7 @@ fn every_control_is_used() {
         include_str!("../src/ui/menu.rs"),
         include_str!("../src/ui/mod.rs"),
         include_str!("../src/ui/share.rs"),
+        include_str!("../src/ui/upload.rs"),
     );
     // One name for each `label:`, or two for `if … { "…" } else { "…" }`.
     let mut names: Vec<String> = Vec::new();

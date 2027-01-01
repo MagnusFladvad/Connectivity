@@ -169,7 +169,6 @@ pub fn serve(under: &Path, name: &str) -> Result<u8, Problem> {
     config.n_threads = Some(2);
     config.mount_options = vec![
         MountOption::FSName("connectivity-drive".to_owned()),
-        MountOption::Subtype(crate::folders::KIND.to_owned()),
         MountOption::RO,
         MountOption::NoDev,
         MountOption::NoSuid,
@@ -399,7 +398,7 @@ impl Filesystem for One {
             return reply.error(Errno::EROFS);
         }
         // They would keep a copy of it, or of a picture of it.
-        if crate::folders::saves_copies(asks.pid()) {
+        if crate::readers::saves_copies(asks.pid()) {
             return reply.error(Errno::EACCES);
         }
         let handle = lock(&self.users).opened(asks.pid());

@@ -23,7 +23,8 @@ use chromiumoxide::cdp::browser_protocol::emulation::{
     MediaFeature, SetDeviceMetricsOverrideParams, SetEmulatedMediaParams,
 };
 use chromiumoxide::cdp::browser_protocol::input::{
-    DispatchKeyEventParams, DispatchKeyEventType, InsertTextParams,
+    DispatchDragEventParams, DispatchDragEventType, DispatchKeyEventParams, DispatchKeyEventType,
+    DragData, DragDataItem, InsertTextParams,
 };
 use chromiumoxide::cdp::browser_protocol::page::{
     CaptureScreenshotFormat, CaptureScreenshotParams,
@@ -446,6 +447,44 @@ impl Page {
             .build();
         let choose = choose.expect("a file is named");
         self.tab.execute(choose).await.expect("the file is chosen");
+    }
+
+    /// Drags files and folders over the middle of the page, as from another
+    /// program. They are not let go.
+    ///
+    /// # Panics
+    ///
+    /// If the browser refuses.
+    pub async fn drag(&self, files: &[&Path]) {
+        for kind in [
+            DispatchDragEventType::DragEnter,
+            DispatchDragEventType::DragOver,
+        ] {
+            self.dragged(kind, files).await;
+        }
+    }
+
+    /// Drags files and folders into the page, and lets go of them.
+    ///
+    /// # Panics
+    ///
+    /// If the browser refuses.
+    pub async fn drop_in(&self, files: &[&Path]) {
+        self.drag(files).await;
+        self.dragged(DispatchDragEventType::Drop, files).await;
+    }
+
+    async fn dragged(&self, kind: DispatchDragEventType, files: &[&Path]) {
+        let files = files.iter().map(|file| file.to_string_lossy().into_owned());
+        let data = DragData {
+            // The browser wants a list, and an empty one is left out.
+            items: vec![DragDataItem::new("text/plain", "")],
+            files: Some(files.collect()),
+            // Copying.
+            drag_operations_mask: 1,
+        };
+        let event = DispatchDragEventParams::new(kind, 700.0, 400.0, data);
+        self.tab.execute(event).await.expect("it is dragged");
     }
 
     /// Presses a key: `Enter`, `Escape`, `Tab` or `Space`.

@@ -131,6 +131,10 @@ async fn a_file_is_uploaded_from_the_browser() {
         page.see("heading", "Trip").await;
         page.click("button", "Inner").await;
         page.see("link", "a.txt").await;
+
+        // Dragged in, into the folder that is open.
+        page.drop_in(&[&s.write("dropped.txt", b"dropped")]).await;
+        page.see("link", "dropped.txt").await;
     })
     .await;
 }

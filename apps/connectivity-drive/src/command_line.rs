@@ -9,7 +9,6 @@ use accounts_client::AccountInfo;
 use app_ui::web::{Options, Web};
 use app_ui::words;
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use connectivity_drive::folders::{self, Folders};
 use connectivity_drive::mcp::{self, DriveTools};
 use connectivity_drive::{
     Backend, Each, Hub, IfTaken, Invite, Item, Job, Kind, LinkSettings, Place, Problem, Role,
@@ -21,7 +20,7 @@ type Outcome = Result<(), Box<dyn std::error::Error>>;
 
 /// Your files in every account.
 ///
-/// An item is written as /Letters/a.txt (My files of the default account), with
+/// An item is written as /Letters/a.txt (My files of the first account), with
 /// an account in front (Work:/Letters/a.txt, by name or address), or as an id:…
 /// from a listing.
 #[expect(
@@ -249,9 +248,6 @@ enum Command {
         #[arg(long)]
         public: Option<String>,
     },
-    /// Show the accounts chosen in Settings as folders. The window starts it
-    #[command(hide = true)]
-    Folders,
     /// Show a file in the user's program for it. The window starts it
     #[command(hide = true)]
     Opened {
@@ -378,10 +374,6 @@ pub async fn run(arguments: Arguments) -> Outcome {
         _ => {}
     }
     let hub = Arc::new(Hub::connect().await?);
-    if matches!(command, Command::Folders) {
-        let folders = Folders::of(&hub);
-        return Ok(folders::serve(hub, &folders).await?);
-    }
     let out = Out {
         json: arguments.json,
     };
@@ -430,9 +422,7 @@ async fn show(hub: &Hub, out: &Out, command: Command) -> Outcome {
             let values: Vec<Value> = listed.iter().map(described::account).collect();
             out.show(&Value::Array(values), || {
                 for account in &listed {
-                    let default = account.is_default(accounts_client::App::Drive);
-                    let mark = if default { "  (default)" } else { "" };
-                    println!("{}  {}{mark}", account.name, account.email);
+                    println!("{}  {}", account.name, account.email);
                 }
             });
         }
@@ -492,7 +482,7 @@ async fn show(hub: &Hub, out: &Out, command: Command) -> Outcome {
         Command::Computers { account } => {
             let account = match account {
                 Some(account) => hub.find_account(&account).await?,
-                None => hub.default_account().await?,
+                None => hub.first_account().await?,
             };
             let computers = hub.files(&account.id).await?.computers().await?;
             let values = computers.iter().map(|computer| {

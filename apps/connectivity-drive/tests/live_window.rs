@@ -170,7 +170,7 @@ async fn the_window_opens_files_and_their_versions() {
         page.click("button", &account).await;
         page.click("button", &s.folder.name).await;
         page.see("heading", &s.folder.name).await;
-        page.gone("button", "Upload").await;
+        page.see("button", "Upload").await;
         page.gone("link", "Download").await;
 
         // A press opens a file, and the row says where it is. The program for

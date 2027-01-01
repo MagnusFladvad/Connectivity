@@ -68,6 +68,9 @@
 .folders button:hover { background: var(--chosen); }
 .folders p { padding: .6rem .8rem; }
 .side .last { margin-top: .8rem; padding-top: .4rem; border-top: 1px solid var(--line); }
+.drop-here { display: none; position: fixed; inset: .5rem; z-index: 14; place-items: center; padding: 1rem; border: 3px dashed var(--accent); border-radius: 10px; background: color-mix(in srgb, var(--page) 88%, transparent); font-size: 1.3rem; text-align: center; overflow-wrap: anywhere; pointer-events: none; }
+[data-dropping] .drop-here { display: grid; }
+.chosen li { overflow-wrap: anywhere; }
 .choose { position: relative; display: grid; }
 .choose input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .choose input:focus-visible + label { outline: 3px solid var(--accent); outline-offset: 2px; }

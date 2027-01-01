@@ -1051,7 +1051,6 @@ dependencies = [
  "tokio-util",
  "tracing",
  "tracing-subscriber",
- "zbus",
  "zip",
 ]
 

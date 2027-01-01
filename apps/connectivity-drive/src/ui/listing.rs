@@ -8,7 +8,7 @@ use dioxus::prelude::*;
 
 use super::load::{load, use_loaded, web_page};
 use super::menu::{self, Subject};
-use super::{Here, Order, Page, Shared, explorer, send};
+use super::{Here, Order, Page, Shared, send};
 use crate::preview::Preview;
 use crate::{Invitation, Item, Job, Kind, SavedLink, Status};
 
@@ -321,9 +321,6 @@ fn Several(ticked: Vec<Here>, in_trash: bool) -> Element {
                     Picture { icon: Icon::Download }
                     "Download"
                 }
-            }
-            if files && !on_web {
-                Button { label: "Show in file explorer", icon: Icon::Folder, onclick: with(explorer::show_items) }
             }
             if files {
                 Button {

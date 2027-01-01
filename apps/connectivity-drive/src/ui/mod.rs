@@ -11,7 +11,6 @@
 
 mod detail;
 mod dialogs;
-mod explorer;
 #[cfg(test)]
 mod layout;
 mod listing;
@@ -20,6 +19,7 @@ mod manage;
 mod menu;
 mod send;
 mod share;
+mod upload;
 
 use std::time::Duration;
 
@@ -35,6 +35,7 @@ use self::dialogs::{Dialogs, Question};
 use self::listing::Listing;
 use self::manage::{Computers, Overview, TransfersPage};
 use self::menu::{ItemMenu, Subject};
+use self::upload::DropZone;
 use crate::services::website;
 use crate::{Backend, Item, ItemId, Job, Problem, Ready, Status, Transfer, written};
 
@@ -112,10 +113,6 @@ struct Said {
 enum Offer {
     /// To take these out of the trash again.
     PutBack(Vec<Here>),
-    /// To take the account out of the file explorer again.
-    TurnOff(AccountInfo),
-    /// To open the account's folder.
-    OpenFolder(AccountInfo),
 }
 
 impl From<&str> for Said {
@@ -159,6 +156,8 @@ struct Shared {
     /// The folder shown.
     folder: Signal<Option<Here>>,
     question: Signal<Option<Question>>,
+    /// What the upload dialog has: paths, or in a browser only names.
+    chosen: Signal<Vec<std::path::PathBuf>>,
     /// What the open menu is for, and where the pointer was.
     menu: Signal<Option<(Subject, menu::Pointer)>>,
     transfers: Signal<Vec<Transfer>>,
@@ -185,6 +184,7 @@ impl Shared {
             ticked: signal(Vec::new()),
             folder: signal(None),
             question: signal(None),
+            chosen: signal(Vec::new()),
             menu: signal(None),
             transfers: signal(Vec::new()),
             order: signal(Order::Name),
@@ -379,6 +379,7 @@ fn Root() -> Element {
     };
     rsx! {
         style { {include_str!("drive.css")} }
+        DropZone {
         Frame {
             title: "Drive",
             place: page.place(),
@@ -405,6 +406,7 @@ fn Root() -> Element {
             if let Some((subject, at)) = (shared.menu)() {
                 ItemMenu { key: "{subject.key()}", subject, at }
             }
+        }
         }
         Notice {}
     }
@@ -455,14 +457,10 @@ fn Notice() -> Element {
                             shared.said.write().1 = None;
                             match &offer {
                                 Offer::PutBack(items) => menu::restore(shared, items),
-                                Offer::TurnOff(account) => explorer::choose(shared, account, false),
-                                Offer::OpenFolder(account) => explorer::show_folder(shared, account, None),
                             }
                         },
                         match &offer {
                             Offer::PutBack(_) => "Undo",
-                            Offer::TurnOff(_) => "Turn off",
-                            Offer::OpenFolder(_) => "Open it",
                         }
                     }
                 }
@@ -630,16 +628,13 @@ fn website_here(shared: Shared) -> Option<String> {
     Some(website(here.or(one)?).to_owned())
 }
 
-/// The buttons of the top bar. A browser can't use the file explorer, so there
-/// files are added here.
+/// The buttons of the top bar.
 #[component]
 fn Actions() -> Element {
     let shared = Shared::use_it();
     let accounts = shared.accounts.read().clone();
-    let on_web = use_platform() == Platform::Web;
     rsx! {
         if !accounts.is_empty() {
-            if on_web {
                 Button {
                     label: "Upload",
                     icon: Icon::Upload,
@@ -650,13 +645,6 @@ fn Actions() -> Element {
                     icon: Icon::Add,
                     onclick: move |()| shared.ask(Question::NewFolder),
                 }
-            } else {
-                Button {
-                    label: "Show in file explorer",
-                    icon: Icon::Folder,
-                    onclick: move |()| explorer::show_here(shared),
-                }
-            }
         }
         if let Some(href) = website_here(shared) {
             LinkButton { label: "Open in browser", href }
