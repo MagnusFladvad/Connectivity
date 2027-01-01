@@ -10,6 +10,10 @@ Proton showed no sign of a block or a limit in any of these runs.
 
 | Commit | What | Result |
 | --- | --- | --- |
+| `c31225e` | Drive's window after the correction, wide, 420 pixels and wide again | The side menu reaches the bottom on All files and Settings |
+| `a8ba523` | The windows of Connectivity, Drive and Calendar, made narrow and wide again, on a screen that nobody sees | Text stays in its card, and Settings is at the far right. **A fault:** Drive's side menu ended halfway down a wide window, also before this change. The box around the app had no height. Corrected, and every page test now checks it |
+| `a8ba523` | Connectivity: `the_page_pauses_checks_and_resumes`; Calendar: `the_window_saves_a_calendar` | Passed, on the second test account |
+| `a8ba523` | Drive: `the_window_opens_files_and_their_versions` | **Could not run.** Drive was never opened on the second test account, and Proton answers "Volume not found" (2501). This commit changes only Drive's looks |
 | `b4ad7ef` | Connectivity: `live`, on the second test account | **6 of 7.** `the_page_pauses_checks_and_resumes`: the test looked for the account under its old name at the side. Corrected after it. `a_sign_in_waits_for_approval_and_can_be_given_up` did not run |
 | `b4ad7ef` | Connectivity's window with Settings, on a screen that nobody sees | The look changes at once, and in an open Drive window when it is used next. Settings is at the far right at every width. **A fault:** after the window got narrower, text ran out of its card. WebKit keeps the old heights of a grid in a grid, so cards are no grids any more. Not tried: the order of accounts, which takes two |
 | `b4ad7ef` | Connectivity: the apps added to the Claude app and removed again, in a copy of the file that Claude app 20.12914.0 had written | Worked. Everything else in the file stayed the same, and after removing it was the same byte for byte. Started as written there, `connectivity` lists 6 tools and `connectivity-drive` 34. Not tried: the Claude app itself reading it |
