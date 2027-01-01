@@ -24,6 +24,10 @@ const UNTESTED: &[(&str, &str)] = &[
         "Invitation address",
         "it is only there for an account with several addresses",
     ),
+    (
+        "Account",
+        "it is only there when several accounts have no calendar; the layout test uses it",
+    ),
     ("Importing…", "it shows only for a moment"),
     ("Deleting…", "it shows only for a moment"),
     ("Saving…", "it shows only for a moment"),

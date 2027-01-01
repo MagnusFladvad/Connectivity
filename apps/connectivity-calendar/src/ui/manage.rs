@@ -158,7 +158,7 @@ fn AddCard(account: AccountInfo) -> Element {
     rsx! {
         Card { title: "More for {name}",
             div { class: "buttons",
-                Button { label: "New calendar", onclick: ask(Question::NewCalendar) }
+                Button { label: "New calendar", onclick: ask(|account| Question::NewCalendar(Some(account))) }
                 Button { label: "Public holidays", onclick: ask(Question::Holidays) }
                 Button { label: "Subscribe from a link", onclick: ask(Question::Follow) }
             }

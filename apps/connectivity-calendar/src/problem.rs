@@ -13,6 +13,9 @@ pub enum Problem {
     /// The calendar is gone.
     #[error("The calendar is not there any more.")]
     CalendarGone,
+    /// No account has a calendar that takes events, as a new one.
+    #[error("There is no calendar for events yet. Make one first.")]
+    NoCalendar,
     /// The event changed since it was shown.
     #[error("The event was changed elsewhere in the meantime. Look at it again first.")]
     Changed,

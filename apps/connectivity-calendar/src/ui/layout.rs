@@ -22,7 +22,7 @@ struct Setup {
 const ONE: &str = "LONGTESTACCOUNT@mail.example";
 const TWO: &str = "somebody.else.entirely@mail.example";
 
-async fn start(platform: Platform) -> Setup {
+async fn start(platform: Platform, is_new: bool) -> Setup {
     let folder = tempfile::tempdir().expect("a folder");
     let mut ids = Vec::new();
     for address in [ONE, TWO] {
@@ -32,7 +32,7 @@ async fn start(platform: Platform) -> Setup {
     let accounts = Accounts::at(service.socket(), App::Calendar);
     let hub = Hub::new(accounts, folder.path().join("calendar"));
     for id in &ids {
-        hub.put(id, Arc::new(Samples));
+        hub.put(id, Arc::new(Samples { is_new }));
     }
     let options = Options {
         address: ([127, 0, 0, 1], 0).into(),
@@ -69,7 +69,7 @@ async fn look(page: &Page, name: &str) {
 }
 
 async fn walk(platform: Platform, scheme: Scheme) {
-    let setup = start(platform).await;
+    let setup = start(platform, false).await;
     let page = Page::open(&setup.link, scheme).await;
     let name = |name: &str| format!("{platform:?}-{name}").to_lowercase();
     let in_one = |calendar: &str| format!("{calendar}, in {ONE} (Proton)");
@@ -182,6 +182,32 @@ async fn deletes(page: &Page, calendar: &str, name: impl Fn(&str) -> String) {
     page.until("the field is empty", empty).await;
     page.see("dialog", "Delete calendar").await;
     look(page, &name("wrong-password")).await;
+}
+
+/// Every new account starts without a calendar. The app says so, and leads to
+/// the first one.
+#[tokio::test(flavor = "multi_thread")]
+async fn accounts_without_a_calendar_lead_to_the_first_one() {
+    let setup = start(Platform::Desktop, true).await;
+    let page = Page::open(&setup.link, Scheme::Light).await;
+    page.see("heading", "You have no calendar for your events yet")
+        .await;
+    page.see("button", &format!("New calendar in {ONE}")).await;
+    look(&page, "new-account").await;
+    // An event needs one first, and the user picks in which account.
+    page.click("button", "New event").await;
+    page.see("dialog", "New calendar").await;
+    page.read("An event needs a calendar. Make one first.")
+        .await;
+    look(&page, "new-account-first").await;
+    page.set("combobox", "Account", &format!("{TWO} (Proton)"))
+        .await;
+    page.click("button", "Cancel").await;
+    page.click("button", &format!("New calendar in {TWO}"))
+        .await;
+    page.see("dialog", "New calendar").await;
+    let given = "!document.querySelector('[role=dialog]').innerText.includes('Account')";
+    page.until("it is for that account", given).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

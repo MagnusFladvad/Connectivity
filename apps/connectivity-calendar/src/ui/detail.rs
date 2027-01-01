@@ -45,8 +45,8 @@ pub(super) fn Detail(shown: Shown) -> Element {
     let addresses: Vec<String> = event.people.iter().map(|one| one.email.clone()).collect();
     let title = words::title(event).to_owned();
     rsx! {
-        aside { class: "detail", "aria-label": "Event",
-            div { class: "heading",
+        aside { class: "about", "aria-label": "Event",
+            div { class: "title",
                 h2 { "{title}" }
                 Button {
                     label: "Close event",
@@ -68,7 +68,7 @@ pub(super) fn Detail(shown: Shown) -> Element {
                 p { role: "note", class: "warning", "It may not be from whom it says: {why}" }
             }
             if shown.own_answer().is_some() {
-                section { class: "card",
+                section { class: "ask",
                     h3 { "Are you coming?" }
                     Answers { shown: shown.clone() }
                 }
@@ -89,6 +89,9 @@ pub(super) fn Detail(shown: Shown) -> Element {
                 Fact { name: "Alerts", text: alerts }
                 Fact { name: "Note", text: event.note.clone() }
             }
+            if !shown.calendar.writable {
+                p { class: "quiet", "This calendar can only be read." }
+            }
             div { class: "buttons",
                 if let Some(call) = event.call() {
                     LinkButton { label: "Join call", look: Look::Primary, href: call }
@@ -96,6 +99,8 @@ pub(super) fn Detail(shown: Shown) -> Element {
                 if can_change {
                     Button {
                         label: "Edit",
+                        // One button stands out, and a call is why it is opened.
+                        look: if event.call().is_some() { Look::Plain } else { Look::Primary },
                         onclick: {
                             let shown = shown.clone();
                             move |()| shared.go(Page::Edit(Box::new(Editing::of(&shown, zone))))

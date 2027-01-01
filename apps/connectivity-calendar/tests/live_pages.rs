@@ -103,7 +103,7 @@ async fn an_event_is_made_changed_and_deleted_in_the_page() {
         page.click("button", &s.button("Practice", when)).await;
         page.click("button", "Duplicate").await;
         page.see("heading", "New event").await;
-        page.click("switch", "All day").await;
+        page.click("checkbox", "All day").await;
         page.set("Date", "Last day", "2027-03-12").await;
         page.write("textbox", "Title", "Weekend").await;
         page.click("button", "Save").await;

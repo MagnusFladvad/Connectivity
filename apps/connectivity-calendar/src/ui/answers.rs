@@ -29,7 +29,7 @@ pub(super) fn Answers(shown: Shown) -> Element {
     };
     let title = words::title(&shown.entry.event).to_owned();
     rsx! {
-        div { class: "views", role: "group", "aria-label": "Your answer to {title}",
+        div { class: "buttons", role: "group", "aria-label": "Your answer to {title}",
             for (answer , name) in [(Answer::Yes, "Yes"), (Answer::Maybe, "Maybe"), (Answer::No, "No")] {
                 button {
                     key: "{name}",
