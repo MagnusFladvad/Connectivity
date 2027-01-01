@@ -1,6 +1,6 @@
 # Testing
 
-There is no imitation of Proton. What Proton answers is tested against Proton, on the test account. Everything else is tested without a service.
+There is no imitation of Proton. What Proton answers is tested against Proton, on the test account. Everything else is tested without a service. [What each run gave](test-results.md) is written down, failures too.
 
 ## Without an account
 
