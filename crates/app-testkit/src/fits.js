@@ -7,6 +7,11 @@
   const width = document.documentElement.scrollWidth;
   if (width > window.innerWidth) wrong.push(`the page is ${width} pixels wide`);
 
+  const app = document.querySelector(".app")?.getBoundingClientRect();
+  if (app && app.bottom < window.innerHeight - 1) {
+    wrong.push(`the app ends at ${app.bottom} of ${window.innerHeight} pixels`);
+  }
+
   for (const element of document.querySelectorAll("body *")) {
     if (!element.checkVisibility()) continue;
     const { overflowX } = getComputedStyle(element);
