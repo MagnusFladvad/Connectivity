@@ -29,50 +29,50 @@ type Tls = BufReader<StreamOwned<ClientConnection, TcpStream>>;
 
 fn main() -> Result<()> {
     match std::env::args().nth(1).as_deref() {
-        None => without_signing_in(),
+        None => {
+            without_signing_in();
+            Ok(())
+        }
         Some("sign-in") => with_app_password(),
         Some(_) => Err("usage: gmail-access [sign-in]".into()),
     }
 }
 
-fn without_signing_in() -> Result<()> {
-    let steps: [(&str, fn() -> Result<()>); 4] = [
-        ("IMAP", imap_offers),
-        ("SMTP", smtp_offers),
-        ("Feed of unread mail", || {
-            web_answers(WEB, "/mail/feed/atom", None)
-        }),
-        ("Gmail API", || {
-            web_answers(API, "/gmail/v1/users/me/profile", None)
-        }),
-    ];
-    for (name, step) in steps {
-        println!("== {name}, not signed in");
-        if let Err(error) = step() {
-            println!("FAILED: {error}");
-        }
-    }
-    Ok(())
+fn without_signing_in() {
+    report("IMAP", imap_offers());
+    report("SMTP", smtp_offers());
+    report(
+        "Feed of unread mail",
+        web_answers(WEB, "/mail/feed/atom", None),
+    );
+    report(
+        "Gmail API",
+        web_answers(API, "/gmail/v1/users/me/profile", None),
+    );
 }
 
-fn imap_offers() -> Result<()> {
+fn report(name: &str, outcome: Result<Vec<String>>) {
+    println!("== {name}, not signed in");
+    match outcome {
+        Ok(lines) => lines.iter().for_each(|line| println!("{line}")),
+        Err(error) => println!("FAILED: {error}"),
+    }
+}
+
+fn imap_offers() -> Result<Vec<String>> {
     let mut imap = Imap::connect()?;
-    for line in imap.ask("CAPABILITY")?.lines {
-        println!("{line}");
-    }
+    let offers = imap.ask("CAPABILITY")?.lines;
     imap.ask("LOGOUT")?;
-    Ok(())
+    Ok(offers)
 }
 
-fn smtp_offers() -> Result<()> {
+fn smtp_offers() -> Result<Vec<String>> {
     let mut smtp = connect(SMTP, 465)?;
     smtp_answer(&mut smtp)?;
     // The first line of the answer names our own network address.
-    for line in smtp_ask(&mut smtp, "EHLO localhost")?.iter().skip(1) {
-        println!("{line}");
-    }
+    let offers = smtp_ask(&mut smtp, "EHLO localhost")?.split_off(1);
     smtp_ask(&mut smtp, "QUIT")?;
-    Ok(())
+    Ok(offers)
 }
 
 fn with_app_password() -> Result<()> {
@@ -106,7 +106,10 @@ fn with_app_password() -> Result<()> {
     println!("== Feed of unread mail, signed in");
     let basic = Zeroizing::new(format!("{}:{}", address.trim(), *password));
     let basic = Zeroizing::new(STANDARD.encode(basic.as_bytes()));
-    web_answers(WEB, "/mail/feed/atom", Some(&basic))
+    for line in web_answers(WEB, "/mail/feed/atom", Some(&basic))? {
+        println!("{line}");
+    }
+    Ok(())
 }
 
 fn imap_reads(imap: &mut Imap) -> Result<()> {
@@ -204,6 +207,7 @@ fn connect(host: &str, port: u16) -> Result<Tls> {
                 let roots = RootCertStore {
                     roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
                 };
+                #[expect(deprecated, reason = "the workspace builds rustls with ring only")]
                 let provider = Arc::new(rustls::crypto::ring::default_provider());
                 let config = ClientConfig::builder_with_provider(provider)
                     .with_safe_default_protocol_versions()?
@@ -366,8 +370,8 @@ fn smtp_answer(tls: &mut Tls) -> Result<Vec<String>> {
     Ok(lines)
 }
 
-/// Prints the status and how the server wants a sign-in, nothing of the content.
-fn web_answers(host: &str, path: &str, basic: Option<&str>) -> Result<()> {
+/// The status and how the server wants a sign-in, nothing of the content.
+fn web_answers(host: &str, path: &str, basic: Option<&str>) -> Result<Vec<String>> {
     let mut tls = connect(host, 443)?;
     let sign_in = basic.map(|basic| Zeroizing::new(format!("Authorization: Basic {basic}\r\n")));
     let sign_in = sign_in.as_ref().map_or("", |line| line.as_str());
@@ -375,19 +379,22 @@ fn web_answers(host: &str, path: &str, basic: Option<&str>) -> Result<()> {
         "GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: Connectivity\r\n{sign_in}Connection: close\r\n"
     ));
     send(&mut tls, &request)?;
-    println!("{}", read_line(&mut tls)?);
+    let mut answer = vec![read_line(&mut tls)?];
     loop {
         let line = read_line(&mut tls)?;
         let Some((name, value)) = line.split_once(':') else {
-            return Ok(());
+            return Ok(answer);
         };
         if name.eq_ignore_ascii_case("www-authenticate")
             || name.eq_ignore_ascii_case("content-type")
         {
-            println!("{name}:{value}");
+            answer.push(format!("{name}:{value}"));
         } else if name.eq_ignore_ascii_case("location") {
             // What follows "?" can name the account.
-            println!("{name}:{}", value.split('?').next().unwrap_or_default());
+            answer.push(format!(
+                "{name}:{}",
+                value.split('?').next().unwrap_or_default()
+            ));
         }
     }
 }
