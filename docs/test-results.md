@@ -10,6 +10,7 @@ Proton showed no sign of a block or a limit in any of these runs.
 
 | Commit | What | Result |
 | --- | --- | --- |
+| `aa10a90` | Calendar with the new versions of the libraries: `proton-calendar` live; `live_pages`, `live_terminal`, `live_assistant`, `live_window` | 16 of 16; 16 of 16 |
 | `de76974` | A new sign-in with the password, in the window of the version published that day; afterwards mails, calendars and Drive files are read with it | Worked on the first try, without a block or a limit |
 | `aa10a90` | Calendar: `live_delete`, right after that sign-in | **0 of 3.** Calendars of one's own were made and deleted, also about 100 s after the sign-in. A calendar followed from a link did not keep the name it was given. Public holidays were not reached |
 | `6bb4b7f` | The versions published that day, built from the source: reads the stored sign-in, also after a renewal and a restart; `connectivity` live; `connectivity-drive` live | 7 of 7, one left out [1]; 12 of 12 |
