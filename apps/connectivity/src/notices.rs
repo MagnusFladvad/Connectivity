@@ -62,7 +62,7 @@ pub async fn show(title: String, text: String) {
 async fn send(title: &str, text: &str) -> zbus::Result<()> {
     let bus = zbus::Connection::session().await?;
     let actions: [&str; 0] = [];
-    let hints: HashMap<&str, zbus::zvariant::Value<'_>> = HashMap::new();
+    let hints: HashMap<&str, zbus::Variant<'_>> = HashMap::new();
     bus.call_method(
         Some("org.freedesktop.Notifications"),
         "/org/freedesktop/Notifications",
