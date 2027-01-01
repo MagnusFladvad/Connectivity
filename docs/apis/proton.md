@@ -207,7 +207,7 @@ A card has `Type`, `Data` and `Signature`. Sending a mail to a new address also 
 | DELETE `calendar/v1/{id}` | Delete a calendar, or stop following a link. It needs the scope `locked`, which a session has for about a minute after the password (it worked after 45 seconds, and was refused after 83 with 403, code 9101). Tested 2026-12-26 |
 | DELETE `calendar/v1/{id}/managed` | Take a calendar of holidays away |
 | POST `mail/v4/messages/send/direct` | Invite the people of an event, and tell them about changes, by email with a calendar file. Proton's servers don't do that by themselves. Tested 2027-01-01 with an address at Proton and one elsewhere |
-| PUT `calendar/v1/{id}/events/{event}/attendees/{attendee}` | Answer an invitation. Read in Proton's web app, not tested yet |
+| PUT `calendar/v1/{id}/events/{event}/attendees/{attendee}` | Answer an invitation: yes, maybe or no. Proton tells nobody, so our client sends the answer by email too. Tested 2027-01-01 with an invitation from Gmail: Google Calendar showed the answer |
 
 One address does all three changes, told apart by the entry in `Events`:
 
