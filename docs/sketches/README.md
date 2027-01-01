@@ -38,7 +38,7 @@ The apps are made without knowing which services will be connected. For every fe
 The sketches are drawn for [WCAG 2.2](https://www.w3.org/TR/WCAG22/) level AA, in both modes:
 
 - Text has a contrast of at least 4.5 to 1, and control borders at least 3 to 1. This was measured in every sketch.
-- Color is never the only signal. Unread, overdue and offline are also written as words. In the calendar, Proton events are filled, iCloud events are outlined and Microsoft events are dashed.
+- Color is never the only signal. Unread, overdue and offline are also written as words. Every event names its calendar, and looks the same whatever service it is from.
 - Buttons, checkboxes and switches are at least 24 pixels high and wide.
 - Fields have visible labels.
 
@@ -181,7 +181,9 @@ Proton, iCloud, Gmail and Outlook.
 
 ## Calendar
 
-Proton, iCloud and Outlook.
+For any service. An account shows its address and its service, and only the settings its service has. The services in the pictures are examples.
+
+The pictures of a month, a week, inviting people, invitations and sharing come from the clickable sketch that was approved on 2026-12-27. Where the older pictures below them differ, these count.
 
 ### See your calendars
 
@@ -194,6 +196,32 @@ Proton, iCloud and Outlook.
 ![Week and day view, light](light/calendar-1-week.png)
 
 ![Week and day view, dark](dark/calendar-1-week.png)
+
+### Invite people
+
+![Invite people, light](light/calendar-2-invite.png)
+
+![Invite people, dark](dark/calendar-2-invite.png)
+
+### Invitations
+
+![Invitations, light](light/calendar-6-invitations.png)
+
+![Invitations, dark](dark/calendar-6-invitations.png)
+
+### Share a calendar
+
+![Share a calendar, light](light/calendar-7-share.png)
+
+![Share a calendar, dark](dark/calendar-7-share.png)
+
+### Delete a calendar
+
+A service may ask for the password again first. It is typed in the question itself, and not saved.
+
+![Delete a calendar, light](light/calendar-8-delete.png)
+
+![Delete a calendar, dark](dark/calendar-8-delete.png)
 
 ### Create or edit an event
 
@@ -218,6 +246,13 @@ Proton, iCloud and Outlook.
 ![Booking pages and settings, light](light/calendar-5-booking-settings.png)
 
 ![Booking pages and settings, dark](dark/calendar-5-booking-settings.png)
+
+### Built differently
+
+- Copying and moving are behind one button, "Copy or move", for all calendars, not only those of other accounts.
+- The settings of calendars are on the app's Settings page.
+- Accounts are equal and fold away at the side. There is no filter for one account, and no "Open in browser".
+- A press on an empty day or half hour starts a new event there.
 
 ## Contacts
 

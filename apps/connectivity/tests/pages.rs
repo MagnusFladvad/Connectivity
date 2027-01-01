@@ -62,7 +62,7 @@ async fn one_sign_in_with_the_password_is_for_every_app() {
     page.write("textbox", "Address", "someone@example.org")
         .await;
     page.write("textbox", "Password", "made up").await;
-    page.click("button", "Sign in").await;
+    page.click_while_off("button", "Sign in").await;
     assert!(
         !page.has("heading", "Asking Proton…").await,
         "nothing starts without consent"
@@ -87,7 +87,7 @@ async fn signing_in_on_the_proton_page_takes_consent() {
     page.click("button", "Use the Proton page").await;
     page.see("heading", "Sign in on the Proton page").await;
     page.check("before signing in on the Proton page").await;
-    page.click("button", "Continue to Proton").await;
+    page.click_while_off("button", "Continue to Proton").await;
     assert!(
         !page.has("heading", "Waiting for Proton").await,
         "nothing starts without consent"

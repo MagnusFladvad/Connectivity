@@ -229,7 +229,7 @@ pub fn Button(
     let last_used = try_consume_context::<LastUsed>();
     let title = hint.clone().or_else(|| icon_only.then(|| label.clone()));
     let name = match about {
-        Some(about) => Some(format!("{label} {about}")),
+        Some(about) => Some(full_name(&label, Some(&about))),
         None => icon_only.then(|| label.clone()),
     };
     rsx! {
@@ -308,6 +308,9 @@ pub fn LinkButton(
 pub fn Switch(
     /// What it turns on.
     label: String,
+    /// What it is for, as with a [`Button`].
+    #[props(default)]
+    about: Option<String>,
     /// Whether it's on.
     on: bool,
     /// Called with what the user wants.
@@ -322,6 +325,7 @@ pub fn Switch(
     #[props(default)]
     children: Element,
 ) -> Element {
+    let name = full_name(&label, about.as_deref());
     rsx! {
         div { class: "line",
             if let Some(icon) = icon {
@@ -339,7 +343,7 @@ pub fn Switch(
                 r#type: "button",
                 role: "switch",
                 "aria-checked": if on { "true" } else { "false" },
-                "aria-label": "{label}",
+                "aria-label": "{name}",
                 onclick: move |_| onchange.call(!on),
                 span { "aria-hidden": "true",
                     if on { "On" } else { "Off" }
@@ -420,7 +424,7 @@ pub fn Menu(
             }
         }
     });
-    let id = control_id(&label);
+    let id = use_control_id();
     rsx! {
         div {
             class: "menu",
@@ -531,14 +535,14 @@ pub fn TextField(
     /// Gets the focus when it appears.
     #[props(default)]
     focus: bool,
-    /// What is typed: `text`, `email`, `password` or `date`.
+    /// What is typed, such as `text`, `email` or `date`.
     #[props(default = "text")]
     kind: &'static str,
     /// A line under it.
     #[props(default)]
     hint: Option<String>,
 ) -> Element {
-    let id = control_id(&label);
+    let id = use_control_id();
     let error_id = format!("{id}-error");
     let hint_id = format!("{id}-hint");
     use_hook(|| {
@@ -607,8 +611,11 @@ pub fn Search(
 /// One of a few choices.
 #[component]
 pub fn Choice(
-    /// Its name. It also makes the control's ID, so it's unique on a page.
+    /// Its name.
     label: String,
+    /// What it is for, as with a [`Button`].
+    #[props(default)]
+    about: Option<String>,
     /// The choices, as (value, words).
     options: Vec<(String, String)>,
     /// The value chosen now.
@@ -616,7 +623,8 @@ pub fn Choice(
     /// Called with the value the user picks.
     onchange: EventHandler<String>,
 ) -> Element {
-    let id = control_id(&label);
+    let id = use_control_id();
+    let name = about.map(|about| full_name(&label, Some(&about)));
     rsx! {
         div { class: "line",
             label { class: "what", r#for: "{id}", "{label}" }
@@ -624,6 +632,7 @@ pub fn Choice(
                 class: "input",
                 style: "width: auto; max-width: 60%",
                 id: "{id}",
+                "aria-label": name,
                 onchange: move |event| onchange.call(event.value()),
                 for (value , words) in options {
                     option { key: "{value}", value: "{value}", selected: value == chosen, "{words}" }
@@ -633,13 +642,15 @@ pub fn Choice(
     }
 }
 
-fn control_id(label: &str) -> String {
-    let words = label.to_lowercase();
-    let safe: String = words
-        .chars()
-        .map(|c| if c.is_alphanumeric() { c } else { '-' })
-        .collect();
-    format!("field-{safe}")
+/// A control's name for screen readers: its label, and what it is for.
+fn full_name(label: &str, about: Option<&str>) -> String {
+    about.map_or_else(|| label.to_owned(), |about| format!("{label} {about}"))
+}
+
+/// An ID that ties a control to its label. Two controls can have the same
+/// label, one for each account for example, so it isn't made of the label.
+fn use_control_id() -> String {
+    use_hook(|| format!("field-{}", dioxus::core::current_scope_id().0))
 }
 
 /// How a card stands out.
@@ -756,6 +767,46 @@ pub fn SideEntry(
                 if let Some(count) = count {
                     strong { "{count}" }
                 }
+            }
+        }
+    }
+}
+
+/// An account at the side, which folds away what is under it. All accounts look
+/// the same: none is the main one.
+#[component]
+pub fn SideAccount(
+    /// Its address or name.
+    name: String,
+    /// The service it's at.
+    service: String,
+    /// Whether what is under it shows.
+    open: bool,
+    /// Called when the user folds or unfolds it.
+    ontoggle: EventHandler<()>,
+    /// What needs attention, such as "Stopped".
+    #[props(default)]
+    badge: Option<String>,
+    /// What is under it.
+    children: Element,
+) -> Element {
+    rsx! {
+        section { class: "account", "aria-label": "{name} ({service})",
+            button {
+                r#type: "button",
+                "aria-expanded": if open { "true" } else { "false" },
+                onclick: move |_| ontoggle.call(()),
+                Picture { icon: Icon::Next }
+                span { class: "grow",
+                    "{name}"
+                    span { class: "service", "{service}" }
+                }
+                if let Some(badge) = badge {
+                    span { class: "badge", "{badge}" }
+                }
+            }
+            if open {
+                {children}
             }
         }
     }

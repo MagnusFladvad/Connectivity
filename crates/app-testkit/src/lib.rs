@@ -14,7 +14,9 @@ use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 use chromiumoxide::browser::{Browser, BrowserConfig};
-use chromiumoxide::cdp::browser_protocol::accessibility::{AxNode, QueryAxTreeParams};
+use chromiumoxide::cdp::browser_protocol::accessibility::{
+    AxNode, AxPropertyName, QueryAxTreeParams,
+};
 use chromiumoxide::cdp::browser_protocol::dom::{
     BackendNodeId, FocusParams, GetBoxModelParams, GetDocumentParams, ResolveNodeParams,
     ScrollIntoViewIfNeededParams, SetFileInputFilesParams,
@@ -36,6 +38,14 @@ use chromiumoxide::layout::Point;
 use futures_util::StreamExt;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, Command};
+
+/// Whether something is there but can't be used now.
+fn is_off(node: &AxNode) -> bool {
+    let properties = node.properties.iter().flatten();
+    properties
+        .filter(|one| one.name == AxPropertyName::Disabled)
+        .any(|one| one.value.value == Some(true.into()))
+}
 
 /// How long something may take to appear. Longer than the calls to a service
 /// that can't be reached are tried, and than Proton takes to bring back an older
@@ -206,21 +216,22 @@ impl Page {
 
     async fn nodes(&self, role: &str, name: Option<&str>) -> Vec<AxNode> {
         // The page may be changing right now: then nothing is found this time.
-        let Ok(document) = self.tab.execute(GetDocumentParams::default()).await else {
-            return Vec::new();
-        };
+        self.asked_nodes(role, name).await.unwrap_or_default()
+    }
+
+    /// The same, or `None` if the page couldn't be asked.
+    async fn asked_nodes(&self, role: &str, name: Option<&str>) -> Option<Vec<AxNode>> {
+        let document = self.tab.execute(GetDocumentParams::default()).await.ok()?;
         let mut query = QueryAxTreeParams::builder()
             .backend_node_id(document.root.backend_node_id)
             .role(role);
         if let Some(name) = name {
             query = query.accessible_name(name);
         }
-        let Ok(found) = self.tab.execute(query.build()).await else {
-            return Vec::new();
-        };
+        let found = self.tab.execute(query.build()).await.ok()?;
         let mut nodes = found.result.nodes;
         nodes.retain(|node| !node.ignored);
-        nodes
+        Some(nodes)
     }
 
     /// Whether something with this role and name is there now.
@@ -237,14 +248,25 @@ impl Page {
         self.find(role, name).await;
     }
 
-    /// Waits until nothing has this role and name.
+    /// Waits until nothing has this role and name. While a question is open,
+    /// nobody can reach the page behind it, and nothing there is found. So this
+    /// waits until it is closed, unless it is about the question itself.
     ///
     /// # Panics
     ///
     /// If it stays.
     pub async fn gone(&self, role: &str, name: &str) {
         let gone = tokio::time::timeout(PATIENCE, async {
-            while self.has(role, name).await {
+            loop {
+                let covered = role != "dialog"
+                    && self
+                        .asked_nodes("dialog", None)
+                        .await
+                        .is_none_or(|open| !open.is_empty());
+                let there = self.asked_nodes(role, Some(name)).await;
+                if !covered && there.is_some_and(|there| there.is_empty()) {
+                    return;
+                }
                 tokio::time::sleep(Duration::from_millis(20)).await;
             }
         });
@@ -328,8 +350,27 @@ impl Page {
     ///
     /// # Panics
     ///
-    /// If it isn't there or has no place on the screen.
+    /// If it isn't there, stays off or has no place on the screen.
     pub async fn click(&self, role: &str, name: &str) {
+        let start = Instant::now();
+        // Some can't be used until a service has answered.
+        while self.nodes(role, Some(name)).await.iter().any(is_off) {
+            assert!(start.elapsed() < PATIENCE, "{role} \"{name}\" stays off");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let point = self.still(role, name).await;
+        self.tab.click(point).await.expect("it can be clicked");
+    }
+
+    /// Clicks something that can't be used now, to see that nothing happens.
+    ///
+    /// # Panics
+    ///
+    /// If it isn't there, or can be used.
+    pub async fn click_while_off(&self, role: &str, name: &str) {
+        self.see(role, name).await;
+        let is_off = self.nodes(role, Some(name)).await.iter().any(is_off);
+        assert!(is_off, "{role} \"{name}\" can be used");
         let point = self.still(role, name).await;
         self.tab.click(point).await.expect("it can be clicked");
     }
@@ -532,20 +573,28 @@ impl Page {
             }
             return true;
         }";
-        let node = self.find(role, name).await;
-        let object = ResolveNodeParams::builder().backend_node_id(node).build();
-        let object = self.tab.execute(object).await.expect("it is there");
-        let id = object.result.object.object_id.clone().expect("it is there");
-        let call = CallFunctionOnParams::builder()
-            .function_declaration(SET)
-            .object_id(id)
-            .argument(CallArgument::builder().value(value).build())
-            .return_by_value(true)
-            .build()
-            .expect("the call is whole");
-        let set = self.tab.execute(call).await.expect("it is set");
-        let set = set.result.result.value.clone();
-        assert_eq!(set, Some(true.into()), "\"{name}\" has no {value}");
+        // Choices may come from a service, a moment after the field.
+        let set = tokio::time::timeout(PATIENCE, async {
+            loop {
+                let node = self.find(role, name).await;
+                let object = ResolveNodeParams::builder().backend_node_id(node).build();
+                let object = self.tab.execute(object).await.expect("it is there");
+                let id = object.result.object.object_id.clone().expect("it is there");
+                let call = CallFunctionOnParams::builder()
+                    .function_declaration(SET)
+                    .object_id(id)
+                    .argument(CallArgument::builder().value(value).build())
+                    .return_by_value(true)
+                    .build()
+                    .expect("the call is whole");
+                let set = self.tab.execute(call).await.expect("it is set");
+                if set.result.result.value == Some(true.into()) {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        });
+        assert!(set.await.is_ok(), "\"{name}\" has no {value}");
     }
 
     /// Chooses a file in the file field with this ID, as the browser's own
@@ -612,13 +661,14 @@ impl Page {
             Some((with, key)) => (held(with), key),
             None => (0, key),
         };
-        let letter = format!("Key{}", key.to_uppercase());
+        let letter = key.to_uppercase();
+        let code_of_letter = format!("Key{letter}");
         let (key, code, number, text) = match key {
             "Delete" => ("Delete", "Delete", 46, None),
             "F2" => ("F2", "F2", 113, None),
             "a" | "c" | "v" | "x" | "z" if modifiers > 0 => {
                 let number = key.as_bytes()[0].to_ascii_uppercase();
-                (key, &*letter, i64::from(number), None)
+                (key, &*code_of_letter, i64::from(number), None)
             }
             "Enter" => ("Enter", "Enter", 13, Some("\r")),
             "Escape" => ("Escape", "Escape", 27, None),
@@ -626,6 +676,10 @@ impl Page {
             "ArrowRight" => ("ArrowRight", "ArrowRight", 39, None),
             "Home" => ("Home", "Home", 36, None),
             "Space" => (" ", "Space", 32, Some(" ")),
+            other if other.len() == 1 => {
+                let number = i64::from(letter.as_bytes()[0]);
+                (other, code_of_letter.as_str(), number, Some(other))
+            }
             other => panic!("the key {other} is not known here"),
         };
         for kind in [DispatchKeyEventType::KeyDown, DispatchKeyEventType::KeyUp] {
