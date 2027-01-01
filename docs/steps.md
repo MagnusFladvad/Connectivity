@@ -89,7 +89,7 @@ Changes that don't need each other run at the same time, also when they have the
 ## Change a sketch
 
 1. Start from the shared design. What every app has is drawn once and used by all sketches.
-2. Draw it for any service, with made-up accounts at several.
+2. Draw it for any service, with made-up accounts at several made-up services.
 3. Make it clickable, in light and dark, from phone width to wide.
 4. Show it, and build only after a yes.
 5. A change to the shared design goes into every sketch, and then into `app-ui`, not into one app.
