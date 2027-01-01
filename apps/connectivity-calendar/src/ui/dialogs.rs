@@ -1,6 +1,6 @@
 //! The questions the app asks, one at a time.
 
-use accounts_client::AccountInfo;
+use accounts_client::{AccountInfo, Typed};
 use app_ui::parts::{Button, Check, Choice, Dialog, Look, TextField};
 use calendar_data::{Role, Scope, Told};
 use dioxus::prelude::*;
@@ -575,40 +575,114 @@ fn DeleteCalendar(account: AccountInfo, calendar: Calendar) -> Element {
     let shared = Shared::use_it();
     let is_own = calendar.kind == crate::Kind::Own;
     let mut sure = use_signal(|| false);
+    let mut password = use_signal(String::new);
+    let mut wrong = use_signal(|| None::<String>);
+    let mut busy = use_signal(|| false);
+    let asked = {
+        let (account, id) = (account.id.clone(), calendar.id.clone());
+        use_loaded(move |hub| {
+            let (account, id) = (account.clone(), id.clone());
+            async move { hub.service(&account).await?.needs_password(&id).await }
+        })
+    };
+    let (needs_password, is_known, problem) = match &*asked.read() {
+        Some(Ok(needs)) => (*needs, true, None),
+        Some(Err(problem)) => (false, false, Some(problem.to_string())),
+        None => (false, false, None),
+    };
+    // Typing the password says as much as ticking the box.
+    let missing = if needs_password {
+        password
+            .read()
+            .is_empty()
+            .then_some("Type the password first")
+    } else {
+        (is_own && !sure()).then_some("Tick the box first")
+    };
+    let is_ready = is_known && missing.is_none() && !busy();
     let delete = {
-        let calendar = calendar.clone();
-        let account = account.clone();
+        let (account, id) = (account.id.clone(), calendar.id.clone());
         move |()| {
-            close(shared);
-            let (account, id) = (account.id.clone(), calendar.id.clone());
-            shared.act("The calendar is gone.", move |hub| async move {
-                hub.service(&account).await?.delete_calendar(&id).await
+            let Some(hub) = shared.hub.peek().clone().filter(|_| is_ready) else {
+                return;
+            };
+            let typed = Typed(std::mem::take(&mut *password.write()));
+            let typed = needs_password.then_some(typed);
+            let (account, id) = (account.clone(), id.clone());
+            busy.set(true);
+            wrong.set(None);
+            // The question stays open until this is done.
+            spawn(async move {
+                let deleted = async {
+                    hub.service(&account)
+                        .await?
+                        .delete_calendar(&id, typed)
+                        .await
+                };
+                match deleted.await {
+                    Ok(()) => {
+                        close(shared);
+                        shared.say("The calendar is gone.");
+                    }
+                    Err(problem) => {
+                        wrong.set(Some(problem.to_string()));
+                        busy.set(false);
+                    }
+                }
+                shared.refresh();
             });
+        }
+    };
+    let leave = move |()| {
+        if !busy() {
+            close(shared);
         }
     };
     rsx! {
         Dialog {
             title: if is_own { "Delete calendar" } else { "Remove calendar" },
-            onclose: move |()| close(shared),
+            onclose: leave,
             actions: rsx! {
-                Button { label: "Cancel", onclick: move |()| close(shared) }
+                Button { label: "Cancel", disabled: busy(), onclick: leave }
                 Button {
-                    label: if is_own { "Delete for good" } else { "Remove" },
+                    label: if busy() { "Deleting…" } else if is_own { "Delete for good" } else { "Remove" },
                     look: Look::Danger,
-                    disabled: is_own && !sure(),
-                    hint: (is_own && !sure()).then(|| "Tick the box first".to_owned()),
-                    onclick: delete,
+                    disabled: !is_ready,
+                    hint: missing.map(str::to_owned),
+                    onclick: delete.clone(),
                 }
             },
             if is_own {
                 p { "{words::calendar_in(&calendar, &account)}, is deleted with all its events. It can't be restored." }
-                Check {
-                    label: "Delete it with all its events",
-                    checked: sure(),
-                    onchange: move |ticked| sure.set(ticked),
-                }
             } else {
                 p { "{calendar.name} disappears from {account.title()}. The calendar itself stays where it is." }
+            }
+            if needs_password {
+                TextField {
+                    label: "Password",
+                    value: password(),
+                    kind: "password",
+                    focus: true,
+                    hint: format!(
+                        "{} asks for the password of {} again before this. It isn't saved.",
+                        account.service.name(),
+                        account.email,
+                    ),
+                    error: wrong(),
+                    oninput: move |text| password.set(text),
+                    onenter: delete,
+                }
+            } else {
+                if is_own && is_known {
+                    Check {
+                        label: "Delete it with all its events",
+                        checked: sure(),
+                        onchange: move |ticked| sure.set(ticked),
+                    }
+                }
+                if let Some(problem) = problem.or(wrong()) {
+                    p { role: "alert", "{problem}" }
+                }
             }
         }
     }

@@ -66,7 +66,7 @@ pub async fn with_room(test: impl AsyncFnOnce(&Live)) {
     let (_, service, _local) = opened(&account).await;
     let listed = service.calendars().await.expect("lists the calendars");
     for one in listed.iter().filter(|one| is_test(one)) {
-        let deleted = service.delete_calendar(&one.id).await;
+        let deleted = service.delete_calendar(&one.id, None).await;
         deleted.expect("a test calendar is deleted (only right after the password)");
     }
     with_cleaning(test).await;
@@ -89,7 +89,7 @@ pub async fn with_cleaning(test: impl AsyncFnOnce(&Live)) {
     let outcome = AssertUnwindSafe(test(&live)).catch_unwind().await;
     for one in live.calendars().await {
         if !before.iter().any(|old| old.id == one.id) {
-            let deleted = live.service.delete_calendar(&one.id).await;
+            let deleted = live.service.delete_calendar(&one.id, None).await;
             deleted.expect("what the test made is deleted");
         }
     }

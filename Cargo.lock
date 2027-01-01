@@ -1125,6 +1125,7 @@ dependencies = [
  "proton-calendar",
  "proton-testkit",
  "rand 0.10.5",
+ "rpassword",
  "serde",
  "serde_json",
  "tempfile",

@@ -1,6 +1,7 @@
 //! What the app needs from a service. Each service has its own implementation;
 //! the app knows only this.
 
+use accounts_client::Typed;
 use async_trait::async_trait;
 use calendar_data::{Alert, Answer, Event, Moment, Role, Scope, Tz};
 use chrono::NaiveDate;
@@ -216,8 +217,15 @@ pub trait CalendarService: Send + Sync {
         calendar: &CalendarId,
         change: &CalendarChange,
     ) -> Result<(), Problem>;
-    /// Deletes a calendar with its events, or stops following it.
-    async fn delete_calendar(&self, calendar: &CalendarId) -> Result<(), Problem>;
+    /// Whether the service wants the password before it deletes this calendar.
+    async fn needs_password(&self, calendar: &CalendarId) -> Result<bool, Problem>;
+    /// Deletes a calendar with its events, or stops following it. The password
+    /// is for a service that [needs](Self::needs_password) it, and is not kept.
+    async fn delete_calendar(
+        &self,
+        calendar: &CalendarId,
+        password: Option<Typed>,
+    ) -> Result<(), Problem>;
     /// Sends new events of the account there.
     async fn set_default(&self, calendar: &CalendarId) -> Result<(), Problem>;
     /// What is usual for a calendar's events, as it is now.

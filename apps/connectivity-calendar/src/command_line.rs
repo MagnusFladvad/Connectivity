@@ -4,6 +4,7 @@ use std::io::{IsTerminal, Write};
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
+use accounts_client::Typed;
 use app_ui::web::{Options, Web};
 use axum::Router;
 use calendar_data::Tz;
@@ -363,6 +364,12 @@ fn agrees(question: &str) -> bool {
     std::io::stdin().read_line(&mut answer).is_ok() && matches!(answer.trim(), "y" | "Y" | "yes")
 }
 
+/// Asks for the password. It is read from the terminal, never from a pipe or an
+/// argument, so that it isn't written into scripts.
+fn ask_password(address: &str) -> std::io::Result<Typed> {
+    rpassword::prompt_password(format!("Password of {address} (hidden, not saved): ")).map(Typed)
+}
+
 /// Runs a command.
 pub async fn run(arguments: Arguments) -> Outcome {
     let Some(command) = arguments.command else {
@@ -585,7 +592,12 @@ async fn calendars(hub: &Hub, out: &Out, command: Command) -> Outcome {
             let name = plain(&format!("{}: {}", account.name, calendar.name));
             if yes || agrees(&format!("Delete {name} with all its events for good?")) {
                 let service = hub.service(&account.id).await?;
-                service.delete_calendar(&calendar.id).await?;
+                let password = if service.needs_password(&calendar.id).await? {
+                    Some(ask_password(&account.email)?)
+                } else {
+                    None
+                };
+                service.delete_calendar(&calendar.id, password).await?;
                 out.done("Deleted");
             } else {
                 return Err("Nothing was deleted.".into());

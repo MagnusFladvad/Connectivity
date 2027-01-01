@@ -1,6 +1,6 @@
 //! What needs room for one more calendar, or deletes one, against the real
 //! Proton, on the test account (`docs/testing.md`). It is one test, because
-//! Proton lets an app delete calendars only for about a minute after the
+//! Proton lets an app delete calendars only for a few minutes after the
 //! password. It starts with deleting every calendar that tests left, and so
 //! none is there after it.
 

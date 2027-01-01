@@ -10,7 +10,7 @@
 - **Time zones:** see your day as it is somewhere else (in Settings), put a second clock beside the hours, and give an event a time zone of its own.
 - **Events:** add, change, duplicate and delete them, also repeating ones: this one, this and later ones, or all. A press on an empty day or half hour starts a new event there. The form shows which account and calendar it goes to, and you can choose another: at first it is the first account in your list.
 - **Several accounts:** search in all of them, and copy or move events to another calendar or account.
-- **Calendars:** make, change and delete them, follow a link, add public holidays, and choose where new events go, how long they are and when you are told.
+- **Calendars:** make, change and delete them, follow a link, add public holidays, and choose where new events go, how long they are and when you are told. Proton asks for your password before a calendar is deleted or no longer followed, unless you have just signed in. It is not saved.
 - **Alerts:** as notices on the desktop while the window is open. Alerts by email come from Proton itself.
 - **Keyboard:** single keys turn pages, change the view and start a new event. Settings lists them, and turns them off.
 - **People:** [invite people and answer invitations](#events-with-other-people).
@@ -50,7 +50,7 @@ In the terminal and for an assistant:
 
 ### With an AI assistant
 
-The assistant can do what you can, except sign in and resume a paused account. Deleting is marked, and for emails to other people the assistant is told to ask you first. Whether it does is up to the assistant. There is no trash for events.
+The assistant can do what you can, except sign in, type a password and resume a paused account. Deleting is marked, and for emails to other people the assistant is told to ask you first. Whether it does is up to the assistant. There is no trash for events.
 
 ## Where things are kept
 

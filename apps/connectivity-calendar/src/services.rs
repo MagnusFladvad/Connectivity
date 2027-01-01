@@ -17,7 +17,7 @@ pub(crate) async fn open(
     match account.service {
         Service::Proton => {
             let (api, keys) = accounts.proton(&account.id).await?;
-            Ok(Arc::new(Proton::new(api, keys)))
+            Ok(Arc::new(Proton::new(api, keys, account.email.clone())))
         }
     }
 }

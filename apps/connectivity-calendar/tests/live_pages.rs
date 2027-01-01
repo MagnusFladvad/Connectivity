@@ -9,9 +9,13 @@
 
 mod common;
 
+use std::sync::Arc;
+
 use app_testkit::{Page, Scheme};
-use common::{Live, day, event, live, new_word, soon, these, time};
+use common::{Live, ask, day, event, ids, live, new_word, soon, these, time};
+use connectivity_calendar::mcp::CalendarTools;
 use connectivity_calendar::{Alert, Answer, Moment, Person};
+use serde_json::json;
 
 /// The page on a day of March 2027.
 async fn on(page: &Page, day: &str) {
@@ -468,6 +472,33 @@ async fn files_go_in_and_out_in_the_page() {
         assert_eq!(s.march().await, these(&[("From a file", "03-04 10:00")]));
         page.click("button", &format!("Export {}", s.name())).await;
         page.read("Saved as ").await;
+    })
+    .await;
+}
+
+/// Nothing is deleted here: only a person types the password.
+#[tokio::test]
+#[ignore = "calls Proton, on the test account, some minutes after the password"]
+async fn deleting_a_calendar_asks_for_the_password() {
+    live(async |s| {
+        let needs = s.service.needs_password(&s.calendar.id).await;
+        assert!(needs.expect("tells"), "run this later after the sign-in");
+        let site = s.site().await;
+        let page = Page::open(site.link(), Scheme::Light).await;
+        page.click("button", "Settings").await;
+        page.click("button", &format!("Delete {}", s.name())).await;
+        page.see("textbox", "Password").await;
+        page.click_while_off("button", "Delete for good").await;
+        page.check("the question with the password").await;
+        page.click("button", "Cancel").await;
+        page.gone("dialog", "Delete calendar").await;
+        // An assistant never gets it, and is told what the user can do.
+        let tools = CalendarTools::new(Arc::clone(&s.hub));
+        let asked = json!({ "calendar": s.name() });
+        let refused = ask(&tools, "delete_calendar", asked).await;
+        let refused = refused.expect_err("needs the user");
+        assert!(refused.contains("Never ask for it"), "{refused}");
+        assert!(ids(s).await.contains(&s.calendar.id.0));
     })
     .await;
 }

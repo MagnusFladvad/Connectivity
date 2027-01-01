@@ -2,6 +2,7 @@
 
 use calendar_data::DataError;
 use proton_api::ApiError;
+use proton_auth::AuthError;
 use proton_crypto::CryptoError;
 use proton_mail::MailError;
 
@@ -72,6 +73,9 @@ pub enum CalendarError {
     /// A move stopped before the event was gone from the old calendar.
     #[error("the event is in the new calendar, but the first one is still there. {0}")]
     StillThere(Box<CalendarError>),
+    /// The password could not be proved.
+    #[error("{0}")]
+    Password(AuthError),
     /// Some of several changes failed.
     #[error("{done} of {all} changes were made, then: {reason}")]
     Partly {
@@ -82,6 +86,15 @@ pub enum CalendarError {
         /// Why the first of the others failed.
         reason: Box<ApiError>,
     },
+}
+
+impl From<AuthError> for CalendarError {
+    fn from(error: AuthError) -> Self {
+        match error {
+            AuthError::Api(error) => Self::Api(error),
+            error => Self::Password(error),
+        }
+    }
 }
 
 impl From<MailError> for CalendarError {

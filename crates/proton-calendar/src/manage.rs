@@ -402,6 +402,36 @@ impl Calendars {
         Ok(())
     }
 
+    /// Whether Proton wants the password before it deletes this calendar. It
+    /// does a few minutes after a sign-in, but not for public holidays.
+    pub async fn needs_password(&self, id: &CalendarId) -> Result<bool, CalendarError> {
+        let calendars = self.calendars().await?;
+        let calendar = calendars.iter().find(|calendar| calendar.id == *id);
+        if calendar.ok_or(CalendarError::NoCalendar)?.kind == Kind::Holidays {
+            return Ok(false);
+        }
+        let may = self.api.scopes().await?;
+        Ok(!may.iter().any(|scope| scope == "locked"))
+    }
+
+    /// The same as [`Self::delete_calendar`], after proving the password of
+    /// the address that signed in. The password is not kept, the session may
+    /// do no more afterwards than before, and nothing is tried again.
+    pub async fn delete_calendar_with_password(
+        &self,
+        id: &CalendarId,
+        address: &str,
+        password: &str,
+    ) -> Result<(), CalendarError> {
+        proton_auth::confirm_password(&self.api, address, password).await?;
+        let deleted = self.delete_calendar(id).await;
+        if let Err(error) = self.api.give_back_locked().await {
+            // Proton takes it back by itself a little later.
+            tracing::warn!(%error, "could not give back what the password allowed");
+        }
+        deleted
+    }
+
     /// The calendars of public holidays that Proton has.
     pub async fn holidays(&self) -> Result<Vec<Holidays>, CalendarError> {
         let known = self.api.holidays_calendars().await?;

@@ -412,7 +412,7 @@ The steps of signing in happen in the browser, so the sketch only names them. **
 | ☑ | Import from Google or Outlook | Yes |  |  |  | [Calendars and sharing for each service](README.md#calendars-and-sharing-for-each-service) |
 | ☑ | Export calendar file | Yes |  |  |  | [Calendars and sharing for each service](README.md#calendars-and-sharing-for-each-service) |
 | ☑ | Restore older copies |  | Yes |  |  | [Calendars and sharing for each service](README.md#calendars-and-sharing-for-each-service) |
-| ☑ | Delete calendar | Yes | Yes |  | Yes | [Calendars and sharing for each service](README.md#calendars-and-sharing-for-each-service) |
+| ☑ | Delete calendar | Yes | Yes |  | Yes | [Delete a calendar](README.md#delete-a-calendar) |
 | ☑ | Share with people, view or edit | Yes, paid | Yes |  | Yes | [Calendars and sharing for each service](README.md#calendars-and-sharing-for-each-service) |
 | ☑ | Share with a link | Yes, paid | Yes |  | Yes | [Calendars and sharing for each service](README.md#calendars-and-sharing-for-each-service) |
 | ☑ | Link shows | Yes, paid |  |  | Yes | [Calendars and sharing for each service](README.md#calendars-and-sharing-for-each-service) |

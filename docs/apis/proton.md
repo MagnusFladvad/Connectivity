@@ -89,7 +89,7 @@ Tested 2026-12-26, one sign-in on the test account (free, no second step at sign
 
 The same sign-in in the app was tested that day too: one captcha again, both calls answered, and a renewed session (POST `auth/v4/refresh`) answers them as well.
 
-The scope `locked` doesn't last. Later that day, DELETE on a calendar worked 45 seconds into a run and was refused at 83 seconds: `403`, code `9101`, missing scope `locked`.
+The scope `locked` doesn't last. Later that day, DELETE on a calendar worked 45 seconds into a run and was refused at 83 seconds: `403`, code `9101`, missing scope `locked`. On 2027-01-01 it still worked about three minutes after a sign-in, and was refused after 29 minutes, when GET `core/v4/auth/scopes` didn't list `locked` any more. So Calendar asks for that list, not for the time.
 
 Proton's web page asks for the password again then (WebClients, `packages/shared/lib/api`). **Not tested yet:** POST `auth/v4/info` as before, then PUT `core/v4/users/unlock` with `ClientEphemeral`, `ClientProof` and `SRPSession` gives `locked` back to the same session. PUT `core/v4/users/lock` gives it up. GET `core/v4/auth/scopes` lists what a session may do.
 
@@ -204,8 +204,8 @@ A card has `Type`, `Data` and `Signature`. Sending a mail to a new address also 
 | `calendar/v1/{id}/events`, `calendar/v1/{id}/alarms` | Events and reminders. A window (`Start`, `End`, `Type`) may span 93 days; 94 is refused with code 2000, "Time window is too big" ([protonlite](https://github.com/0xClandestine/protonlite) measured it). We were refused 730 days on 2026-12-26. An event's alerts come back in another order than they were sent |
 | `calendar/v1/{id}/modelevents/latest`, `calendar/v1/{id}/modelevents/{id}` | Change feed per calendar |
 | PUT `calendar/v1/{id}/events/sync` | Create, edit and delete events |
-| DELETE `calendar/v1/{id}` | Delete a calendar, or stop following a link. It needs the scope `locked`, which a session has for about a minute after the password (it worked after 45 seconds, and was refused after 83 with 403, code 9101). Tested 2026-12-26 |
-| DELETE `calendar/v1/{id}/managed` | Take a calendar of holidays away. Proton's web code says that this needs no password |
+| DELETE `calendar/v1/{id}` | Delete a calendar, or stop following a link. It needs the scope `locked`, for both, which a session has only for a short time after the password: see [above](#sign-in-with-the-password). Tested 2026-12-26 and 2027-01-01 |
+| DELETE `calendar/v1/{id}/managed` | Take a calendar of holidays away. Proton's web code says that this needs no password. Our tests removed one some minutes after the sign-in |
 | POST `calendar/v1` with a `URL` | Follow a link. Proton ignores the `Name`: first the calendar is named after the link, and after the file's own name once Proton has read it. A `PUT` on the member sets another name, which was still there after Proton had read the events. Tested 2027-01-01 |
 | `calendar/v1/{id}/subscription` | When Proton last read a followed link, and how that went |
 | POST `mail/v4/messages/send/direct` | Invite the people of an event, and tell them about changes, by email with a calendar file. Proton's servers don't do that by themselves. Tested 2027-01-01 with an address at Proton and one elsewhere |

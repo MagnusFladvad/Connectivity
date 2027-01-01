@@ -164,6 +164,24 @@ async fn walk(platform: Platform, scheme: Scheme) {
         .await;
     page.see("dialog", "Edit calendar").await;
     look(&page, &name("calendar")).await;
+    page.press("Escape").await;
+    deletes(&page, &in_one("Personal"), name).await;
+}
+
+/// Deletes a calendar, with a password that is refused.
+async fn deletes(page: &Page, calendar: &str, name: impl Fn(&str) -> String) {
+    page.click("button", &format!("Delete {calendar}")).await;
+    page.see("textbox", "Password").await;
+    look(page, &name("password")).await;
+    page.click_while_off("button", "Delete for good").await;
+    page.write("textbox", "Password", "made up").await;
+    page.click("button", "Delete for good").await;
+    // It says so where the password is typed again, and keeps nothing.
+    page.read("That password is not right.").await;
+    let empty = "document.querySelector('input[type=password]').value === ''";
+    page.until("the field is empty", empty).await;
+    page.see("dialog", "Delete calendar").await;
+    look(page, &name("wrong-password")).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

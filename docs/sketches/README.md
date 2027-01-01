@@ -215,6 +215,14 @@ The pictures of a month, a week, inviting people, invitations and sharing come f
 
 ![Share a calendar, dark](dark/calendar-7-share.png)
 
+### Delete a calendar
+
+A service may ask for the password again first. It is typed in the question itself, and not saved.
+
+![Delete a calendar, light](light/calendar-8-delete.png)
+
+![Delete a calendar, dark](dark/calendar-8-delete.png)
+
 ### Create or edit an event
 
 ![Create or edit an event, light](light/calendar-2-edit-event.png)

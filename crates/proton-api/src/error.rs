@@ -163,6 +163,12 @@ impl ApiError {
         self.code() == Some(code::WRONG_PASSWORD)
     }
 
+    /// Whether Proton wants to know first that a person is there.
+    #[must_use]
+    pub fn is_human_check(&self) -> bool {
+        self.code() == Some(code::HUMAN_CHECK)
+    }
+
     /// Proton's question whether a person is there, if that is why it refused.
     #[must_use]
     pub fn human_check(&self) -> Option<crate::HumanCheck> {

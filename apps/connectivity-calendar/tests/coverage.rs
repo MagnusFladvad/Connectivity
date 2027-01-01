@@ -25,6 +25,7 @@ const UNTESTED: &[(&str, &str)] = &[
         "it is only there for an account with several addresses",
     ),
     ("Importing…", "it shows only for a moment"),
+    ("Deleting…", "it shows only for a moment"),
     ("Saving…", "it shows only for a moment"),
 ];
 

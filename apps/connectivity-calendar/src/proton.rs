@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use accounts_client::Typed;
 use async_trait::async_trait;
 use calendar_data::{Answer, Event, Moment, Scope, Tz};
 use chrono::NaiveDate;
@@ -18,13 +19,20 @@ use crate::{
 };
 
 /// An account's calendars at Proton.
-pub struct Proton(Calendars);
+pub struct Proton {
+    calendars: Calendars,
+    /// The address that signed in, which the password belongs to.
+    address: String,
+}
 
 impl Proton {
     /// For an account. Sends nothing yet.
     #[must_use]
-    pub fn new(api: Arc<ApiClient>, keys: AccountKeys) -> Self {
-        Self(Calendars::new(api, keys))
+    pub fn new(api: Arc<ApiClient>, keys: AccountKeys, address: String) -> Self {
+        Self {
+            calendars: Calendars::new(api, keys),
+            address,
+        }
     }
 }
 
@@ -58,12 +66,12 @@ impl CalendarService for Proton {
     }
 
     fn addresses(&self) -> Vec<String> {
-        self.0.addresses()
+        self.calendars.addresses()
     }
 
     async fn calendars(&self) -> Result<Vec<Calendar>, Problem> {
-        let listed = self.0.calendars().await?;
-        let default = self.0.default_calendar().await?;
+        let listed = self.calendars.calendars().await?;
+        let default = self.calendars.default_calendar().await?;
         let calendars = listed.into_iter().map(|one| Calendar {
             is_default: default.as_ref() == Some(&one.id),
             id: CalendarId(one.id.as_str().to_owned()),
@@ -92,25 +100,32 @@ impl CalendarService for Proton {
         last: NaiveDate,
         zone: Tz,
     ) -> Result<Vec<Entry>, Problem> {
-        let found = self.0.events(&id(calendar), first, last, zone).await?;
+        let found = self
+            .calendars
+            .events(&id(calendar), first, last, zone)
+            .await?;
         Ok(found.into_iter().map(entry).collect())
     }
 
     async fn everything(&self, calendar: &CalendarId) -> Result<Vec<Entry>, Problem> {
-        let found = self.0.everything(&id(calendar)).await?;
+        let found = self.calendars.everything(&id(calendar)).await?;
         Ok(found.into_iter().map(entry).collect())
     }
 
     async fn event(&self, calendar: &CalendarId, event: &EventId) -> Result<Entry, Problem> {
-        Ok(entry(self.0.event(&id(calendar), &event_id(event)).await?))
+        Ok(entry(
+            self.calendars
+                .event(&id(calendar), &event_id(event))
+                .await?,
+        ))
     }
 
     async fn refresh(&self) -> Result<bool, Problem> {
-        Ok(self.0.refresh().await?)
+        Ok(self.calendars.refresh().await?)
     }
 
     async fn create(&self, calendar: &CalendarId, event: Event) -> Result<EventId, Problem> {
-        Ok(our_id(&self.0.create(&id(calendar), event).await?))
+        Ok(our_id(&self.calendars.create(&id(calendar), event).await?))
     }
 
     async fn change(
@@ -122,7 +137,9 @@ impl CalendarService for Proton {
         scope: Scope,
     ) -> Result<EventId, Problem> {
         let (calendar, event) = (id(calendar), event_id(event));
-        let made = self.0.change(&calendar, &event, shown, changed, scope);
+        let made = self
+            .calendars
+            .change(&calendar, &event, shown, changed, scope);
         Ok(our_id(&made.await?))
     }
 
@@ -134,7 +151,10 @@ impl CalendarService for Proton {
         scope: Scope,
     ) -> Result<(), Problem> {
         let (calendar, event) = (id(calendar), event_id(event));
-        Ok(self.0.delete(&calendar, &event, shown, scope).await?)
+        Ok(self
+            .calendars
+            .delete(&calendar, &event, shown, scope)
+            .await?)
     }
 
     async fn answer(
@@ -144,7 +164,7 @@ impl CalendarService for Proton {
         answer: Answer,
     ) -> Result<(), Problem> {
         let (calendar, event) = (id(calendar), event_id(event));
-        Ok(self.0.answer(&calendar, &event, answer).await?)
+        Ok(self.calendars.answer(&calendar, &event, answer).await?)
     }
 
     async fn move_to(
@@ -154,7 +174,7 @@ impl CalendarService for Proton {
         to: &CalendarId,
     ) -> Result<EventId, Problem> {
         let (from, event, to) = (id(calendar), event_id(event), id(to));
-        Ok(our_id(&self.0.move_to(&from, &event, &to).await?))
+        Ok(our_id(&self.calendars.move_to(&from, &event, &to).await?))
     }
 
     async fn create_calendar(&self, new: &NewCalendar) -> Result<CalendarId, Problem> {
@@ -166,7 +186,7 @@ impl CalendarService for Proton {
             address: new.address,
             link: new.link,
         };
-        let made = self.0.create_calendar(&details).await?;
+        let made = self.calendars.create_calendar(&details).await?;
         Ok(CalendarId(made.as_str().to_owned()))
     }
 
@@ -182,23 +202,46 @@ impl CalendarService for Proton {
             color: change.color,
             shown: change.shown,
         };
-        Ok(self.0.change_calendar(&id(calendar), &details).await?)
+        Ok(self
+            .calendars
+            .change_calendar(&id(calendar), &details)
+            .await?)
     }
 
-    async fn delete_calendar(&self, calendar: &CalendarId) -> Result<(), Problem> {
-        Ok(self.0.delete_calendar(&id(calendar)).await?)
+    async fn needs_password(&self, calendar: &CalendarId) -> Result<bool, Problem> {
+        Ok(self.calendars.needs_password(&id(calendar)).await?)
+    }
+
+    async fn delete_calendar(
+        &self,
+        calendar: &CalendarId,
+        password: Option<Typed>,
+    ) -> Result<(), Problem> {
+        let id = id(calendar);
+        let deleted = match password {
+            Some(password) => {
+                self.calendars
+                    .delete_calendar_with_password(&id, &self.address, &password.0)
+                    .await
+            }
+            None => self.calendars.delete_calendar(&id).await,
+        };
+        Ok(deleted?)
     }
 
     async fn set_default(&self, calendar: &CalendarId) -> Result<(), Problem> {
-        Ok(self.0.set_default(&id(calendar)).await?)
+        Ok(self.calendars.set_default(&id(calendar)).await?)
     }
 
     async fn usual(&self, calendar: &CalendarId) -> Result<Usual, Problem> {
-        Ok(usual(self.0.defaults(&id(calendar)).await?))
+        Ok(usual(self.calendars.defaults(&id(calendar)).await?))
     }
 
     async fn usual_lately(&self, calendar: &CalendarId) -> Result<Usual, Problem> {
-        let known = self.0.defaults_within(&id(calendar), LATELY).await?;
+        let known = self
+            .calendars
+            .defaults_within(&id(calendar), LATELY)
+            .await?;
         Ok(usual(known))
     }
 
@@ -208,20 +251,25 @@ impl CalendarService for Proton {
             alerts: change.alerts.clone(),
             day_alerts: change.day_alerts.clone(),
         };
-        Ok(self.0.set_defaults(&id(calendar), &change).await?)
+        Ok(self.calendars.set_defaults(&id(calendar), &change).await?)
     }
 
     async fn holidays(&self) -> Result<Vec<Holidays>, Problem> {
-        let listed = self.0.holidays().await?.into_iter().map(|one| Holidays {
-            id: CalendarId(one.id.as_str().to_owned()),
-            country: one.country,
-            language: one.language,
-        });
+        let listed = self
+            .calendars
+            .holidays()
+            .await?
+            .into_iter()
+            .map(|one| Holidays {
+                id: CalendarId(one.id.as_str().to_owned()),
+                country: one.country,
+                language: one.language,
+            });
         Ok(listed.collect())
     }
 
     async fn add_holidays(&self, calendar: &CalendarId, color: &str) -> Result<(), Problem> {
-        Ok(self.0.add_holidays(&id(calendar), color).await?)
+        Ok(self.calendars.add_holidays(&id(calendar), color).await?)
     }
 
     async fn import(
@@ -230,7 +278,7 @@ impl CalendarService for Proton {
         file: &str,
         zone: Tz,
     ) -> Result<Imported, Problem> {
-        let imported = self.0.import(&id(calendar), file, zone).await?;
+        let imported = self.calendars.import(&id(calendar), file, zone).await?;
         Ok(Imported {
             added: imported.added,
             without_people: imported.without_people,
@@ -239,7 +287,7 @@ impl CalendarService for Proton {
     }
 
     async fn export(&self, calendar: &CalendarId, zone: Tz) -> Result<(String, usize), Problem> {
-        Ok(self.0.export(&id(calendar), zone).await?)
+        Ok(self.calendars.export(&id(calendar), zone).await?)
     }
 }
 
@@ -295,11 +343,17 @@ impl From<ApiError> for Problem {
             _ if error.is_offline() => Self::Offline("Proton"),
             ApiError::Stopped(refusal) => Self::Account(refusal.to_string()),
             ApiError::LoginRequired => Self::Account(sentence(&error)),
-            // Deleting a calendar, more than about a minute after signing in
-            // (docs/apis/proton.md).
+            // The time after the password ended meanwhile (docs/apis/proton.md).
             _ if error.needs_password() => Self::Other(
-                "Proton wants your password again for this, and Calendar can't ask for it yet. \
-                 You can do it on Proton's website."
+                "Proton wants your password for this. Try again, and Calendar asks for it."
+                    .to_owned(),
+            ),
+            _ if error.is_wrong_password() => {
+                Self::Other("That password is not right. Nothing was changed.".to_owned())
+            }
+            _ if error.is_human_check() => Self::Account(
+                "Proton wants to check that you are a person. Sign in to this account again in \
+                 Connectivity, where Proton asks you."
                     .to_owned(),
             ),
             ApiError::Api { message, .. } => Self::Other(format!("Proton said: {message}")),
@@ -321,7 +375,24 @@ mod tests {
             details: None,
         };
         let problem = Problem::from(refused).to_string();
-        assert!(problem.contains("password again"), "{problem}");
+        assert!(problem.contains("your password"), "{problem}");
+    }
+
+    #[test]
+    fn what_proton_says_to_a_password_is_plain() {
+        let refused = |code| {
+            let error = ApiError::Api {
+                status: 422,
+                code,
+                message: "x".to_owned(),
+                details: None,
+            };
+            Problem::from(CalendarError::from(proton_auth::AuthError::from(error)))
+        };
+        let wrong = refused(8002).to_string();
+        assert!(wrong.contains("password is not right"), "{wrong}");
+        let check = refused(9001).to_string();
+        assert!(check.contains("that you are a person"), "{check}");
     }
 
     #[test]

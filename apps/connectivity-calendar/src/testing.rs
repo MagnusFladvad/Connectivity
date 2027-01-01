@@ -2,7 +2,7 @@
 //! at the layout.
 
 use account_guard::State;
-use accounts_client::{AccountId, AccountInfo, Profile, Service, Way};
+use accounts_client::{AccountId, AccountInfo, Profile, Service, Typed, Way};
 use calendar_data::{Alert, Answer, Event, Moment, Person, Role, Scope, Tz};
 use chrono::{Duration, NaiveDate, NaiveDateTime};
 
@@ -240,8 +240,11 @@ impl CalendarService for Samples {
     async fn change_calendar(&self, _: &CalendarId, _: &CalendarChange) -> Result<(), Problem> {
         Err(NOT_HERE)
     }
-    async fn delete_calendar(&self, _: &CalendarId) -> Result<(), Problem> {
-        Err(NOT_HERE)
+    async fn needs_password(&self, _: &CalendarId) -> Result<bool, Problem> {
+        Ok(true)
+    }
+    async fn delete_calendar(&self, _: &CalendarId, _: Option<Typed>) -> Result<(), Problem> {
+        Err(Problem::Other("That password is not right.".to_owned()))
     }
     async fn set_default(&self, _: &CalendarId) -> Result<(), Problem> {
         Err(NOT_HERE)

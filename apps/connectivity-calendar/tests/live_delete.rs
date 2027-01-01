@@ -1,6 +1,6 @@
 //! Making and deleting calendars with the app, against the real Proton on the
 //! test account (`docs/testing.md`). Proton lets an app delete calendars only
-//! for about a minute after the password, and a free account has room for one
+//! for a few minutes after the password, and a free account has room for one
 //! more. So these run right after signing in, and delete each calendar before
 //! they make the next.
 

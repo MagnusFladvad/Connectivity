@@ -525,7 +525,15 @@ impl CalendarTools {
                 Ok(done)
             }
             "delete_calendar" => {
-                service.delete_calendar(&calendar.id).await?;
+                // The assistant never gets the password.
+                if service.needs_password(&calendar.id).await? {
+                    return Err(Problem::Other(
+                        "This needs the user's password. Never ask for it: the user deletes the \
+                         calendar in Calendar's settings, which asks for the password there."
+                            .to_owned(),
+                    ));
+                }
+                service.delete_calendar(&calendar.id, None).await?;
                 Ok(json!({ "deleted": calendar.name }))
             }
             other => Err(Problem::Other(format!("There is no tool {other}."))),
