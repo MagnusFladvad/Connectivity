@@ -7,6 +7,8 @@
 - Test everything against the real services and document it. API docs come from those tests.
 - Write each result in [live test results](test-results.md), failures too, and look there first, so that nothing is done twice.
 - On real accounts, back up first, and change only items the tests created.
+- Clean up after tests: remove everything they created, also when they fail.
 - Keep passwords, tokens and personal data out of the repository.
 - Follow the [Google Rust style guide](https://google.github.io/styleguide/rustguide.html).
 - Keep code, docs and sketches up to date.
+- Delete a branch once it is merged.

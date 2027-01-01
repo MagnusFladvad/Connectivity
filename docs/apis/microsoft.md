@@ -39,10 +39,35 @@ Word and PowerPoint have no equivalent of the Excel cell API that we found. Edit
 ### Without a client ID
 
 - **Mail over IMAP and SMTP:** does not avoid the problem. Personal accounts [need modern authentication](https://support.microsoft.com/en-us/topic/c5d65390-9676-4763-b41f-d7986499a90d), and that sign-in also uses a client ID.
-- **Web app calls:** the only route found that covers mail, calendar, contacts and files. The trade-offs are listed under [Compared with Graph](#compared-with-graph).
+- **Web app calls:** the only route found that covers mail, calendar, contacts and files. Tested: files work, mail, calendar and contacts do not with the browser's cookies alone. See [the results](#what-our-own-calls-were-allowed-tested). The trade-offs are listed under [Compared with Graph](#compared-with-graph).
 - **Client ID of another project:** would be posing as that project's app, so we do not do it.
 
 A work or school account is not suitable for this. Its administrators can limit which apps may connect, and going through the web app's session would sidestep that.
+
+## What our own calls were allowed (Tested)
+
+Tested on 2027-01-01 with a personal account, reading only. "Rust" means a small test program of ours, signed out. "In the page" means our own request, sent from Microsoft's page in the signed-in browser. No Rust program has made a signed-in call yet.
+
+| Service | How | Result |
+| --- | --- | --- |
+| OneDrive | In the page, browser cookies only | Works. Without cookies: `401` or `403` |
+| Outlook (mail, calendar, contacts), `service.svc` | In the page, browser cookies only | `401`, for `GetFolder` on the calendar |
+| Outlook, `service.svc` | Rust, signed out | `401`, `x-owa-resulttype: AuthError` |
+| Exchange Web Services, Graph | Rust, signed out | `401`, asks for an OAuth token, so a client ID |
+| OneDrive over WebDAV, `d.docs.live.net` | Rust, signed out | `302` to the Microsoft sign-in page, `Passport1.4`. Not tried signed in |
+| ActiveSync on `outlook.office365.com` | Rust, signed out | `451`, cause unknown |
+| A web address as client ID, at `login.live.com` | Rust | `unauthorized_client`, with an address that holds no client document |
+
+**OneDrive** needs only the browser's sign-in. These worked under `onedrive.live.com/personal/{id}/_api/v2.1/`: `drive`, `drive/root`, `drive/root/children`, `drive/root/delta` (also `token=latest`), `sites/root/recyclebin/items`, and for an item `permissions`, `versions`, `thumbnails` and `content` with a byte range. These did not:
+
+- `drive/root/search(q='...')`: `400`, `invalidRequest`.
+- `drive/sharedWithMe`: `401` on this host. The web app calls it on `my.microsoftpersonalcontent.com`, which the page could not reach with cookies.
+
+**Outlook** needs more than the browser's cookies. Its page adds `authorization: MSAuth1.0 usertoken="..."` to its calls, a token that it gets for itself. Asking for such a token from our own code would most likely mean using Outlook's own client ID, which we do not do.
+
+Microsoft Entra has a preview where [a web address serves as the client ID](https://docs.azure.cn/en-us/entra/agent-id/client-id-metadata-documents), without registration (Read). It is described for organisations only, and personal accounts are not mentioned.
+
+Not tested: any change to an account, uploads, To Do, OneNote, IMAP, how long the OneDrive sign-in lasts, and the Outlook operations one by one.
 
 ## Web app traffic (Observed)
 
