@@ -57,6 +57,14 @@ pub struct Calendar {
     pub is_default: bool,
 }
 
+impl Calendar {
+    /// Whether new events can go there.
+    #[must_use]
+    pub const fn takes_events(&self) -> bool {
+        self.writable && self.usable
+    }
+}
+
 /// An event in a calendar, or one of its repeats.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {

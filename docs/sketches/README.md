@@ -1,6 +1,8 @@
 # App sketches
 
-Desktop wireframes for the first nine apps, with Proton, iCloud, Google and Microsoft as the services, in light and dark mode. They show layout and features, not final styling. All names, addresses and files in them are made up. There are no phone sketches for now.
+Sketches of the first nine apps, with Proton, iCloud, Google and Microsoft as the services, in light and dark mode. All names, addresses and files in them are made up.
+
+Connectivity, Calendar, Drive and Photos are drawn from clickable sketches, in the [design that all apps share](#shared-design). The pictures named "for each service", and those of the other apps, are older wireframes. They show features, not how the apps will look. Where an older picture differs from the shared design, the shared design counts. The apps themselves do not have it yet.
 
 [features.md](features.md) lists every feature found for the services, which service has it, and the sketch that shows it.
 
@@ -8,13 +10,13 @@ Google is in Mail only, as Gmail. Its calendar, contacts, tasks, notes, files an
 
 ## Several accounts
 
-Every app can hold several accounts for each service. The sketches use two for each.
+Every app can hold several accounts for each service.
 
-- **See:** each app opens with everything from all accounts together. The sidebar lists every account, and a menu above the list narrows it to one. Drive opens a list of the accounts instead, because folders from different accounts do not mix well. It has combined views for recent, shared and deleted files.
+- **See:** each app opens with everything from all accounts together. The side menu lists every account. Drive opens a list of the accounts instead, because folders from different accounts do not mix well. It has combined views for recent, shared and deleted files.
 - **Tell apart:** each item carries its account's name and service, such as "jo@example.org (Proton)", or "Work (Proton)" once the user has named it. The user can change the name in Connectivity.
 - **Create:** a new message, event, contact, task, note, upload or album is made in a pop-up that shows which account it goes to, and the user can change it there. There is no default account to set up. A reply uses the address that received the mail.
 - **Move:** something can be copied or moved to another account. The app first says what would be lost, because the services differ.
-- **Settings:** they belong to one account at a time.
+- **Settings:** what the service keeps for an account belongs to that account alone. What the app itself keeps counts for all of them.
 - **Problems:** when one account fails, the others keep working.
 
 ## Options differ between services
@@ -25,13 +27,19 @@ The apps are made without knowing which services will be connected. For every fe
 - The sketches named "for each service" put the options of the services next to each other. They are an overview for building the apps, not views in the apps.
 - A service label on a button or setting means that only that service has it. "Paid" means that the service asks for a paid plan.
 
-## Shared layout
+## Shared design
 
-- Sidebar, list and open item, with search and the main action at the top. Calendar and Photos use the list area for the calendar and the photo grid.
-- Some sketches show menus, notices and dialogs open at the same time, so that every feature can be seen. In the app they appear one at a time.
-- "Open in browser" is at the top of every app. It opens the same item or view on the service's web page, in the right account, or the service's start page if the item has no web address of its own. When a view holds items from several accounts, it lets the user choose which one to open.
-- When something breaks, the app says what happened, keeps unsent work, and offers the same link next to "Try again". [When something breaks](#when-something-breaks) shows this for Mail, and the other apps do the same.
-- "Manage accounts" opens Connectivity. No other app has its own sign-in.
+The apps are separate, but look and work alike.
+
+- **Top bar:** the app's name, search, the app's main button, and Settings last, at the far right at every width.
+- **Side menu:** the app's own places, then the accounts. A small "+" opens Connectivity to add one. "Open Connectivity" is at the bottom left. No other app has its own sign-in.
+- **Accounts** have a letter, the first of their name: A, W, H. When two have the same letter, the second gets a 2, as in A2. The letter is the same wherever the account is named in the app.
+- **Colors:** black and white, with thin lines. The main button is black in light mode and white in dark mode. Red is only for deleting, failures and warnings.
+- **Status marks:** a small icon and a word, the same in every app: Online only, Waiting, On its way with its percent, On this computer, Paused, Failed. Another word is used where that one would be untrue, such as "Signed in" for an account.
+- **Settings:** one plain list with small headings. "In every app" comes first, with light or dark and notices. Then come the app's own settings.
+- **Services:** nothing in the window's frame names a service or expects one.
+
+When something breaks, the app says what happened, keeps unsent work, and offers to open the same thing on the service's web page next to "Try again". [When something breaks](#when-something-breaks) shows this for Mail, and the other apps do the same.
 
 ## Accessibility
 
@@ -59,12 +67,12 @@ Connectivity is the app that opens the others, and the one place to sign in.
 
 ### Sign in
 
-The page is the same for every service. Only what the service needs differs, and it is asked for only then. The sketch shows Proton.
+It starts with choosing a service. After that, only what the service needs is asked for. The pictures go on with Proton, which asks for the password. The others use [the login in your browser](#use-a-login-from-your-browser).
 
 One sign-in with the password covers every app the service has something for. Proton lets apps into Mail and Calendar only that way. Drive gets a session of its own from it, which may do less.
 
 - The password is not saved. Connectivity sends Proton a proof of it, not the password.
-- Proton may ask for a check that a person is there, a code or a second password. They are drawn together here, but come one at a time.
+- Proton may ask for a check that a person is there, a code or a second password. They come one at a time.
 - Nothing is tried again unless the user does it.
 - An account with a security key signs in on Proton's own page in the browser. That sign-in is for Drive only.
 - Several Proton accounts are added one at a time.
@@ -83,7 +91,7 @@ The name and the combined views are set here.
 
 ### Settings of an account
 
-One page for every service, with only the rows that the service has. A label marks what not every service has. Until it is built, the account page opens the service's own page instead.
+One page for every service, with only the rows that the service has. A label marks what not every service has. Until it is built, the account page opens the service's own page instead. This is an older picture.
 
 ![Settings of an account, light](light/connectivity-4-settings.png)
 
@@ -93,7 +101,7 @@ One page for every service, with only the rows that the service has. A label mar
 
 What is the same for every account and every app on the computer. The button is at the far right of the top bar at every width, as in the other apps.
 
-- **Look** is for all Connectivity apps.
+- **In every app** is for all Connectivity apps.
 - **Add** lets the Claude app use every installed app. It first says what Claude can then see and change.
 - The apps list the accounts in the order set here.
 
@@ -103,7 +111,9 @@ What is the same for every account and every app on the computer. The button is 
 
 ### Use a login from your browser
 
-For iCloud, Google and Microsoft, Connectivity uses the login that is already in the user's browser. This works on desktop only. The sketch shows Microsoft.
+For iCloud, Google and Microsoft, Connectivity uses the login that is already in the user's browser. This works on desktop only. The pictures show iCloud.
+
+Not settled yet: for Microsoft this way has been tried only for Drive, and only inside the browser. For Google it has not been tried. See what was tested for [iCloud](../apis/icloud.md), [Microsoft](../apis/microsoft.md) and [Gmail](../apis/gmail.md).
 
 - When the browsers hold several accounts for a service, the user picks one or more of them.
 - When an account is missing, the user signs in to the service in the browser, and Connectivity looks again.
@@ -195,7 +205,7 @@ Proton, iCloud, Gmail and Outlook.
 
 For any service. An account shows its address and its service, and only the settings its service has. The services in the pictures are examples.
 
-The pictures of a month, a week, inviting people, invitations and sharing come from the clickable sketch that was approved on 2026-12-27. Where the older pictures below them differ, these count.
+The pictures of calendars, sharing and booking further down that are named "for each service", and "Booking pages and settings", are older. Where they differ, the others count.
 
 ### See your calendars
 
@@ -342,13 +352,11 @@ iCloud Notes and Microsoft OneNote. Proton has no such service.
 
 Proton Drive, iCloud Drive and OneDrive.
 
-The pictures come from the clickable sketch, in the design that all apps will share. The app itself does not have that design yet.
-
 ### Files and folders
 
-No account comes before the others. A press on a file opens it in the user's own program for it. The row says when it is on its way, and when it is on this computer. The copy is deleted when the program closes.
+No account comes before the others. A press on a file opens it in the user's own program for it. Every row says if the file or folder is online only, on its way or on this computer. When a copy goes away again depends on its [download rule](#download-rules-mounts-and-columns).
 
-New files are added with "Upload", or by dragging them in. The web page also has "Download", because a browser can't open files in the user's own programs.
+New files are added with "Upload", or by dragging them in.
 
 ![Files and folders, light](light/drive-1-files.png)
 
@@ -369,6 +377,19 @@ It opens over the list. It leaves out what the account's service does not have.
 ![Sharing, light](light/drive-2-sharing.png)
 
 ![Sharing, dark](dark/drive-2-sharing.png)
+
+### Download rules, mounts and columns
+
+This part is sketched and not built.
+
+- Every file and folder has a download rule: **Always keep**, **Keep after use** or **Free up after use**. The nearest rule on the way up counts: the file, its folders, its account, then "/", which always has one. It is "Free up after use" unless it is changed.
+- A file or folder can be mounted at a place on the computer, so that other programs can use it there. Its rule still counts, and unmounting deletes nothing.
+- Settings lists all rules and all mounts. They can be changed there too.
+- The columns of the list can be turned off and put in another order.
+
+![Download rules, mounts and columns, light](light/drive-6-settings.png)
+
+![Download rules, mounts and columns, dark](dark/drive-6-settings.png)
 
 ### Versions, trash and computers
 
@@ -434,4 +455,4 @@ iCloud Find Devices, and Find my device in a Microsoft account. Proton has no su
 - Which items have a web address of their own in each service. This is not checked yet.
 - Which map Find uses.
 - Which answers from each service mean that an account is about to be blocked, and how many it takes to pause it.
-- How the apps connect to the rest of KDE. Drive files in Dolphin are on the [nice-to-have list](../nice-to-have.md#accounts-as-folders-in-the-file-explorer).
+- How the apps connect to the rest of KDE. For Drive, [mounts](#download-rules-mounts-and-columns) are sketched. What an earlier try taught is on the [nice-to-have list](../nice-to-have.md#accounts-as-folders-in-the-file-explorer).

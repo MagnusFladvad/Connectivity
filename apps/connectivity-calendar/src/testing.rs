@@ -78,7 +78,11 @@ pub(crate) fn shown(title: &str, start: Moment, end: Moment) -> Shown {
 /// An account's calendars as the pages show them, all made up, to look at the
 /// layout. It says nothing about how a service answers: only the real one can
 /// (`docs/testing.md`). Nothing can be changed in it.
-pub(crate) struct Samples;
+#[derive(Default)]
+pub(crate) struct Samples {
+    /// An account that has no calendar yet.
+    pub is_new: bool,
+}
 
 /// The day the samples are around, a Thursday.
 pub(crate) const SAMPLE_DAY: &str = "2027-01-14";
@@ -175,7 +179,11 @@ impl CalendarService for Samples {
         ]
     }
     async fn calendars(&self) -> Result<Vec<Calendar>, Problem> {
-        Ok(Self::calendars())
+        Ok(if self.is_new {
+            Vec::new()
+        } else {
+            Self::calendars()
+        })
     }
     async fn events(
         &self,
@@ -244,7 +252,7 @@ impl CalendarService for Samples {
         Ok(true)
     }
     async fn delete_calendar(&self, _: &CalendarId, _: Option<Typed>) -> Result<(), Problem> {
-        Err(Problem::Other("That password is not right.".to_owned()))
+        Err(Problem::other("That password is not right.".to_owned()))
     }
     async fn set_default(&self, _: &CalendarId) -> Result<(), Problem> {
         Err(NOT_HERE)

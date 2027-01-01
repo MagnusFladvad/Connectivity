@@ -5,19 +5,30 @@
 use std::sync::Arc;
 
 use accounts_client::{AccountInfo, Accounts, Service};
+use app_core::Open;
+use async_trait::async_trait;
 
 use crate::proton::Proton;
 use crate::{CalendarService, Problem};
 
 /// Opens an account's calendars.
-pub(crate) async fn open(
-    accounts: &Accounts,
-    account: &AccountInfo,
-) -> Result<Arc<dyn CalendarService>, Problem> {
-    match account.service {
-        Service::Proton => {
-            let (api, keys) = accounts.proton(&account.id).await?;
-            Ok(Arc::new(Proton::new(api, keys, account.email.clone())))
+pub struct Calendars;
+
+#[async_trait]
+impl Open for Calendars {
+    type Service = dyn CalendarService;
+    type Problem = Problem;
+
+    async fn open(
+        &self,
+        accounts: &Accounts,
+        account: &AccountInfo,
+    ) -> Result<Arc<dyn CalendarService>, Problem> {
+        match account.service {
+            Service::Proton => {
+                let (api, keys) = accounts.proton(&account.id).await?;
+                Ok(Arc::new(Proton::new(api, keys, account.email.clone())))
+            }
         }
     }
 }

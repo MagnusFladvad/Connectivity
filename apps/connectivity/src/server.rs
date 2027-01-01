@@ -173,6 +173,13 @@ async fn serve(hub: &Arc<Hub>, mut client: Client) -> io::Result<()> {
             Ok(())
         }
         request if app == App::Accounts => manage(hub, client, request).await,
+        // Every app has this choice in its settings.
+        Request::SetNotify { account, on } => {
+            let answer = hub
+                .allow(app, &account)
+                .and_then(|()| hub.edit(&account, |record| record.notify = on));
+            reply(&mut client, answer).await
+        }
         _ => reply::<()>(&mut client, Err(Failure::NotAllowed)).await,
     }
 }

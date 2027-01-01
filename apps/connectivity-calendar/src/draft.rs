@@ -127,7 +127,7 @@ fn read_clock(what: &str, text: &str) -> Result<NaiveTime, Problem> {
 fn read_number(what: &str, text: &str) -> Result<u32, Problem> {
     let number = text.trim().parse().ok();
     let number = number.filter(|number| (1..=MOST).contains(number));
-    number.ok_or_else(|| Problem::Other(format!("{what}: must be a number from 1 to {MOST}.")))
+    number.ok_or_else(|| Problem::other(format!("{what}: must be a number from 1 to {MOST}.")))
 }
 
 /// Which such weekday of its month a day is, from 1.
@@ -259,7 +259,7 @@ impl Draft {
         let before = self.people.len();
         self.people.retain(|person| !person.is(email.trim()));
         if self.people.len() == before {
-            return Err(Problem::Other(format!("{email} is not invited.")));
+            return Err(Problem::other(format!("{email} is not invited.")));
         }
         Ok(())
     }
@@ -328,7 +328,7 @@ impl Draft {
             && let Ends::Until(until) = repeat.ends
             && until.instant(zone) < start.instant(zone)
         {
-            return Err(Problem::Other(
+            return Err(Problem::other(
                 "The last day of the repeats is before the event.".to_owned(),
             ));
         }

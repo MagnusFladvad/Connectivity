@@ -1,8 +1,14 @@
 # Development practices
 
+Every change goes through [the same cycle](steps.md#the-cycle): sketch, test the API, build, test, then publish and record the results. Steps that don't apply are skipped. The fixed steps for repeated work are on the same page.
+
 - Build only what is asked for.
+- Make every app and every sketch for any service. Only a service's own code may name it, and sketches use made-up services.
+- Write and draw what more than one app needs only once: shared code in a [shared crate](architecture.md#the-same-in-every-app), and one shared design.
+- Give an app a window and an MCP server, and nothing else.
+- Do independent work [in parallel](steps.md#in-parallel). Live tests run at the same time on different accounts, with one run per account.
 - Test each assumption before building on it.
-- Sketch GUI changes first, in light and dark, and show the sketches early.
+- Sketch GUI changes first, clickable, in light and dark. Show the sketches early, and build only after a yes.
 - Ask few questions, in plain words, and clear them once they are answered.
 - Test everything against the real services and document it. API docs come from those tests.
 - Write each result in [live test results](test-results.md), failures too, and look there first, so that nothing is done twice.

@@ -1,6 +1,7 @@
 //! What can go wrong, in words for the user.
 
 use accounts_client::Failure;
+use app_core::sentence;
 use calendar_data::DataError;
 
 /// Why something didn't work. Shown to the user as it is.
@@ -13,6 +14,9 @@ pub enum Problem {
     /// The calendar is gone.
     #[error("The calendar is not there any more.")]
     CalendarGone,
+    /// No account has a calendar that takes events, as a new one.
+    #[error("There is no calendar for events yet. Make one first.")]
+    NoCalendar,
     /// The event changed since it was shown.
     #[error("The event was changed elsewhere in the meantime. Look at it again first.")]
     Changed,
@@ -22,52 +26,45 @@ pub enum Problem {
     /// It ends before it starts.
     #[error("The event ends before it starts.")]
     EndsFirst,
-    /// The service can't be reached.
-    #[error("Can't reach {0}. Check your internet connection.")]
-    Offline(&'static str),
-    /// The account is paused, or the user must sign in again.
-    #[error("{0}")]
-    Account(String),
-    /// A file on this computer can't be used.
-    #[error("Can't use the file on this computer: {0}")]
-    Local(String),
-    /// Anything else.
-    #[error("{0}")]
-    Other(String),
+    /// What can go wrong in every app.
+    #[error(transparent)]
+    Common(#[from] app_core::Problem),
 }
 
 impl Problem {
+    /// Something without a kind of its own.
+    pub(crate) fn other(text: impl Into<String>) -> Self {
+        app_core::Problem::Other(text.into()).into()
+    }
+
+    /// A file on this computer can't be used.
+    pub(crate) fn local(why: impl Into<String>) -> Self {
+        app_core::Problem::Local(why.into()).into()
+    }
+
     /// What the user typed can't be understood.
     pub(crate) fn input(what: &str, value: &str, example: &str) -> Self {
-        Self::Other(format!("{what}: \"{value}\" is not like {example}."))
+        Self::other(format!("{what}: \"{value}\" is not like {example}."))
     }
-}
-
-/// An error's text as a sentence.
-pub(crate) fn sentence(error: &impl ToString) -> String {
-    let text = error.to_string();
-    let mut letters = text.chars();
-    let first = letters.next().map(|c| c.to_uppercase().to_string());
-    format!("{}{}.", first.unwrap_or_default(), letters.as_str())
 }
 
 impl From<DataError> for Problem {
     fn from(error: DataError) -> Self {
         match error {
             DataError::EndsFirst => Self::EndsFirst,
-            other => Self::Other(sentence(&other)),
+            other => Self::other(sentence(&other)),
         }
     }
 }
 
 impl From<Failure> for Problem {
     fn from(failure: Failure) -> Self {
-        Self::Account(failure.to_string())
+        Self::Common(failure.into())
     }
 }
 
 impl From<std::io::Error> for Problem {
     fn from(error: std::io::Error) -> Self {
-        Self::Local(error.to_string())
+        Self::Common(error.into())
     }
 }

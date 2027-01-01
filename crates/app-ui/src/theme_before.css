@@ -1,0 +1,216 @@
+/* The look before the one of today, for the apps that have not moved to it
+   yet. It goes when the last one has (docs/architecture.md). */
+/* The colours, in light and in dark, are the sketches'. tests/contrast.rs
+   checks each pair that carries text or marks a control. */
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#ffffff, #13161a);
+  --side: light-dark(#f2f4f6, #1b1f24);
+  --chosen: light-dark(#e3edf9, #1f3350);
+  --line: light-dark(#d3d8dd, #363d45);
+  --edge: light-dark(#737a83, #8b949e);
+  --text: light-dark(#1b1f24, #eceff2);
+  --quiet: light-dark(#50575f, #aeb6bf);
+  --accent: light-dark(#1a56a8, #8ab4f0);
+  --on-accent: light-dark(#ffffff, #0d1320);
+  --danger: light-dark(#a3231b, #ff9f96);
+  --note: light-dark(#fff3d1, #3a3115);
+  --shade: light-dark(rgb(0 0 0 / 45%), rgb(0 0 0 / 65%));
+}
+/* The user's own choice (look.rs). */
+:root[data-look="light"] { color-scheme: light; }
+:root[data-look="dark"] { color-scheme: dark; }
+
+* { box-sizing: border-box; }
+html, body, #main { height: 100%; margin: 0; }
+body {
+  background: var(--page);
+  color: var(--text);
+  font: 1rem/1.5 "Noto Sans", system-ui, sans-serif;
+  overflow-wrap: break-word;
+}
+h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+h1 { font-size: 1.25rem; }
+h2 { font-size: 1.35rem; }
+h3 { font-size: 1.05rem; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.quiet { color: var(--quiet); font-size: .9rem; }
+.icon { width: 1.25rem; height: 1.25rem; flex: none; }
+.unseen {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
+}
+
+/* The frame: top bar, side, and the app's own part. */
+.app { display: grid; grid-template: auto minmax(0, 1fr) / var(--aside, fit-content(min(26rem, 40vw))) minmax(0, 1fr); height: 100%; }
+.top {
+  grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center;
+  padding: .75rem 1.1rem; border-bottom: 1px solid var(--line);
+}
+.top .rest { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; min-width: 0; }
+.top .search { flex: 1 1 14rem; max-width: 27.5rem; }
+.top .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .6rem; margin-left: auto; }
+.side { grid-area: 2 / 1; background: var(--side); border-right: 1px solid var(--line); overflow: auto; padding: .5rem; min-width: 12rem; }
+/* Its right edge, which the user drags. Mostly beside it, not over its scroll bar. */
+.edge { grid-area: 2 / 1; justify-self: end; width: 1.5rem; margin-right: -1.25rem; z-index: 1; cursor: col-resize; touch-action: none; outline: none; }
+.edge:hover, .edge:focus-visible, .edge:active { background: linear-gradient(90deg, transparent .15rem, var(--accent) .15rem .35rem, transparent .35rem); }
+.side h2 { font-size: .9rem; overflow-wrap: anywhere; color: var(--quiet); padding: .6rem .7rem .2rem; }
+.side button.button { justify-content: flex-start; font-weight: inherit; }
+.side button {
+  display: flex; align-items: center; gap: .6rem; width: 100%; min-height: 2.1rem;
+  padding: .3rem .6rem; border: 2px solid transparent; border-radius: 6px;
+  background: none; text-align: start;
+}
+.side .account { margin-top: .2rem; }
+.side .account > [aria-expanded="true"] > svg { transform: rotate(90deg); }
+.side .service { display: block; color: var(--quiet); font-size: .875rem; line-height: 1.2; }
+.side button .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.side .service { display: block; color: var(--quiet); font-size: .875rem; line-height: 1.2; }
+.side button:hover { background: var(--chosen); }
+.side button[aria-current] { background: var(--chosen); border-color: var(--accent); font-weight: 600; }
+.body { grid-area: 2 / 2; min-width: 0; min-height: 0; overflow: auto; }
+
+/* Two columns: a list and what is chosen in it. */
+.split { display: grid; grid-template-columns: clamp(22.2rem, 38%, 46rem) minmax(0, 1fr); height: 100%; }
+.split > .list { border-right: 1px solid var(--line); overflow: auto; }
+.split > .detail { overflow: auto; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .5rem .9rem; min-height: 3.4rem; border-bottom: 1px solid var(--line); }
+.bar h2 { font-size: 1rem; flex: 1; }
+.row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 .75rem; width: 100%;
+  padding: .55rem .9rem; border: 2px solid transparent; border-bottom: 1px solid var(--line);
+  background: none; text-align: start;
+}
+.row:hover { background: var(--side); }
+.row[aria-current] { background: var(--chosen); border-color: var(--accent); }
+.row strong { font-weight: 600; overflow-wrap: anywhere; }
+.row .quiet { overflow-wrap: anywhere; }
+
+.page, .field, .dialog { grid-template-columns: minmax(0, 1fr); }
+.page { padding: 1.25rem 1.35rem; display: grid; gap: 1rem; align-content: start; }
+/* What wraps goes to the right: a menu there opens to the left, and has room. */
+.heading { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .6rem; }
+.heading h2 { flex: 1 1 auto; overflow-wrap: anywhere; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; align-items: start; }
+/* Not grids: WebKit keeps the old heights of a grid in a grid when the window gets
+   another width, and text then runs out of its card. */
+.stack { display: flex; flex-direction: column; gap: 1rem; }
+.card { border: 1px solid var(--line); border-radius: 8px; padding: .9rem 1.05rem; display: flex; flex-direction: column; gap: .6rem; }
+.card.strong { border-color: var(--edge); }
+.card.danger { border: 2px solid var(--danger); }
+.line { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; min-height: 2.6rem; padding: .35rem 0; border-bottom: 1px solid var(--line); }
+.line > .what { flex: 1 1 9rem; min-width: 0; }
+.line > .value { color: var(--quiet); font-size: .9rem; text-align: end; overflow-wrap: anywhere; }
+.buttons { display: flex; flex-wrap: wrap; gap: .6rem; }
+.box { background: var(--side); border: 1px solid var(--edge); border-radius: 6px; padding: .5rem .8rem; }
+
+/* Apps, and rows of accounts. */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: 1rem; }
+.tile { border: 1px solid var(--edge); border-radius: 8px; padding: 1rem; display: grid; gap: .8rem; justify-items: start; align-content: start; }
+.tile .name { display: flex; align-items: center; gap: .8rem; }
+.tile .sign { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: .7rem; background: var(--accent); color: var(--on-accent); flex: none; }
+.tile .sign .icon { width: 1.6rem; height: 1.6rem; }
+.tile.absent { border-color: var(--line); }
+.tile.absent .sign { background: var(--side); color: var(--quiet); border: 1px solid var(--edge); }
+.rows { border: 1px solid var(--line); border-radius: 8px; }
+.rows > li { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) minmax(0, 1fr) auto; align-items: center; gap: .4rem 1rem; padding: .7rem 1rem; overflow-wrap: anywhere; }
+.rows > li + li { border-top: 1px solid var(--line); }
+
+/* Controls. */
+.button {
+  display: inline-flex; align-items: center; justify-content: center; gap: .55rem;
+  min-height: 2.35rem; padding: .35rem .85rem; border: 1px solid var(--edge);
+  max-width: 100%; overflow-wrap: anywhere;
+  border-radius: 6px; background: var(--page); color: var(--text); font-weight: 600; text-decoration: none;
+}
+.button:hover { background: var(--side); }
+.button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.button.primary:hover { filter: brightness(1.1); }
+.button.danger { border-color: var(--danger); color: var(--danger); }
+.button.bare { border-color: transparent; background: none; padding: .35rem .5rem; }
+.button.bare:hover { background: var(--side); }
+.button[aria-disabled="true"] { background: var(--side); border-color: var(--line); color: var(--quiet); cursor: default; filter: none; }
+.field { display: grid; gap: .3rem; }
+.field label { font-weight: 600; }
+.input {
+  width: 100%; min-height: 2.35rem; padding: .35rem .7rem; border: 1px solid var(--edge);
+  border-radius: 6px; background: var(--page);
+}
+.search { position: relative; }
+.search .icon { position: absolute; left: .7rem; top: .55rem; color: var(--quiet); pointer-events: none; }
+.search .input { padding-left: 2.4rem; }
+select.input {
+  appearance: none; padding-right: 2.2rem; text-overflow: ellipsis;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(-45deg, transparent 50%, currentColor 50%);
+  background-position: right 1.2rem center, right .85rem center; background-size: .4rem .4rem; background-repeat: no-repeat;
+}
+.input::placeholder { color: var(--quiet); opacity: 1; }
+.switch { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.1rem; border: 0; padding: 0; background: none; border-radius: 6px; font-size: .9rem; }
+.switch .track { position: relative; width: 2.65rem; height: 1.6rem; border: 2px solid var(--edge); border-radius: 1rem; background: var(--page); }
+.switch .track::after { content: ""; position: absolute; top: .18rem; left: .2rem; width: .95rem; height: .95rem; border-radius: 50%; background: var(--edge); }
+.switch[aria-checked="true"] .track { background: var(--accent); border-color: var(--accent); }
+.switch[aria-checked="true"] .track::after { left: 1.2rem; background: var(--on-accent); }
+.check { display: flex; align-items: center; gap: .65rem; min-height: 2rem; }
+input[type="checkbox"] {
+  appearance: none; display: grid; place-items: center; flex: none; width: 1.5rem; height: 1.5rem; margin: 0;
+  border: 2px solid var(--edge); border-radius: 4px; background: var(--page); cursor: pointer;
+}
+input[type="checkbox"]:checked { background: var(--accent); border-color: var(--accent); }
+input[type="checkbox"]:checked::before {
+  content: ""; width: .4rem; height: .8rem; margin-top: -.2rem; transform: rotate(45deg);
+  border: solid var(--on-accent); border-width: 0 .17rem .17rem 0;
+}
+.badge { border: 1px solid var(--edge); border-radius: 1rem; padding: 0 .55rem; font-size: .8rem; background: var(--note); }
+progress { width: 100%; height: .6rem; accent-color: var(--accent); }
+
+/* A button with a list of actions under it. */
+.menu { position: relative; }
+.menu > ul {
+  position: absolute; right: 0; top: calc(100% + .25rem); z-index: 6; min-width: 15rem; max-width: 90vw;
+  padding: .35rem; border: 1px solid var(--edge); border-radius: 8px; background: var(--page);
+}
+.menu li > * {
+  display: flex; align-items: center; gap: .6rem; width: 100%; min-height: 2.3rem; padding: .3rem .7rem;
+  border: 0; border-radius: 6px; background: none; color: var(--text); text-align: start; text-decoration: none;
+}
+.menu li > *:hover { background: var(--chosen); }
+.menu li > .danger { color: var(--danger); }
+.menu .grow { flex: 1; }
+.menu .behind { position: fixed; inset: 0; z-index: 5; }
+
+/* A question over the page. */
+.over { position: fixed; inset: 0; display: grid; place-items: center; padding: 1rem; background: var(--shade); z-index: 10; }
+.dialog {
+  width: min(100%, 32rem); max-height: 100%; overflow: auto; display: grid; gap: .9rem;
+  padding: 1.2rem 1.3rem; border: 1px solid var(--edge); border-radius: 10px; background: var(--page);
+}
+.dialog .buttons { justify-content: flex-end; }
+
+/* Narrow windows and large text: one column. */
+@media (max-width: 60rem) {
+  .app { grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); height: auto; min-height: 100%; }
+  .edge { display: none; }
+  .body { grid-area: 3 / 1; }
+  .side { border-right: 0; border-bottom: 1px solid var(--line); }
+  .top { display: flex; flex-wrap: wrap; gap: .75rem; }
+  .top .rest { display: contents; }
+  /* A menu is under its button still, but at the right of the bar, where it has room. */
+  .top { position: relative; }
+  .top .menu { position: static; }
+  .top .menu > ul { top: auto; right: .5rem; margin-top: .25rem; }
+  .top .search { max-width: none; }
+  .split { grid-template-columns: minmax(0, 1fr); height: auto; }
+  .split > .list { border-right: 0; }
+  .rows > li { grid-template-columns: minmax(0, 1fr) auto; }
+  .rows > li > :nth-child(-n + 2) { grid-column: 1 / -1; }
+}
+@media (forced-colors: active) {
+  .switch[aria-checked="true"] .track { background: Highlight; }
+  .side button[aria-current], .row[aria-current] { border-color: Highlight; }
+}
+
+/* What only the look of today has. */
+.brand { display: contents; }
