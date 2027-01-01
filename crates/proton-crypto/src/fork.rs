@@ -7,7 +7,7 @@ use aes_gcm::aead::{Aead, Payload};
 use aes_gcm::{Aes256Gcm, KeyInit, Nonce};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use rand::RngCore;
+use rand::Rng;
 use serde::Deserialize;
 use zeroize::Zeroizing;
 
@@ -54,7 +54,7 @@ pub fn decrypt_fork_payload(key: &Secret, payload: &str) -> Result<Secret, Crypt
     let (nonce, sealed) = blob.split_at(NONCE_LEN);
     let plain = cipher
         .decrypt(
-            Nonce::from_slice(nonce),
+            &Nonce::try_from(nonce).map_err(|e| invalid(e.to_string()))?,
             Payload {
                 msg: sealed,
                 aad: FORK_AAD,
@@ -85,7 +85,7 @@ mod tests {
         let nonce = [7u8; 12];
         let sealed = cipher
             .encrypt(
-                Nonce::from_slice(&nonce),
+                &Nonce::from(nonce),
                 Payload {
                     msg: json.as_bytes(),
                     aad: b"fork",

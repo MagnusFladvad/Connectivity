@@ -12,6 +12,9 @@ updates:
     groups:
       crates:
         patterns: ["*"]
+    ignore:
+      # It must be the version that Dioxus' window uses, so it moves with Dioxus.
+      - dependency-name: glib
   - package-ecosystem: github-actions
     directory: /
     schedule:

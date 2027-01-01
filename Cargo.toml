@@ -5,7 +5,7 @@ members = ["crates/*", "apps/*", "tools/*"]
 [workspace.package]
 version = "0.1.0-alpha"
 edition = "2024"
-rust-version = "1.92"
+rust-version = "1.95"
 license = "GPL-3.0-only"
 authors = ["Magnus"]
 repository = "https://github.com/MagnusFladvad/Connectivity"
@@ -16,12 +16,12 @@ publish = false
 proton-rpgp = "0.9.0"
 proton-srp = "0.8.4"
 
-aes-gcm = "0.10"
+aes-gcm = "0.11"
 # Cleans the HTML of mails.
 ammonia = "4"
 async-trait = "0.1"
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio", "multipart", "ws", "form"] }
-base64 = "0.22"
+base64 = "0.23"
 bytes = "1"
 chromiumoxide = "0.9.1"
 chrono = { version = "0.4.42", default-features = false, features = ["clock", "serde", "std"] }
@@ -37,13 +37,13 @@ futures-util = { version = "0.3", default-features = false, features = ["std"] }
 glib = "0.18" # the one that dioxus-desktop has
 iana-time-zone = "0.1.65"
 hex = "0.4.3"
-hmac = "0.12"
+hmac = "0.13"
 # Newer ones need a newer Rust than ours.
 mail-builder = { version = "0.4", default-features = false }
 mail-parser = { version = "0.11", features = ["full_encoding"] }
-nix = { version = "0.31", default-features = false, features = ["user", "socket"] }
-oo7 = { version = "0.6.0", default-features = false, features = ["tokio", "native_crypto"] }
-rand = "0.9"
+nix = { version = "0.32", default-features = false, features = ["user", "socket"] }
+oo7 = { version = "0.7.3", default-features = false, features = ["tokio", "native_crypto"] }
+rand = "0.10"
 reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "rustls-tls", "http2", "stream"] }
 # How often events repeat (RFC 5545).
 rrule = "0.14.0"
@@ -52,8 +52,8 @@ rustls-webpki = { version = "0.103", default-features = false, features = ["allo
 rpassword = "8"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-sha1 = "0.10"
-sha2 = "0.10.9"
+sha1 = "0.11"
+sha2 = "0.11.3"
 tempfile = "3"
 thiserror = "2"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "net", "io-util", "fs"] }
@@ -61,7 +61,7 @@ tokio-util = { version = "0.7", features = ["io", "rt"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3.20", features = ["env-filter"] }
 webpki-roots = "1"
-zbus = { version = "5", default-features = false, features = ["tokio"] }
+zbus = { version = "6", default-features = false, features = ["tokio"] }
 zeroize = { version = "1.8.0", features = ["zeroize_derive"] }
 zip = { version = "9.10.1", default-features = false }
 
