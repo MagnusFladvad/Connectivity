@@ -10,6 +10,14 @@ Proton showed no sign of a block or a limit in any of these runs.
 
 | Commit | What | Result |
 | --- | --- | --- |
+| `98e72b1` | Drive: `the_trash_gives_back_and_deletes`. Only the smallest width of buttons differs from `bcb184e` | 1 of 1. The older items in the trash were unchanged |
+| `bcb184e` | Drive: `search_finds_and_keeps_up`, `live_window` | 2 of 2 |
+| `bcb184e` | Drive: `live_pages` | **13 of 14.** `the_trash_gives_back_and_deletes` now finds its file, but items with very short names have buttons narrower than the 24 pixels that WCAG 2.5.8 asks for: a fault in the page. Restoring and deleting for good were not reached. Every name was read in 66 s |
+| `bcb184e` | Apps from before the update with its accounts service: Calendar `de67b1d` and the published Drive `6bb4b7f` | Both start and read the account |
+| `294e2f0` | Calendar: `live_follow` | **Failed** before it followed anything: the test account already had the 3 calendars that Proton allows (422, 2011) |
+| `aa10a90` | Calendar with the new versions of the libraries: `proton-calendar` live; `live_pages`, `live_terminal`, `live_assistant`, `live_window` | 16 of 16; 16 of 16 |
+| `de76974` | A new sign-in with the password, in the window of the version published that day; afterwards mails, calendars and Drive files are read with it | Worked on the first try, without a block or a limit |
+| `aa10a90` | Calendar: `live_delete`, right after that sign-in | **0 of 3.** Calendars of one's own were made and deleted, also about 100 s after the sign-in. A calendar followed from a link did not keep the name it was given. Public holidays were not reached |
 | `6bb4b7f` | The versions published that day, built from the source: reads the stored sign-in, also after a renewal and a restart; `connectivity` live; `connectivity-drive` live | 7 of 7, one left out [1]; 12 of 12 |
 | `0fd67f5` | Drive with the new versions of the libraries: `connectivity-drive` live | 12 of 12 |
 | `de67b1d` | Calendar: `an_invitation_is_answered`. The app is the same as at `417973f` | 1 of 1. The three answers were sent, and Google Calendar shows the last one |
@@ -29,7 +37,7 @@ Proton showed no sign of a block or a limit in any of these runs.
 | `0fd67f5` | New versions of the libraries (oo7 0.7, zbus 6): the sign-in stored by the version before is read, renewed, and read again after a restart; Mail, Calendar and Drive get sessions; `connectivity` live | All passed, 7 of 7 live. One left out [1] |
 | `0fd67f5` | The notice on the desktop | Sent correctly to a stand-in for the desktop. Not seen in KDE itself |
 
-The five that failed in Drive at `d8d85cd`, and why. All are corrected in `d861d97`, which has not run yet:
+The five that failed in Drive at `d8d85cd`, and why. All are corrected in `d861d97`. At `bcb184e` four of them pass, and the fifth at `98e72b1`:
 
 - `a_computer_is_renamed_and_removed_on_the_page`: a fault in the test. Nothing has synced a computer that the test made, so "Not known when it synced" is right.
 - `a_link_is_made`: a fault in the app. A notice lay over the button "Stop sharing" for five seconds.
@@ -37,7 +45,7 @@ The five that failed in Drive at `d8d85cd`, and why. All are corrected in `d861d
 - `views_of_all_accounts_have_the_file`: "Recent" reads every name the first time, which takes more than a minute on the test account, and it began again each time. Now it says how far it is, and goes on in the background.
 - `the_window_opens_files_and_their_versions`: a fault in the app. Two versions of the same minute had buttons with the same name.
 
-Found on the same day: with the service of `d861d97`, the apps from before it did not start ("missing field `default_for`"). The service now sends that field empty. Starting Calendar `de67b1d` with the corrected service has not been tried yet.
+Found on the same day: with the service of `d861d97`, the apps from before it did not start ("missing field `default_for`"). The service now sends that field empty.
 
 [1] `a_sign_in_waits_for_approval_and_can_be_given_up`, because it begins a sign-in.
 
@@ -68,8 +76,7 @@ Found on the same day: with the service of `d861d97`, the apps from before it di
 
 ## Not run yet
 
-- **A new sign-in with the password** in the versions published on 2027-01-01 (`6bb4b7f`).
 - **Dragging a file from Dolphin into Drive's window on Wayland.** No installed program could do it, so it needs a person's hand.
-- **Calendar:** its own `live_delete`, which needs a sign-in with the password just before.
+- **Calendar:** its own `live_delete` after the fault above is corrected. It needs a sign-in with the password just before.
 - **Drive:** `a_declined_invitation_still_looks_open_to_the_sender`. It sends an email. It, `live_invites` and `receive` need somebody who agreed to get the emails.
 - **Proving the password again** to delete a calendar later (`the_password_again_unlocks_for_a_while`).
