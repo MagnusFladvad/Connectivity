@@ -309,6 +309,17 @@ impl Calendars {
             }
             return Err(error.into());
         }
+        if new.link.is_some() {
+            // Proton names a followed calendar after its link, whatever it is
+            // told. The calendar is there all the same if this fails.
+            let details = CalendarDetails {
+                name: Some(new.name.clone()),
+                ..CalendarDetails::default()
+            };
+            if let Err(error) = self.change_calendar(&id, &details).await {
+                tracing::warn!(%error, "a followed calendar didn't get its name");
+            }
+        }
         Ok(id)
     }
 

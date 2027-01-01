@@ -16,8 +16,8 @@ use app_mcp::Tools;
 use app_testkit::Site;
 use connectivity_calendar::mcp::CalendarTools;
 use connectivity_calendar::{
-    Calendar, CalendarId, CalendarService, Event, Hub, Moment, Settings, Shown, Tz, UsualChange,
-    written_calendar,
+    Calendar, CalendarId, CalendarService, Event, Hub, Kind, Moment, Settings, Shown, Tz,
+    UsualChange, written_calendar,
 };
 use futures_util::FutureExt;
 use proton_testkit::{TestAccount, test_calendar, with_second_calendar};
@@ -63,12 +63,20 @@ pub async fn live(test: impl AsyncFnOnce(&Live)) {
 /// room, and what this one left.
 pub async fn with_room(test: impl AsyncFnOnce(&Live)) {
     let account = TestAccount::alone(App::Calendar).await;
-    let (hub, service, local) = opened(&account).await;
+    let (_, service, _local) = opened(&account).await;
     let listed = service.calendars().await.expect("lists the calendars");
     for one in listed.iter().filter(|one| is_test(one)) {
         let deleted = service.delete_calendar(&one.id).await;
         deleted.expect("a test calendar is deleted (only right after the password)");
     }
+    with_cleaning(test).await;
+}
+
+/// Runs a test that adds calendars, and deletes what it left.
+pub async fn with_cleaning(test: impl AsyncFnOnce(&Live)) {
+    let account = TestAccount::alone(App::Calendar).await;
+    let (hub, service, local) = opened(&account).await;
+    let listed = service.calendars().await.expect("lists the calendars");
     let own = listed.into_iter().find(|one| !is_test(one) && one.writable);
     let live = Live {
         hub,
@@ -88,6 +96,20 @@ pub async fn with_room(test: impl AsyncFnOnce(&Live)) {
     if let Err(panic) = outcome {
         resume_unwind(panic);
     }
+}
+
+/// The names of the calendars that aren't in `before`, and their kinds.
+pub async fn added(s: &Live, before: &[String]) -> Vec<(String, Kind)> {
+    let now = s.calendars().await.into_iter();
+    now.filter(|one| !before.contains(&one.id.0))
+        .map(|one| (one.name, one.kind))
+        .collect()
+}
+
+/// The IDs of all calendars.
+pub async fn ids(s: &Live) -> Vec<String> {
+    let all = s.calendars().await.into_iter();
+    all.map(|one| one.id.0).collect()
 }
 
 fn is_test(calendar: &Calendar) -> bool {
