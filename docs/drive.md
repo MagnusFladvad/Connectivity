@@ -7,7 +7,7 @@
 ## What it does
 
 - **Files:** open them in your own programs, add new ones, make folders, rename, move, copy, and see checksums.
-- **Several accounts:** "All files" lists the accounts. Search, recent, shared and deleted files show all of them together. Copy or move to another account; Drive says first what stays behind. When one account fails, the others go on.
+- **Several accounts:** "All files" lists the accounts. Search, recent, shared and deleted files show all of them together. Copy or move to another account; Drive says first what stays behind. When one account fails, the others go on. An account whose drive was never opened at the service has none yet, and Drive says so.
 - **Search and Recent:** the first time, Drive reads the name of everything in the account, because the service can't search encrypted names. That took about a minute on a small account, and takes longer with more folders. The page shows how far it is, and it goes on while you do something else. After that, only what changed is read.
 - **Share:** invite people to view or edit, make a link with a password and an end date, answer invitations, and leave what others share. Proton does not tell you when someone declines: they stay "invited" until you remove them.
 - **Older versions:** see, open and restore them. How long Proton keeps them depends on the plan.
