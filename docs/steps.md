@@ -15,6 +15,29 @@ Work is divided by kind, not by app, and each kind has one owner:
 
 Only the owner changes the shared crates. Whoever needs something there asks for it.
 
+## The cycle
+
+Every change goes through the same steps, in any app and for any service:
+
+1. **Sketch**: [draw it](#change-a-sketch), and wait for a yes.
+2. **Test the API**: check with real calls that the service does what the change needs.
+3. **Build**: [write the code](#write-code) with its offline tests.
+4. **Test**: do a [live run](#live-run) and look at the real window.
+5. **Publish and record**: [merge it](#finish), and write down the results, so that nothing is tested twice.
+
+Skip a step that doesn't apply. A change the user can't see needs no sketch. A change of looks alone needs no API test, and neither does a call that the [API notes](apis/README.md) already cover.
+
+Only these steps wait for each other, and only within one change. Something that several changes need, such as a part in a shared crate, comes before them.
+
+## In parallel
+
+Changes that don't need each other run at the same time, also when they have the same owner. Each one gets its own agent.
+
+- Two agents never change the same files. Each one that writes code has its own git worktree.
+- Different apps, services and sketches are separate changes.
+- Tests that need no account run side by side. So do live runs on different accounts, but an account is in only one run at a time.
+- Before starting, list what there is to do, and start everything that waits for nothing.
+
 ## Before any work
 
 1. Read [How it is built](architecture.md), the app's own page in `docs/`, and its newest [test results](test-results.md).
@@ -56,10 +79,10 @@ Only the owner changes the shared crates. Whoever needs something there asks for
 ## Live run
 
 1. Read the [test results](test-results.md). Choose only what failed, what changed since, and what never ran.
-2. Make sure nobody else is running one: the apps share accounts and limits.
+2. Make sure no other run uses the same account. Runs on [different accounts](#in-parallel) may go on at the same time.
 3. Note the commit, the tests, the account and the time limit.
-4. Run them as in [Against the real Proton](testing.md#against-the-real-proton).
-5. At the first sign of a [block or limit](apis/account-protection.md), stop everything. Don't try again that day.
+4. Run them as the [testing page](testing.md) says for that service.
+5. At the first sign of a [block or limit](apis/account-protection.md), stop every run, on all accounts: they share one internet connection. Don't try again that day.
 6. Check that nothing of the tests is left in the account or on the computer.
 7. Write the result down, also if it failed or could not run.
 
