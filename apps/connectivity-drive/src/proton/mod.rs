@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll};
 
 use async_trait::async_trait;
-use proton_api::{ApiClient, LinkId, ShareId};
+use proton_api::{ApiClient, EventId, EventType, LinkId, ShareId};
 use proton_auth::AccountKeys;
 use proton_drive::{Drive, DriveError, FileContent, Letter, Node, SharedWithMe};
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -18,8 +18,9 @@ use self::index::Index;
 use crate::Problem;
 use crate::search::fits;
 use crate::service::{
-    Access, Computer, Content, DriveService, Each, Invitation, Invite, Item, ItemId, Kind,
-    LinkSettings, Person, PublicLink, Role, SavedLink, Sharing, Storage, Version,
+    Access, Change as Changed, Changes, Computer, Content, DriveService, Each, Invitation, Invite,
+    Item, ItemId, Kind, LinkSettings, Person, PublicLink, Role, SavedLink, Sharing, Storage,
+    Version,
 };
 
 /// The page with an account's files.
@@ -172,6 +173,7 @@ fn item(node: Node, scope: &str) -> Item {
         created: node.create_time,
         deleted: node.trash_time,
         shared: node.shared,
+        version: revision.as_ref().map(|r| r.id.to_string()),
         media_type: node.mime_type,
         checksum: revision.as_ref().and_then(|r| r.sha1.clone()),
         has_thumbnail: revision.as_ref().is_some_and(|r| !r.thumbnails.is_empty()),
@@ -277,6 +279,45 @@ impl DriveService for Proton {
             tracing::warn!(link = %id, %error, "left out of the list");
         }
         Ok(items(listing.nodes, &folder.scope))
+    }
+
+    async fn changes(&self, since: Option<&str>) -> Result<Changes, Problem> {
+        let (api, volume) = (self.mine.api(), self.mine.volume_id());
+        let Some(since) = since else {
+            return Ok(Changes {
+                changes: Vec::new(),
+                next: api.latest_volume_event(volume).await?.to_string(),
+                everything: false,
+            });
+        };
+        let mut told = Changes {
+            changes: Vec::new(),
+            next: since.to_owned(),
+            everything: false,
+        };
+        loop {
+            let page = api
+                .volume_events(volume, &EventId::new(&*told.next))
+                .await?;
+            told.changes.extend(page.events.iter().map(|event| {
+                Changed {
+                    id: ItemId::new(MINE, event.link_id().as_str()),
+                    parent: event
+                        .parent_link_id()
+                        .map(|id| ItemId::new(MINE, id.as_str())),
+                    gone: event.is_trashed() || event.event_type == EventType::Delete,
+                }
+            }));
+            told.next = page.event_id.to_string();
+            told.everything |= page.refresh;
+            if !page.more {
+                break;
+            }
+        }
+        if told.everything || !told.changes.is_empty() {
+            self.index.outdate();
+        }
+        Ok(told)
     }
 
     async fn above(&self, id: &ItemId) -> Result<Vec<Item>, Problem> {

@@ -10,8 +10,9 @@ use accounts_client::{AccountId, AccountInfo, Profile, Service, Way};
 use tokio::io::{AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 use crate::{
-    Access, Computer, Content, DriveService, Each, Invitation, Invite, Item, ItemId, Kind,
-    LinkSettings, Person, Problem, PublicLink, Role, SavedLink, Sharing, Storage, Version,
+    Access, Change, Changes, Computer, Content, DriveService, Each, Invitation, Invite, Item,
+    ItemId, Kind, LinkSettings, Person, Problem, PublicLink, Role, SavedLink, Sharing, Storage,
+    Version,
 };
 
 /// An item with this name, and an ID made of it.
@@ -27,6 +28,7 @@ pub(crate) fn item(name: &str, kind: Kind) -> Item {
         created: 0,
         deleted: None,
         shared: false,
+        version: (kind == Kind::File).then(|| "1".to_owned()),
         media_type: None,
         checksum: None,
         has_thumbnail: false,
@@ -64,6 +66,8 @@ pub(crate) struct Samples {
     pub(crate) left_trash: Mutex<Vec<ItemId>>,
     /// The folder and the name of what was moved or renamed.
     pub(crate) placed: Mutex<HashMap<ItemId, (ItemId, String)>>,
+    /// What to tell as changed.
+    pub(crate) changes: Mutex<Vec<Change>>,
     /// While every name is read.
     pub(crate) reading: std::sync::atomic::AtomicBool,
     /// Its drive was never opened.
@@ -76,6 +80,13 @@ pub(crate) const LONG: &str = "Minutes of the annual general meeting of the neig
 impl Samples {
     fn added(&self) -> MutexGuard<'_, Vec<(Item, Vec<u8>)>> {
         self.added.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Notes a change, as if it came from elsewhere.
+    pub(crate) fn changed(&self, change: Change) {
+        let changes = &self.changes;
+        let mut changes = changes.lock().unwrap_or_else(PoisonError::into_inner);
+        changes.push(change);
     }
 
     fn left_trash(&self) -> MutexGuard<'_, Vec<ItemId>> {
@@ -180,6 +191,15 @@ impl DriveService for Samples {
         });
         Ok(items)
     }
+    async fn changes(&self, since: Option<&str>) -> Result<Changes, Problem> {
+        let changes = self.changes.lock().unwrap_or_else(PoisonError::into_inner);
+        let from = since.map_or(Ok(changes.len()), str::parse);
+        Ok(Changes {
+            changes: changes[from.unwrap_or(0)..].to_vec(),
+            next: changes.len().to_string(),
+            everything: false,
+        })
+    }
     async fn above(&self, id: &ItemId) -> Result<Vec<Item>, Problem> {
         let mut path = Vec::new();
         let mut at = self.item(id).await?;
@@ -280,7 +300,14 @@ impl DriveService for Samples {
         let found = added.iter_mut().find(|(one, _)| one.id == *id);
         let (one, now) = found.ok_or(NOT_HERE)?;
         one.size = Some(bytes.len() as u64);
+        let version = one.version.as_deref().and_then(|now| now.parse().ok());
+        one.version = Some((version.unwrap_or(0_u32) + 1).to_string());
         *now = bytes;
+        self.changed(Change {
+            id: id.clone(),
+            parent: one.parent.clone(),
+            gone: false,
+        });
         Ok(())
     }
     async fn download(

@@ -12,6 +12,7 @@ publish.workspace = true
 [dependencies]
 account-guard.workspace = true
 accounts-client.workspace = true
+app-core.workspace = true
 app-mcp.workspace = true
 app-ui.workspace = true
 async-trait.workspace = true

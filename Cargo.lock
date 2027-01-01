@@ -1163,6 +1163,7 @@ version = "0.1.0-alpha"
 dependencies = [
  "account-guard",
  "accounts-client",
+ "app-core",
  "app-mcp",
  "app-testkit",
  "app-ui",
