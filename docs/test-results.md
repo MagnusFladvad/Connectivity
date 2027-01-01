@@ -28,15 +28,26 @@ Proton showed no sign of a block or a limit in any of these runs.
 
 | Commit | What | Result |
 | --- | --- | --- |
-| `79fc6ac` | Drive: `live_pages` | **9 passed, 2 failed**, and the rest was cut off. A preview was too wide at 320 pixels, and a message about a name did not show. Both changed since |
+| `79fc6ac` | Drive: `live_pages` | **9 passed, 2 failed**, and the rest was cut off. A preview was too wide at 320 pixels; Drive has no previews any more. "The name can't be empty" did not show, most likely because the question took the focus back from its field. Fixed in `785a350` |
 | `79fc6ac` | Drive: the account as a folder | **Crashed** on a read past the end of a file. The folder has since been taken out of Drive |
 | `b5514cd` | Drive: `live_terminal`, `live_assistant` | 12 of 12 |
-| `f58b207` | `connectivity-drive` live | **12 of 13.** A slow upload was cut off after a minute. Fixed in `9b65622` |
+| `f58b207` | `connectivity-drive` live | **12 of 13.** `an_account_is_a_folder_that_other_programs_read` failed: a slow upload was cut off after a minute. Fixed in `9b65622`. The test went with the folder |
 | `9346c73`, `80c71b6` | Calendar: everything but `live_people` and the app's `live_delete` | All passed |
 | `c43354a` | `proton-calendar` `live_delete`, right after a sign-in | Passed |
 | `c2d0985` | Mail (on hold) | **2 passed, 4 failed.** To be looked at when the work on Mail goes on |
 | `eb1365a` | Signing in with the password in Connectivity's window, by a person | Worked |
 | `eb1365a` | `connectivity` live | 8 of 8 |
+
+## 2026-12-25 and 26, before Drive's first release
+
+| Commit | What | Result |
+| --- | --- | --- |
+| `9d724ff` | Drive: most live tests | Passed in the end. No counts were kept |
+| `dc6cc59` | Drive: a paused upload, `live_invites` | Passed |
+| `1dafc88` | `proton-drive` `receive`: accepting an invitation, with a second account that only received | Passed |
+
+- **Found and fixed on the way:** keys refused when the computer's clock is ahead, invitations that could not be listed, a page that stopped when a large file was chosen, and wrong orders in recent files and the trash.
+- **Never explained:** one public link was refused once, and passed on the next runs.
 
 ## Not run yet
 
@@ -44,4 +55,5 @@ Proton showed no sign of a block or a limit in any of these runs.
 - **Drive** at `d8d85cd`: pages, web, window, terminal and assistant.
 - **Drive** with the new versions of the libraries (`0fd67f5`).
 - **Calendar:** its own `live_delete`, which needs a sign-in with the password just before, and `an_invitation_is_answered`.
+- **Drive:** `a_declined_invitation_still_looks_open_to_the_sender`. It sends an email. It, `live_invites` and `receive` need somebody who agreed to get the emails.
 - **Proving the password again** to delete a calendar later (`the_password_again_unlocks_for_a_while`).
