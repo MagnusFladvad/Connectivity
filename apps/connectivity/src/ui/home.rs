@@ -7,7 +7,7 @@ use app_ui::parts::{Button, Card, Icon, Look, Picture, Weight};
 use app_ui::{Platform, use_platform};
 use dioxus::prelude::*;
 
-use super::{Page, Question, Shared};
+use super::{Page, Shared};
 
 /// An app's picture.
 pub(super) fn picture(app: App) -> Icon {
@@ -25,15 +25,6 @@ pub(super) fn used_in(account: &AccountInfo) -> impl Iterator<Item = App> {
         .iter()
         .copied()
         .filter(|app| account.apps.contains(app) && account.is_signed_in_for(*app))
-}
-
-/// Where an account is: its service, and its address unless that is its name.
-pub(super) fn at(account: &AccountInfo) -> String {
-    if account.name == account.email {
-        account.service.name().to_owned()
-    } else {
-        format!("{}, {}", account.service.name(), account.email)
-    }
 }
 
 /// An account's state, short enough for a row.
@@ -59,7 +50,6 @@ pub fn Home(wanted: String) -> Element {
     let fits = |text: &str| text.to_lowercase().contains(&wanted);
     let apps = App::USERS.iter().copied().filter(|app| fits(app.name()));
     let (installed, absent): (Vec<App>, Vec<App>) = apps.partition(|app| app.find().is_some());
-    let several = accounts.len() > 1;
     let found: Vec<AccountInfo> = accounts
         .iter()
         .filter(|account| {
@@ -121,15 +111,6 @@ pub fn Home(wanted: String) -> Element {
                     }
                 }
                 p { class: "quiet", "Only an app shows what is in it. This page does not read your mail, events or files." }
-                if several {
-                    div { class: "buttons",
-                        Button {
-                            label: "Sign out of all accounts",
-                            look: Look::Danger,
-                            onclick: move |()| shared.ask(Question::SignOutOfAll),
-                        }
-                    }
-                }
             }
         }
     }
@@ -183,7 +164,7 @@ fn Row(account: AccountInfo) -> Element {
         li {
             div {
                 h3 { "{account.name}" }
-                p { class: "quiet", "{at(&account)}" }
+                p { class: "quiet", "{account.subtitle()}" }
             }
             div { if apps.is_empty() { "No apps" } else { "{apps}" } }
             div { "{short_state(account.state)}" }

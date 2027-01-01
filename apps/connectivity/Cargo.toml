@@ -25,7 +25,7 @@ proton-auth.workspace = true
 rand.workspace = true
 rpassword.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["preserve_order"] }
 thiserror.workspace = true
 tokio = { workspace = true, features = ["signal"] }
 tracing.workspace = true

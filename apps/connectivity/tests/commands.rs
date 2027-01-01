@@ -119,6 +119,38 @@ fn has_drive(apps: &Value) -> bool {
 }
 
 #[tokio::test]
+async fn the_look_and_the_claude_app_are_set_without_the_window() {
+    let setup = Setup::new().await;
+    let config = tempfile::tempdir().expect("a folder");
+    let run = async |arguments: &[&str]| {
+        let mut program = setup.program();
+        let program = program.args(arguments);
+        let done = program.env("XDG_CONFIG_HOME", config.path()).output();
+        done.await.expect("runs")
+    };
+    assert!(run(&["look", "dark"]).await.status.success());
+    let look = std::fs::read_to_string(config.path().join("connectivity/look"));
+    assert_eq!(look.expect("is kept"), "dark");
+
+    let none = run(&["claude", "on"]).await;
+    assert!(!none.status.success(), "there is no Claude app");
+    let claude = config.path().join("Claude");
+    std::fs::create_dir(&claude).expect("a folder");
+    let added = run(&["claude", "on"]).await;
+    let text = String::from_utf8(added.stdout).expect("text");
+    assert!(text.starts_with("Added, with Connectivity"), "{text}");
+    let file = claude.join("claude_desktop_config.json");
+    let written: Value =
+        serde_json::from_slice(&std::fs::read(file).expect("reads")).expect("JSON");
+    // What was written starts the assistant's connection.
+    let entry = &written["mcpServers"]["connectivity"];
+    assert_eq!(entry["command"], env!("CARGO_BIN_EXE_connectivity"));
+    assert_eq!(entry["args"], json!(["mcp"]));
+    let removed = run(&["claude", "off"]).await;
+    assert_eq!(String::from_utf8_lossy(&removed.stdout).trim(), "Not added");
+}
+
+#[tokio::test]
 async fn every_command_does_what_it_says() {
     let setup = Setup::new().await;
     let shown = setup.does(&["list"]).await;

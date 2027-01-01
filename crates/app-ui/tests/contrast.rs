@@ -5,12 +5,17 @@ use std::collections::HashMap;
 
 type Colours = HashMap<String, [f64; 3]>;
 
-/// The colours in one `:root` block.
-fn colours(block: &str) -> Colours {
+/// The colours of the light or the dark look.
+fn colours(block: &str, dark: bool) -> Colours {
     block
         .lines()
         .filter_map(|line| line.trim().strip_prefix("--"))
-        .filter_map(|line| line.trim_end_matches(';').split_once(": #"))
+        .filter_map(|line| line.split_once(": light-dark("))
+        .map(|(name, both)| {
+            let (light, other) = both.trim_end_matches(");").split_once(", ").expect("two");
+            (name, if dark { other } else { light })
+        })
+        .filter_map(|(name, colour)| Some((name, colour.strip_prefix('#')?)))
         .map(|(name, hex)| {
             let part = |at: usize| {
                 let value = u8::from_str_radix(&hex[at..at + 2], 16).expect("a hex colour");
@@ -35,8 +40,8 @@ fn contrast(one: [f64; 3], other: [f64; 3]) -> f64 {
 #[test]
 fn every_pair_of_colours_has_enough_contrast() {
     let css = app_ui::theme::CSS;
-    let blocks: Vec<&str> = css.split(":root {").skip(1).take(2).collect();
-    assert_eq!(blocks.len(), 2, "light and dark");
+    let block = css.split(":root {").nth(1).expect("the colours");
+    let block = block.split('}').next().expect("a block");
     let text = [
         ("text", "page"),
         ("text", "side"),
@@ -57,8 +62,8 @@ fn every_pair_of_colours_has_enough_contrast() {
         ("accent", "chosen"),
         ("danger", "page"),
     ];
-    for (theme, block) in ["light", "dark"].iter().zip(blocks) {
-        let colours = colours(block.split('}').next().expect("a block"));
+    for (theme, dark) in [("light", false), ("dark", true)] {
+        let colours = colours(block, dark);
         for (pairs, least) in [(&text[..], 4.5), (&marks[..], 3.0)] {
             for (front, back) in pairs {
                 let found = contrast(colours[*front], colours[*back]);

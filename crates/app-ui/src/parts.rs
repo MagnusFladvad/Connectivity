@@ -785,6 +785,7 @@ pub fn Frame(
 ) -> Element {
     use_context_provider(|| LastUsed(Signal::new(None)));
     use_context_provider(|| OpenMenu(Signal::new(None)));
+    use_future(crate::look::follow);
     let asking = dialog.is_some();
     rsx! {
         div { class: "app", inert: if asking { "true" },

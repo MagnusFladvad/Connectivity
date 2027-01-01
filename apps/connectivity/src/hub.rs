@@ -726,6 +726,8 @@ impl Hub {
             let secret = Secret::new(way, session, key_passphrases);
             let saved = self.config.secrets.save(&id, &secret).await;
             saved.map_err(storage)?;
+            // One choice for all of them in the window.
+            let notify = lock(&self.registry).accounts.iter().all(|one| one.notify);
             let record = Record {
                 id: id.clone(),
                 service,
@@ -737,7 +739,7 @@ impl Hub {
                 signed_in_at: now(),
                 in_combined: true,
                 apps: service.apps(way).collect(),
-                notify: true,
+                notify,
                 guard: Saved::default(),
             };
             self.bring_up(&record);

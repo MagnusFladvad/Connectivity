@@ -1,36 +1,23 @@
-/* The colours are the sketches'. src/../tests/contrast.rs checks each pair
-   that carries text or marks a control. */
+/* The colours, in light and in dark, are the sketches'. tests/contrast.rs
+   checks each pair that carries text or marks a control. */
 :root {
   color-scheme: light dark;
-  --page: #ffffff;
-  --side: #f2f4f6;
-  --chosen: #e3edf9;
-  --line: #d3d8dd;
-  --edge: #737a83;
-  --text: #1b1f24;
-  --quiet: #50575f;
-  --accent: #1a56a8;
-  --on-accent: #ffffff;
-  --danger: #a3231b;
-  --note: #fff3d1;
-  --shade: rgb(0 0 0 / 45%);
+  --page: light-dark(#ffffff, #13161a);
+  --side: light-dark(#f2f4f6, #1b1f24);
+  --chosen: light-dark(#e3edf9, #1f3350);
+  --line: light-dark(#d3d8dd, #363d45);
+  --edge: light-dark(#737a83, #8b949e);
+  --text: light-dark(#1b1f24, #eceff2);
+  --quiet: light-dark(#50575f, #aeb6bf);
+  --accent: light-dark(#1a56a8, #8ab4f0);
+  --on-accent: light-dark(#ffffff, #0d1320);
+  --danger: light-dark(#a3231b, #ff9f96);
+  --note: light-dark(#fff3d1, #3a3115);
+  --shade: light-dark(rgb(0 0 0 / 45%), rgb(0 0 0 / 65%));
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --page: #13161a;
-    --side: #1b1f24;
-    --chosen: #1f3350;
-    --line: #363d45;
-    --edge: #8b949e;
-    --text: #eceff2;
-    --quiet: #aeb6bf;
-    --accent: #8ab4f0;
-    --on-accent: #0d1320;
-    --danger: #ff9f96;
-    --note: #3a3115;
-    --shade: rgb(0 0 0 / 65%);
-  }
-}
+/* The user's own choice (look.rs). */
+:root[data-look="light"] { color-scheme: light; }
+:root[data-look="dark"] { color-scheme: dark; }
 
 * { box-sizing: border-box; }
 html, body, #main { height: 100%; margin: 0; }
@@ -63,7 +50,7 @@ button { cursor: pointer; }
 }
 .top .rest { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; min-width: 0; }
 .top .search { flex: 1 1 14rem; max-width: 27.5rem; }
-.top .actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-left: auto; }
+.top .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .6rem; margin-left: auto; }
 .side { grid-area: 2 / 1; background: var(--side); border-right: 1px solid var(--line); overflow: auto; padding: .5rem; min-width: 12rem; }
 /* Its right edge, which the user drags. Mostly beside it, not over its scroll bar. */
 .edge { grid-area: 2 / 1; justify-self: end; width: 1.5rem; margin-right: -1.25rem; z-index: 1; cursor: col-resize; touch-action: none; outline: none; }

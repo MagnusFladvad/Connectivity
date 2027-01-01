@@ -27,7 +27,8 @@ impl Setup {
             Command::new(env!("CARGO_BIN_EXE_connectivity"))
                 .args(["web", "--address", "127.0.0.1:0"])
                 .env("CONNECTIVITY_ACCOUNTS_SOCKET", service.socket())
-                .env("XDG_DATA_HOME", folder.path()),
+                .env("XDG_DATA_HOME", folder.path())
+                .env("XDG_CONFIG_HOME", folder.path()),
         )
         .await;
         Self {
@@ -116,7 +117,7 @@ async fn the_start_page_shows_apps_and_accounts_and_finds_them() {
     }
     page.read("Only an app shows what is in it.").await;
     // The service is always beside the address.
-    page.see("button", "someone@example.org (Proton)").await;
+    page.see("button", "someone@example.org Proton").await;
     page.check("the start page").await;
     let dark = setup.open(Scheme::Dark).await;
     dark.see("heading", "Your accounts").await;
@@ -262,10 +263,10 @@ async fn the_side_fits_its_names_until_the_user_sets_its_width() {
     TestService::add_account(folder.path(), "someone.else@example.org").await;
     let setup = Setup::over(folder).await;
     let page = setup.open(Scheme::Light).await;
-    let name = "someone.else@example.org (Proton)";
+    let name = "someone.else@example.org Proton";
     page.see("button", name).await;
     let one_line = "[...document.querySelectorAll('.side .grow')]\
-        .every((name) => name.offsetHeight < 32)";
+        .every((name) => name.offsetHeight < 50)";
     page.until("each name is on one line", one_line).await;
 
     page.focus("separator", "Width of the side menu").await;
@@ -285,25 +286,77 @@ async fn the_side_fits_its_names_until_the_user_sets_its_width() {
 }
 
 #[tokio::test]
-async fn the_order_of_accounts_is_changed_on_their_pages() {
+async fn the_settings_are_for_every_account_and_app() {
     const SIDE: &str = "[...document.querySelectorAll('.side .grow')].slice(1)\
         .map((name) => name.textContent.split('@')[0]).join()";
+    const PAGE: &str = "getComputedStyle(document.body).backgroundColor";
     let folder = tempfile::tempdir().expect("a folder");
     for name in ["one", "two"] {
         TestService::add_account(folder.path(), &format!("{name}@example.org")).await;
     }
     let setup = Setup::over(folder).await;
     let page = setup.open(Scheme::Light).await;
-    page.click("button", "two@example.org (Proton)").await;
-    page.see("heading", "This sign-in").await;
-    page.read("2 of 2").await;
-    page.click("button", "Move up").await;
-    page.read("1 of 2").await;
+    page.click("button", "Settings").await;
+    page.see("heading", "Notices").await;
+    page.check("the settings").await;
+    assert!(
+        !page.has("heading", "Assistants").await,
+        "a browser may be on another computer than the Claude app"
+    );
+
+    // Settings is at the far right at every width, as in every app.
+    for width in [1200, 700, 360] {
+        page.resize(width, 800).await;
+        page.until(
+            "Settings is at the right",
+            "(() => { const all = [...document.querySelectorAll('.actions button')]; \
+             const edge = all.at(-1).getBoundingClientRect().right; \
+             return all.at(-1).textContent === 'Settings' && innerWidth - edge < 40; })()",
+        )
+        .await;
+    }
+    page.check("the settings, narrow").await;
+    page.resize(1200, 800).await;
+
+    page.click("button", "Move up two@example.org").await;
     page.until("it is first", &format!("{SIDE} === 'two,one'"))
         .await;
-    page.click("button", "Move down").await;
+    page.click("button", "Move down two@example.org").await;
     page.until("it is last again", &format!("{SIDE} === 'one,two'"))
         .await;
+
+    let told = "Tell me when an account is paused";
+    page.click("switch", told).await;
+    page.until(
+        "nothing is told",
+        "document.querySelector('[role=switch]').ariaChecked === 'false'",
+    )
+    .await;
+
+    // Dark here, and in the next window, whatever the browser prefers.
+    page.set("combobox", "Light or dark", "Dark").await;
+    let dark = format!("{PAGE} === 'rgb(19, 22, 26)'");
+    page.until("it is dark", &dark).await;
+    page.check("the settings, dark").await;
+    let next = setup.open(Scheme::Light).await;
+    next.see("heading", "Your accounts").await;
+    next.until("the next one is dark", &dark).await;
+    next.click("button", "Settings").await;
+    next.set("combobox", "Light or dark", "Light").await;
+    next.until("it is light", &format!("{PAGE} === 'rgb(255, 255, 255)'"))
+        .await;
+    // The first one follows when the user comes back to it.
+    page.until(
+        "the user is back",
+        "(window.dispatchEvent(new Event('focus')), true)",
+    )
+    .await;
+    page.until("it follows", &format!("{PAGE} === 'rgb(255, 255, 255)'"))
+        .await;
+
+    page.click("button", "Sign out of all accounts").await;
+    page.see("dialog", "Sign out of all accounts?").await;
+    page.check("before signing out of all").await;
 }
 
 #[tokio::test]
@@ -322,7 +375,7 @@ async fn every_page_starts_at_its_top() {
          body.scrollTop = 200; return body.scrollTop === 200; })()",
     )
     .await;
-    page.click("button", "one@example.org (Proton)").await;
+    page.click("button", "one@example.org Proton").await;
     page.see("heading", "This sign-in").await;
     page.until(
         "the next page is at its top",

@@ -4,6 +4,7 @@ pub mod files;
 
 use dioxus_desktop::{Config, LogicalSize, WindowBuilder};
 
+use crate::look::Look;
 use crate::{Platform, Program, theme};
 
 /// Shows the app in a window until it's closed, then ends the process. Call it
@@ -17,9 +18,10 @@ pub fn run(program: &Program) -> ! {
         .with_inner_size(LogicalSize::new(1200.0, 760.0))
         .with_min_inner_size(LogicalSize::new(360.0, 400.0));
     let index = format!(
-        "<!DOCTYPE html><html lang=\"en\"><head><title>{}</title><meta charset=\"utf-8\">\
+        "<!DOCTYPE html><html lang=\"en\"{}><head><title>{}</title><meta charset=\"utf-8\">\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
          <style>{}</style></head><body><div id=\"main\"></div></body></html>",
+        Look::read().attribute(),
         program.title,
         theme::CSS,
     );

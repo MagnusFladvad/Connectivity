@@ -9,13 +9,14 @@ use account_guard::State;
 use accounts_client::{
     AccountId, AccountInfo, Accounts, App, Failure, Service, SignInState, Typed,
 };
+use app_ui::look::Look;
 use app_ui::web::{Options, Web};
 use clap::{Parser, Subcommand, ValueEnum};
 use connectivity::mcp::AccountTools;
-use connectivity::{Hub, Server, setup, ui, words};
+use connectivity::{Hub, Server, claude, setup, ui, words};
 
 /// How often to ask our own service how a sign-in goes.
-const LOOK: Duration = Duration::from_millis(500);
+const PAUSE: Duration = Duration::from_millis(500);
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
@@ -39,6 +40,24 @@ impl Arguments {
 enum Switch {
     On,
     Off,
+}
+
+/// What the apps look like.
+#[derive(Clone, Copy, ValueEnum)]
+enum LookName {
+    Automatic,
+    Light,
+    Dark,
+}
+
+impl From<LookName> for Look {
+    fn from(name: LookName) -> Self {
+        match name {
+            LookName::Automatic => Self::Automatic,
+            LookName::Light => Self::Light,
+            LookName::Dark => Self::Dark,
+        }
+    }
 }
 
 /// An app, by name.
@@ -143,6 +162,16 @@ enum Command {
         /// Whether to
         told: Switch,
     },
+    /// Make every app light or dark, or as the computer is
+    Look {
+        /// The look
+        look: LookName,
+    },
+    /// Let the Claude app on this computer use the apps, or not
+    Claude {
+        /// Whether it may
+        allowed: Switch,
+    },
     /// Show Connectivity in a browser, for a server or another device
     Web {
         /// Where to listen
@@ -173,6 +202,15 @@ pub async fn run(arguments: Arguments) -> Outcome {
         Command::Service => return service().await,
         Command::Mcp => return Ok(app_mcp::serve(&AccountTools).await?),
         Command::Web { address, public } => return web(address, public).await,
+        Command::Look { look } => return Ok(Look::from(look).keep()?),
+        Command::Claude { allowed } => {
+            match allowed {
+                Switch::On => claude::add()?,
+                Switch::Off => claude::remove()?,
+            }
+            println!("{}", claude::state().text());
+            return Ok(());
+        }
         Command::PackageFiles { folder } => return Ok(connectivity::ENTRY.write(&folder)?),
         _ => {}
     }
@@ -241,7 +279,12 @@ pub async fn run(arguments: Arguments) -> Outcome {
             accounts.set_notify(&find(&account).await?.id, on).await?;
         }
         // Done above, without the service.
-        Command::Service | Command::Mcp | Command::Web { .. } | Command::PackageFiles { .. } => {}
+        Command::Service
+        | Command::Mcp
+        | Command::Web { .. }
+        | Command::Look { .. }
+        | Command::Claude { .. }
+        | Command::PackageFiles { .. } => {}
     }
     Ok(())
 }
@@ -328,7 +371,7 @@ async fn sign_in(accounts: &Accounts, service: Service, no_open: bool) -> Outcom
             SignInState::Done(id) => return signed_in(accounts, &id).await,
             SignInState::Failed(reason) => return Err(reason.into()),
             // Only a sign-in with the password asks for more.
-            _ => tokio::time::sleep(LOOK).await,
+            _ => tokio::time::sleep(PAUSE).await,
         }
     }
 }
@@ -368,7 +411,7 @@ async fn sign_in_with_password(accounts: &Accounts, service: Service) -> Outcome
     loop {
         let answer = match accounts.sign_in_state(&id).await? {
             SignInState::Waiting => {
-                tokio::time::sleep(LOOK).await;
+                tokio::time::sleep(PAUSE).await;
                 continue;
             }
             SignInState::HumanCheck { url } => {

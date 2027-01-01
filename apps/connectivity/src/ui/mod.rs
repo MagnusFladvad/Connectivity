@@ -9,6 +9,7 @@ mod account;
 mod home;
 mod password;
 mod questions;
+mod settings;
 mod sign_in;
 
 use account_guard::State;
@@ -19,9 +20,12 @@ use app_ui::parts::{
 };
 use dioxus::prelude::*;
 
+use crate::claude;
+
 use self::account::AccountPage;
 use self::home::Home;
 use self::questions::{Question, Questions};
+use self::settings::SettingsPage;
 use self::sign_in::SignIn;
 
 /// The app, for a window or a browser.
@@ -40,6 +44,8 @@ enum Page {
     /// Signing in to an account, at a service and in one way; to one that is
     /// there already, if named.
     SignIn(Option<AccountId>, Service, Way),
+    /// What is the same for every account.
+    Settings,
 }
 
 impl Page {
@@ -68,6 +74,8 @@ struct Shared {
     problem: Signal<Option<String>>,
     /// What went well last, for screen readers.
     said: Signal<String>,
+    /// Whether the Claude app may use the apps.
+    claude: Signal<claude::State>,
 }
 
 impl Shared {
@@ -93,6 +101,17 @@ impl Shared {
                 Err(failure) => self.problem.set(Some(failure.to_string())),
             }
         });
+    }
+
+    /// Shows how something on this computer went.
+    fn done(mut self, text: &str, result: std::io::Result<()>) {
+        match result {
+            Ok(()) => {
+                self.problem.set(None);
+                self.said.set(text.to_owned());
+            }
+            Err(error) => self.problem.set(Some(error.to_string())),
+        }
     }
 
     fn account(self, id: &AccountId) -> Option<AccountInfo> {
@@ -152,6 +171,7 @@ fn Root() -> Element {
         question: Signal::new_in_scope(None, ScopeId::ROOT),
         problem: Signal::new_in_scope(None, ScopeId::ROOT),
         said: Signal::new_in_scope(String::new(), ScopeId::ROOT),
+        claude: Signal::new_in_scope(claude::state(), ScopeId::ROOT),
     });
     use_future(move || follow(shared));
     let mut wanted = use_signal(String::new);
@@ -182,6 +202,11 @@ fn Root() -> Element {
                 }
             }
         }
+        Button {
+            label: "Settings",
+            icon: Icon::Settings,
+            onclick: move |()| shared.go(Page::Settings),
+        }
     };
     let side = rsx! {
         ul {
@@ -197,7 +222,8 @@ fn Root() -> Element {
                 for account in accounts.iter().cloned() {
                     SideEntry {
                         key: "{account.id}",
-                        label: account.title(),
+                        label: account.name.clone(),
+                        service: about(&account),
                         icon: if account.state == State::Active { Icon::Person } else { Icon::Warning },
                         current: page == Page::Account(account.id.clone()),
                         onclick: move |()| shared.go(Page::Account(account.id.clone())),
@@ -239,11 +265,24 @@ fn Root() -> Element {
                 Page::Account(id) => rsx! {
                     AccountPage { key: "{id}", id }
                 },
+                Page::Settings => rsx! {
+                    SettingsPage {}
+                },
                 Page::SignIn(again, service, way) => rsx! {
                     SignIn { key: "{again:?} {service:?} {way:?}", again, service, way }
                 },
             }
         }
+    }
+}
+
+/// What goes under an account's name at the side.
+fn about(account: &AccountInfo) -> String {
+    let about = account.subtitle();
+    if account.state == State::Active {
+        about
+    } else {
+        format!("{about}. Stopped")
     }
 }
 
