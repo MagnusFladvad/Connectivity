@@ -57,6 +57,8 @@ Other programs get a place in memory from which they read the file. It has a nam
 
 ## Four ways to use it
 
+The terminal and the browser are [going away](architecture.md#how-an-app-is-used). The window and the assistant stay.
+
 | Way | How |
 | --- | --- |
 | Window | Open Connectivity Drive from the application launcher |

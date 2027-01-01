@@ -30,6 +30,8 @@ From the code, a program could also read what Drive stores, read the key of an a
 | 7 | **Password to delete for good or share outside** | A tricked assistant or a script doing lasting damage | Reading |
 | 8 | **Warning before a file leaves the app** | Exposing a file by accident | Programs reading the file afterwards |
 
+3 and 6 are no longer needed once the commands and the web pages [are gone](architecture.md#how-an-app-is-used).
+
 2 to 7 can only be trusted if Accounts answers nobody but the real apps ([below](#an-addition-to-kwallet)). Otherwise a program can go around the question and ask the service directly.
 
 Turning a protection off must itself ask for the password. Otherwise malicious code would do that first.
