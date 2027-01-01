@@ -342,15 +342,25 @@ iCloud Notes and Microsoft OneNote. Proton has no such service.
 
 Proton Drive, iCloud Drive and OneDrive.
 
+The pictures come from the clickable sketch, in the design that all apps will share. The app itself does not have that design yet.
+
 ### Files and folders
 
 No account comes before the others. A press on a file opens it in the user's own program for it. The row says when it is on its way, and when it is on this computer. The copy is deleted when the program closes.
 
-New files are added with "Upload". Files and folders are dragged between Drive and the file explorer in both directions, or cut, copied and pasted. Dragging moves, and Ctrl copies. Drive says so at the pointer while something is dragged. The web page also has "Download", because a browser can't open files in the user's own programs.
+New files are added with "Upload", or by dragging them in. The web page also has "Download", because a browser can't open files in the user's own programs.
 
 ![Files and folders, light](light/drive-1-files.png)
 
 ![Files and folders, dark](dark/drive-1-files.png)
+
+### Drive next to a file explorer
+
+Files and folders are dragged between Drive and the file explorer in both directions, or cut, copied and pasted. Dragging moves, and Ctrl copies. Drive says so while something is dragged. When a name is taken, the app asks what to do. The file explorer in the pictures is a made-up one, not a part of Drive.
+
+![Drive next to a file explorer, light](light/drive-5-file-explorer.png)
+
+![Drive next to a file explorer, dark](dark/drive-5-file-explorer.png)
 
 ### Sharing
 
@@ -361,6 +371,8 @@ It opens over the list. It leaves out what the account's service does not have.
 ![Sharing, dark](dark/drive-2-sharing.png)
 
 ### Versions, trash and computers
+
+Also transfers, which can be paused, cancelled and tried again.
 
 ![Versions, trash and computers, light](light/drive-3-versions-trash.png)
 
