@@ -133,4 +133,4 @@ cargo run -- onedrive
 cargo run -- google 0
 ```
 
-The number is the one in Google's address, `/u/0/`, for the account. What was found is in the [iCloud](apis/icloud.md), [Microsoft](apis/microsoft.md) and [Gmail](apis/gmail.md) notes.
+The number is the one in Google's address, `/u/0/`, for the account. What was found is in the [iCloud](apis/icloud.md), [Microsoft](apis/microsoft.md) and [Google](apis/google.md) notes.

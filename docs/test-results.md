@@ -10,6 +10,9 @@ Proton showed no sign of a block or a limit in any of these runs.
 
 | Commit | What | Result |
 | --- | --- | --- |
+| `ed67a42` | iCloud, OneDrive and Google with the login in Brave: `tests/web-login-probe` | **Google: let in.** Calendar's and Drive's pages, and all calendars as a zip file ([Google](apis/google.md)). Drive's list is refused without the page's own key. **iCloud and OneDrive could not run:** Brave was signed out of both |
+| `4c39a7f` | Connectivity: `a_sign_in_waits_for_approval_and_can_be_given_up`, on the second test account | 1 of 1, in 12 s |
+| `4c39a7f` | Connectivity's window on a screen that nobody sees, at 1200, 420 and 1200 pixels, light and dark | The side menu reaches the bottom and its width can be dragged, every page scrolls to its end, and nothing runs out of its card. **Two faults:** the search field's hint is cut off at 420 pixels, and the side gets 20 pixels wider when an account is selected, because its name turns bold. Not tried: a real mouse |
 | `a8ba523` | Calendar: an alert in the real window, on the second test account, on a screen that nobody sees | Passed. The notice came once, 5 s after it was due, with the event's name and time. An event without an alert gave none. It went to a stand-in for the desktop, so how KDE shows it was not seen |
 | `63aace1` | Calendar: the published package (r28) as installed on a person's computer, without opening it | No files missing. The entry for the app menu is valid, and its program and icon are there |
 | `c31225e` | Drive's window after the correction, wide, 420 pixels and wide again | The side menu reaches the bottom on All files and Settings |
