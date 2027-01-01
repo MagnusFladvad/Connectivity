@@ -1,5 +1,6 @@
 //! The parts pages are made of.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use dioxus::prelude::*;
@@ -19,6 +20,7 @@ pub enum Icon {
     Computer,
     Copy,
     Details,
+    Dots,
     Download,
     Edit,
     External,
@@ -32,6 +34,7 @@ pub enum Icon {
     More,
     Move,
     Next,
+    OnComputer,
     Pause,
     Person,
     Play,
@@ -59,6 +62,7 @@ impl Icon {
         Self::Computer,
         Self::Copy,
         Self::Details,
+        Self::Dots,
         Self::Download,
         Self::Edit,
         Self::External,
@@ -72,6 +76,7 @@ impl Icon {
         Self::More,
         Self::Move,
         Self::Next,
+        Self::OnComputer,
         Self::Pause,
         Self::Person,
         Self::Play,
@@ -99,6 +104,7 @@ impl Icon {
             Self::Computer => "M4 5h16v11H4zM9 20h6M12 16v4",
             Self::Copy => "M9 9h11v11H9zM15 9V4H4v11h5",
             Self::Details => "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 7.6v.1",
+            Self::Dots => "M12 5h.01M12 12h.01M12 19h.01",
             Self::Download => "M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14",
             Self::Edit => "M4 20l1-4L16 5l3 3L8 19zM14 7l3 3",
             Self::External => "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
@@ -112,6 +118,7 @@ impl Icon {
             Self::More => "M6 9.5l6 6 6-6",
             Self::Move => "M4 12h15M13.5 6.5L19 12l-5.5 5.5",
             Self::Next => "M9 5l7 7-7 7",
+            Self::OnComputer => "M4 5h16v11H4zM2 20h20M9 10.5l2 2 4-4",
             Self::Pause => "M8 5v14M16 5v14",
             Self::Person => "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4.5 20a7.5 7.5 0 0 1 15 0",
             Self::Play => "M8 5l11 7-11 7z",
@@ -182,6 +189,11 @@ impl Look {
 #[derive(Clone, Copy)]
 struct LastUsed(Signal<Option<Rc<MountedData>>>);
 
+/// Whether a field in a question takes the focus. The question then leaves it
+/// alone: taking it late would lose what the user types.
+#[derive(Clone, Default)]
+struct FieldTakesFocus(Rc<Cell<bool>>);
+
 /// A button.
 #[component]
 pub fn Button(
@@ -206,6 +218,9 @@ pub fn Button(
     /// can say why.
     #[props(default)]
     disabled: bool,
+    /// Whether what it opens is open, for a button that opens a list.
+    #[props(default)]
+    expanded: Option<bool>,
     /// More about it, as a tooltip and for screen readers.
     #[props(default)]
     hint: Option<String>,
@@ -224,6 +239,7 @@ pub fn Button(
             title,
             "aria-label": name,
             "aria-disabled": if disabled { "true" },
+            "aria-expanded": expanded.map(|is| if is { "true" } else { "false" }),
             onmounted: move |event| itself.set(Some(event.data())),
             onclick: move |event| {
                 event.stop_propagation();
@@ -245,9 +261,8 @@ pub fn Button(
     }
 }
 
-/// Opens a link that was clicked. A window asks the desktop for that itself:
-/// Dioxus looks for the browser in its own way, which didn't find it on a real
-/// desktop. A browser follows the link.
+/// Opens a link that was clicked. A window asks the desktop for that, the same
+/// way as for a file. In a browser, the browser follows the link.
 fn follow(event: &MouseEvent, href: &str) {
     let is_page = ["https://", "http://", "mailto:"]
         .iter()
@@ -526,6 +541,11 @@ pub fn TextField(
     let id = control_id(&label);
     let error_id = format!("{id}-error");
     let hint_id = format!("{id}-hint");
+    use_hook(|| {
+        if let Some(takes) = try_consume_context::<FieldTakesFocus>().filter(|_| focus) {
+            takes.0.set(true);
+        }
+    });
     rsx! {
         div { class: "field",
             label { r#for: "{id}", "{label}" }
@@ -700,6 +720,9 @@ pub fn SideEntry(
     /// A number after it.
     #[props(default)]
     count: Option<usize>,
+    /// Under the name of an account: which service it is.
+    #[props(default)]
+    service: Option<String>,
 ) -> Element {
     rsx! {
         li {
@@ -710,7 +733,13 @@ pub fn SideEntry(
                 if let Some(icon) = icon {
                     Picture { icon }
                 }
-                span { class: "grow", "{label}" }
+                span { class: "grow",
+                    "{label}"
+                    if let Some(service) = service {
+                        " "
+                        span { class: "service", "{service}" }
+                    }
+                }
                 if let Some(count) = count {
                     strong { "{count}" }
                 }
@@ -790,6 +819,7 @@ pub fn Dialog(
     children: Element,
 ) -> Element {
     let last_used = try_consume_context::<LastUsed>();
+    let field = use_context_provider(FieldTakesFocus::default);
     use_drop(move || {
         if let Some(button) = last_used.and_then(|last| last.0.peek().clone()) {
             dioxus::core::spawn_forever(async move {
@@ -805,8 +835,13 @@ pub fn Dialog(
                 "aria-modal": "true",
                 "aria-label": "{title}",
                 tabindex: "-1",
-                onmounted: move |event| async move {
-                    let _ = event.set_focus(true).await;
+                onmounted: move |event| {
+                    let leaves_it = field.0.get();
+                    async move {
+                        if !leaves_it {
+                            let _ = event.set_focus(true).await;
+                        }
+                    }
                 },
                 onkeydown: move |event| {
                     if event.key() == Key::Escape {

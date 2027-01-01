@@ -10,14 +10,16 @@ Google is in Mail only, as Gmail. Its calendar, contacts, tasks, notes, files an
 
 Every app can hold several accounts for each service. The sketches use two for each.
 
-- **See:** each app opens with everything from all accounts together. The sidebar lists every account, and a menu above the list narrows it to one. Drive opens the default account instead, because folders from different accounts do not mix well. It has combined views for recent, shared and deleted files.
+- **See:** each app opens with everything from all accounts together. The sidebar lists every account, and a menu above the list narrows it to one. Drive opens a list of the accounts instead, because folders from different accounts do not mix well. It has combined views for recent, shared and deleted files.
 - **Tell apart:** each item carries its account's name and service, such as "jo@example.org (Proton)", or "Work (Proton)" once the user has named it. The user can change the name in Connectivity.
-- **Create:** a new message, event, contact, task, note, upload or album shows which account it goes to, and the user can change it. Connectivity holds the default for each app. A reply uses the address that received the mail.
+- **Create:** a new message, event, contact, task, note, upload or album is made in a pop-up that shows which account it goes to, and the user can change it there. There is no default account to set up. A reply uses the address that received the mail.
 - **Move:** something can be copied or moved to another account. The app first says what would be lost, because the services differ.
 - **Settings:** they belong to one account at a time.
 - **Problems:** when one account fails, the others keep working.
 
 ## Options differ between services
+
+The apps are made without knowing which services will be connected. For every feature, ask if any account could have it. If not, it belongs to the service, and the app shows it only for accounts that have it.
 
 - A menu or panel shows only the options that the item's own account has. When items from several accounts are selected, it shows only what all of them have.
 - The sketches named "for each service" put the options of the services next to each other. They are an overview for building the apps, not views in the apps.
@@ -73,6 +75,8 @@ One sign-in with the password covers every app the service has something for. Pr
 
 ### One account
 
+The name, the place in the list and the combined views are set here. Every app lists the accounts in that order.
+
 ![One account, light](light/connectivity-3-account.png)
 
 ![One account, dark](dark/connectivity-3-account.png)
@@ -97,12 +101,6 @@ For iCloud, Google and Microsoft, Connectivity uses the login that is already in
 ![Use a login from your browser, light](light/connectivity-5-browser-login.png)
 
 ![Use a login from your browser, dark](dark/connectivity-5-browser-login.png)
-
-### Default account for each app
-
-![Default account for each app, light](light/connectivity-6-default-accounts.png)
-
-![Default account for each app, dark](dark/connectivity-6-default-accounts.png)
 
 ### Account protection
 
@@ -299,21 +297,27 @@ Proton Drive, iCloud Drive and OneDrive.
 
 ### Files and folders
 
+No account comes before the others. A press on a file opens it in the user's own program for it. The row says when it is on its way, and when it is on this computer. The copy is deleted when the program closes.
+
+New files are added with "Upload", or by dragging them into the window. The web page also has "Download", because a browser can't open files in the user's own programs.
+
 ![Files and folders, light](light/drive-1-files.png)
 
 ![Files and folders, dark](dark/drive-1-files.png)
 
 ### Sharing
 
+It opens over the list. It leaves out what the account's service does not have.
+
 ![Sharing, light](light/drive-2-sharing.png)
 
 ![Sharing, dark](dark/drive-2-sharing.png)
 
-### Versions, trash, computers and import
+### Versions, trash and computers
 
-![Versions, trash, computers and import, light](light/drive-3-versions-trash.png)
+![Versions, trash and computers, light](light/drive-3-versions-trash.png)
 
-![Versions, trash, computers and import, dark](dark/drive-3-versions-trash.png)
+![Versions, trash and computers, dark](dark/drive-3-versions-trash.png)
 
 ### Drive options for each service
 
@@ -371,4 +375,4 @@ iCloud Find Devices, and Find my device in a Microsoft account. Proton has no su
 - Which items have a web address of their own in each service. This is not checked yet.
 - Which map Find uses.
 - Which answers from each service mean that an account is about to be blocked, and how many it takes to pause it.
-- How the apps connect to the rest of KDE, such as Drive files in Dolphin.
+- How the apps connect to the rest of KDE. Drive files in Dolphin are on the [nice-to-have list](../nice-to-have.md#accounts-as-folders-in-the-file-explorer).

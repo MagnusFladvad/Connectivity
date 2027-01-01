@@ -229,7 +229,6 @@ async fn manage(hub: &Arc<Hub>, mut client: Client, request: Request) -> io::Res
         Request::SetNotify { account, on } => {
             reply(client, hub.edit(&account, |record| record.notify = on)).await
         }
-        Request::SetDefault { app, account } => reply(client, hub.set_default(app, &account)).await,
         Request::Pause(account) => reply(client, hub.pause(&account)).await,
         Request::Resume(account) => reply(client, hub.resume(&account).await).await,
         Request::History(account) => reply(client, hub.history(&account)).await,

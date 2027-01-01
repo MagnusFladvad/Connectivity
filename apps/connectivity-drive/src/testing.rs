@@ -1,9 +1,12 @@
 //! Made-up items for the unit tests, and for looking at the layout.
 
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::UNIX_EPOCH;
+
 use account_guard::State;
 use accounts_client::{AccountId, AccountInfo, Profile, Service, Way};
 
-use tokio::io::{AsyncWrite, AsyncWriteExt};
+use tokio::io::{AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 use crate::{
     Access, Computer, Content, DriveService, Each, Invitation, Invite, Item, ItemId, Kind,
@@ -44,20 +47,48 @@ pub(crate) fn account(name: &str) -> AccountInfo {
         in_combined: true,
         ways: Way::ALL.to_vec(),
         apps: Vec::new(),
-        default_for: Vec::new(),
         notify: true,
+        default_for: [],
     }
 }
 
 /// An account's files as the pages show them, all made up, to look at the
 /// layout. It says nothing about how a service answers: only the real one
-/// can (`docs/testing.md`). Nothing can be changed in it.
-pub(crate) struct Samples;
+/// can (`docs/testing.md`). Only files and folders can be added to it, and what
+/// was added can be deleted.
+#[derive(Default)]
+pub(crate) struct Samples {
+    pub(crate) added: Mutex<Vec<(Item, Vec<u8>)>>,
+    /// What was taken out of the trash, or deleted for good.
+    pub(crate) left_trash: Mutex<Vec<ItemId>>,
+    /// While every name is read.
+    pub(crate) reading: std::sync::atomic::AtomicBool,
+}
 
-const LONG: &str = "Minutes of the annual general meeting of the neighbourhood association, \
+pub(crate) const LONG: &str = "Minutes of the annual general meeting of the neighbourhood association, \
     second draft with comments (final).odt";
 
 impl Samples {
+    fn added(&self) -> MutexGuard<'_, Vec<(Item, Vec<u8>)>> {
+        self.added.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn left_trash(&self) -> MutexGuard<'_, Vec<ItemId>> {
+        self.left_trash
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn add(&self, folder: &ItemId, name: &str, kind: Kind, content: Vec<u8>, changed: i64) -> Item {
+        let mut one = item(name, kind);
+        one.id = ItemId::new("added", &self.added().len().to_string());
+        one.parent = Some(folder.clone());
+        one.size = (kind == Kind::File).then_some(content.len() as u64);
+        one.changed = changed;
+        self.added().push((one.clone(), content));
+        one
+    }
+
     fn items() -> Vec<Item> {
         let mut items = vec![
             item("Documents", Kind::Folder),
@@ -66,6 +97,8 @@ impl Samples {
             item("budget.ods", Kind::File),
             item(&format!("{}.tar.gz", "a1b2c3d4e5f6".repeat(6)), Kind::File),
             item("notes.txt", Kind::File),
+            item("q", Kind::File),
+            item("i", Kind::Folder),
             item("Plans", Kind::Document),
         ];
         items.extend((1..=30).map(|n| item(&format!("IMG_{n:04}.jpg"), Kind::File)));
@@ -73,12 +106,15 @@ impl Samples {
             one.changed = 1_760_000_000 - at * 86_400;
             one.touched = one.changed;
             one.created = one.changed;
-            one.size = one.size.map(|_| 1_234_567);
+            one.size = one.size.map(|_| SIZE);
             one.shared = at % 3 == 1;
         }
         items
     }
 }
+
+/// The size of every made-up file.
+const SIZE: u64 = 1_234_567;
 
 const NOT_HERE: Problem = Problem::Gone;
 
@@ -93,11 +129,23 @@ impl DriveService for Samples {
             top.parent = None;
             return Ok(top);
         }
-        let found = Self::items().into_iter().find(|one| one.id == *id);
-        found.ok_or(NOT_HERE)
+        let added = self.added().iter().map(|(one, _)| one.clone()).collect();
+        let mut all = [added, Self::items()].concat().into_iter();
+        all.find(|one| one.id == *id).ok_or(NOT_HERE)
     }
-    async fn list(&self, _: &ItemId) -> Result<Vec<Item>, Problem> {
-        Ok(Self::items())
+    async fn list(&self, folder: &ItemId) -> Result<Vec<Item>, Problem> {
+        let mut items = if folder.scope == "added" {
+            Vec::new()
+        } else {
+            Self::items()
+        };
+        let added = self.added();
+        let here = added.iter().map(|(one, _)| one);
+        items.extend(
+            here.filter(|one| one.parent.as_ref() == Some(folder))
+                .cloned(),
+        );
+        Ok(items)
     }
     async fn above(&self, id: &ItemId) -> Result<Vec<Item>, Problem> {
         if *id == self.top() {
@@ -105,8 +153,11 @@ impl DriveService for Samples {
         }
         Ok(vec![self.item(&self.top()).await?])
     }
-    async fn create_folder(&self, _: &ItemId, _: &str) -> Result<Item, Problem> {
-        Err(NOT_HERE)
+    async fn create_folder(&self, folder: &ItemId, name: &str) -> Result<Item, Problem> {
+        if name.contains('/') {
+            return Err(Problem::BadName);
+        }
+        Ok(self.add(folder, name, Kind::Folder, Vec::new(), 0))
     }
     async fn rename(&self, _: &ItemId, _: &str) -> Result<(), Problem> {
         Err(NOT_HERE)
@@ -117,36 +168,71 @@ impl DriveService for Samples {
     async fn copy_file(&self, _: &ItemId, _: &ItemId, _: &str) -> Result<Item, Problem> {
         Err(NOT_HERE)
     }
-    async fn trash(&self, _: &[ItemId]) -> Result<Each, Problem> {
-        Err(NOT_HERE)
+    async fn trash(&self, ids: &[ItemId]) -> Result<Each, Problem> {
+        self.added().retain(|(one, _)| !ids.contains(&one.id));
+        Ok(ids.iter().map(|id| (id.clone(), Ok(()))).collect())
     }
     async fn trashed(&self) -> Result<Vec<Item>, Problem> {
         let mut items = Self::items();
         for one in &mut items {
-            one.deleted = Some(one.changed);
+            // In another order than any the user can choose.
+            let later = match &*one.name {
+                "notes.txt" => 100,
+                "Pictures from the summer holiday" => 50,
+                _ => 0,
+            };
+            one.deleted = Some(one.changed + later * 86_400);
         }
+        let left = self.left_trash();
+        items.retain(|one| !left.contains(&one.id));
         Ok(items)
     }
-    async fn restore(&self, _: &[ItemId]) -> Result<Each, Problem> {
-        Err(NOT_HERE)
+    async fn restore(&self, ids: &[ItemId]) -> Result<Each, Problem> {
+        self.left_trash().extend_from_slice(ids);
+        Ok(ids.iter().map(|id| (id.clone(), Ok(()))).collect())
     }
-    async fn delete_forever(&self, _: &[ItemId]) -> Result<Each, Problem> {
-        Err(NOT_HERE)
+    async fn delete_forever(&self, ids: &[ItemId]) -> Result<Each, Problem> {
+        self.restore(ids).await
     }
-    async fn upload(&self, _: &ItemId, _: &str, _: Content) -> Result<Item, Problem> {
-        Err(NOT_HERE)
+    async fn upload(
+        &self,
+        folder: &ItemId,
+        name: &str,
+        mut content: Content,
+    ) -> Result<Item, Problem> {
+        if name.starts_with("refused") {
+            return Err(Problem::Full);
+        }
+        let mut bytes = Vec::new();
+        content.reader.read_to_end(&mut bytes).await?;
+        let changed = content.modified.duration_since(UNIX_EPOCH);
+        let changed = changed.map_or(0, |time| time.as_secs().cast_signed());
+        Ok(self.add(folder, name, Kind::File, bytes, changed))
     }
-    async fn upload_version(&self, _: &ItemId, _: Content) -> Result<(), Problem> {
-        Err(NOT_HERE)
+    async fn upload_version(&self, id: &ItemId, mut content: Content) -> Result<(), Problem> {
+        let mut bytes = Vec::new();
+        content.reader.read_to_end(&mut bytes).await?;
+        let mut added = self.added();
+        let found = added.iter_mut().find(|(one, _)| one.id == *id);
+        let (one, now) = found.ok_or(NOT_HERE)?;
+        one.size = Some(bytes.len() as u64);
+        *now = bytes;
+        Ok(())
     }
     async fn download(
         &self,
-        _: &ItemId,
+        id: &ItemId,
         _: Option<&str>,
         out: &mut (dyn AsyncWrite + Send + Unpin),
     ) -> Result<(), Problem> {
         let text = "A line of text that is long enough to need several lines. ".repeat(20);
         out.write_all(text.as_bytes()).await?;
+        // One that never ends, to see how far it is.
+        if id.item == LONG {
+            out.write_all(&vec![0; 400_000]).await?;
+            out.flush().await?;
+            std::future::pending::<()>().await;
+        }
         Ok(())
     }
     async fn thumbnail(&self, _: &ItemId) -> Result<Option<Vec<u8>>, Problem> {
@@ -221,8 +307,8 @@ impl DriveService for Samples {
     async fn remove_person(&self, _: &ItemId, _: &Person) -> Result<(), Problem> {
         Err(NOT_HERE)
     }
-    async fn set_link(&self, _: &ItemId, _: &LinkSettings) -> Result<PublicLink, Problem> {
-        Err(NOT_HERE)
+    async fn set_link(&self, id: &ItemId, _: &LinkSettings) -> Result<PublicLink, Problem> {
+        self.sharing(id).await?.link.ok_or(Problem::Gone)
     }
     async fn remove_link(&self, _: &ItemId) -> Result<(), Problem> {
         Err(NOT_HERE)
@@ -270,7 +356,15 @@ impl DriveService for Samples {
         Ok(Self::items())
     }
     async fn recent(&self) -> Result<Vec<Item>, Problem> {
+        let reading = std::sync::atomic::Ordering::Relaxed;
+        self.reading.store(true, reading);
+        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        self.reading.store(false, reading);
         Ok(Self::items())
+    }
+    fn names_read(&self) -> Option<usize> {
+        let reading = self.reading.load(std::sync::atomic::Ordering::Relaxed);
+        reading.then_some(206)
     }
     fn web_page(&self, _: &Item) -> Option<String> {
         Some("https://drive.example.org/".to_owned())

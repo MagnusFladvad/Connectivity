@@ -2,21 +2,24 @@
 //! windows have. The items are made up ([`Samples`]): this checks the layout,
 //! and nothing about a service.
 
+use std::os::unix::fs::PermissionsExt;
 use std::sync::Arc;
 
-use accounts_client::{Accounts, App};
+use accounts_client::{Accounts, App, Service};
 use app_testkit::{Page, Scheme};
 use app_ui::Platform;
 use app_ui::web::{Options, Web};
 use connectivity::TestService;
 
-use crate::testing::Samples;
-use crate::{Backend, Hub};
+use crate::opened::Opener;
+use crate::testing::{LONG, Samples};
+use crate::{Backend, Hub, Ready};
 
 struct Setup {
     link: String,
+    ready: Ready,
     _service: TestService,
-    _folder: tempfile::TempDir,
+    folder: tempfile::TempDir,
 }
 
 const ONE: &str = "LONGTESTACCOUNT@proton.example";
@@ -32,14 +35,23 @@ async fn start(platform: Platform) -> Setup {
     let accounts = Accounts::at(service.socket(), App::Drive);
     let hub = Hub::new(accounts, folder.path().join("drive"));
     for id in &ids {
-        hub.put(id, Arc::new(Samples));
+        hub.put(id, Arc::new(Samples::default()));
     }
     let options = Options {
         address: ([127, 0, 0, 1], 0).into(),
         public: None,
         key_file: folder.path().join("key"),
     };
-    let backend = Backend::with(hub);
+    let at = folder.path();
+    // A program for every file, until there is a file "close".
+    let program = at.join("program");
+    let script =
+        "#!/bin/sh\necho ready; while [ -d \"$2\" -a ! -e \"$2/close\" ]; do sleep .05; done";
+    std::fs::write(&program, script).expect("writes");
+    let may_run = std::fs::Permissions::from_mode(0o700);
+    std::fs::set_permissions(&program, may_run).expect("may run");
+    let backend = Backend::with(hub, Opener::at(at, Some(program)));
+    let ready = backend.ready().await.expect("is ready");
     let program = super::program(backend.clone()).with(platform);
     let web = Web::bind(program, &options, crate::web::routes(backend)).await;
     let web = web.expect("listens");
@@ -47,8 +59,9 @@ async fn start(platform: Platform) -> Setup {
     tokio::spawn(web.run());
     Setup {
         link,
+        ready,
         _service: service,
-        _folder: folder,
+        folder,
     }
 }
 
@@ -76,63 +89,84 @@ fn shown_as(name: &str) -> String {
     )
 }
 
+/// Opens the menu of a file, and uses an action in it.
+async fn choose(page: &Page, name: &str, action: &str) {
+    page.click("button", &format!("More for {name}")).await;
+    page.click("button", action).await;
+}
+
+async fn loaded(page: &Page) {
+    let loaded = "!document.querySelector('main').innerText.includes('Loading…')";
+    page.until("it is loaded", loaded).await;
+}
+
 async fn walk(platform: Platform, scheme: Scheme) {
     let setup = start(platform).await;
     let page = Page::open(&setup.link, scheme).await;
     let name = |name: &str| format!("{platform:?}-{name}").to_lowercase();
+    let service = Service::ALL[0].name();
 
-    page.see("button", "budget.ods").await;
-    look(&page, &name("files")).await;
-    page.click("button", "New").await;
-    page.see("button", "New folder").await;
-    look(&page, &name("new")).await;
-    page.press("Escape").await;
-    page.gone("button", "New folder").await;
+    // Every account is a folder on the first page, and none comes before.
+    page.see("heading", "All files").await;
+    page.read("1.5 GB of 5.0 GB").await;
+    look(&page, &name("all")).await;
+    page.click("button", &format!("{TWO}, {service}")).await;
+    page.see("heading", TWO).await;
+    page.see("button", "Computers").await;
+    look(&page, &name("folder")).await;
+
     page.click("button", "Grid").await;
     page.until("it is a grid", &shown_as("Grid")).await;
     look(&page, &name("grid")).await;
     page.click("button", "List").await;
     page.until("it is a list", &shown_as("List")).await;
-    page.click("button", "budget.ods").await;
-    page.see("button", "Next file").await;
-    look(&page, &name("file")).await;
-    page.click("button", "More").await;
-    page.see("button", "Move to folder").await;
-    look(&page, &name("more")).await;
-    page.click("button", "Move to folder").await;
-    page.see("dialog", "Move budget.ods").await;
-    look(&page, &name("move")).await;
-    page.press("Escape").await;
-    page.click("button", "Share").await;
-    page.see("heading", "Share budget.ods").await;
-    look(&page, &name("share")).await;
-    page.click("button", "Go back").await;
-    page.click("button", "Documents").await;
-    page.see("heading", "Documents").await;
-    look(&page, &name("folder")).await;
+    page.click("button", "Changed").await;
+    page.click("button", "Size").await;
+    page.click("button", "Name").await;
 
-    for entry in [
-        "Recent, all accounts",
-        "Shared, all accounts",
-        "Deleted, all accounts",
-        "Computers",
-        "Shared by me",
-        "Shared with me",
-        "Trash",
-        "Transfers",
-        "Settings",
+    page.click("button", "More for budget.ods").await;
+    page.see("button", "Version history").await;
+    look(&page, &name("menu")).await;
+    page.press("Escape").await;
+    page.gone("button", "Version history").await;
+    page.focused("More for budget.ods").await;
+    for (action, title) in [
+        ("Share", "Share budget.ods"),
+        ("Rename", "Rename"),
+        ("Move", "Move budget.ods"),
+        ("Copy", "Copy budget.ods"),
+        ("Version history", "Version history of budget.ods"),
+        ("Details", "budget.ods"),
     ] {
-        page.click("button", entry).await;
+        choose(&page, "budget.ods", action).await;
+        page.see("dialog", title).await;
         page.until(
-            "it is loaded",
-            "!document.querySelector('main').innerText.includes('Loading…')",
+            "it is there",
+            "!document.querySelector('.dialog').innerText.includes('…')",
         )
         .await;
-        look(&page, &name(&entry.replace([' ', ','], ""))).await;
+        look(&page, &name(&action.replace(' ', "").to_lowercase())).await;
+        page.press("Escape").await;
+        page.gone("dialog", title).await;
     }
-    page.click("button", TWO).await;
-    page.see("list", TWO).await;
-    look(&page, &name("otheraccount")).await;
+
+    page.click("checkbox", "Select budget.ods").await;
+    page.click("checkbox", "Select Documents").await;
+    page.read("2 selected").await;
+    look(&page, &name("several")).await;
+    page.click("button", "Clear").await;
+    page.click("button", "Computers").await;
+    page.see("heading", "Computers").await;
+    page.read("Synced").await;
+    look(&page, &name("computers")).await;
+    page.click("button", "All files").await;
+
+    for entry in ["Recent", "Shared", "Trash", "Transfers", "Settings"] {
+        page.click("button", entry).await;
+        page.see("heading", entry).await;
+        loaded(&page).await;
+        look(&page, &name(entry)).await;
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -143,4 +177,236 @@ async fn every_page_fits_its_window() {
 #[tokio::test(flavor = "multi_thread")]
 async fn every_page_of_the_window_fits_it() {
     walk(Platform::Desktop, Scheme::Dark).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_name_that_cant_be_used_is_told() {
+    let setup = start(Platform::Web).await;
+    let page = Page::open(&setup.link, Scheme::Light).await;
+    page.click("button", &format!("{ONE}, {}", Service::ALL[0].name()))
+        .await;
+    // A question that takes the focus from its field loses what is typed.
+    page.until(
+        "it is watched",
+        "document.addEventListener('focusin', (event) => {
+            window.taken ||= event.target.role === 'dialog';
+        }) || true",
+    )
+    .await;
+    page.click("button", "New folder").await;
+    page.write("textbox", "Name of the folder", "a/b").await;
+    page.press("Enter").await;
+    page.read("The name can't be empty or contain a slash.")
+        .await;
+    page.gone("dialog", "New folder").await;
+    page.until("the field kept the focus", "!window.taken")
+        .await;
+    look(&page, "bad-name").await;
+    page.click("button", "Close this message").await;
+    page.gone("button", "Close this message").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_notice_covers_no_button_of_a_question() {
+    let setup = start(Platform::Web).await;
+    let page = Page::open(&setup.link, Scheme::Light).await;
+    page.click("button", &format!("{ONE}, {}", Service::ALL[0].name()))
+        .await;
+    choose(&page, "budget.ods", "Share").await;
+    page.click("button", "Save link settings").await;
+    page.read("The link is changed.").await;
+    page.until(
+        "the buttons can be seen",
+        "(() => { const notice = document.querySelector('.notice').getBoundingClientRect();
+            const buttons = [...document.querySelectorAll('.dialog > .buttons button')];
+            buttons[0].scrollIntoView();
+            return buttons.length === 2 && buttons.every((button) => {
+                const place = button.getBoundingClientRect();
+                return place.top >= notice.bottom || place.bottom <= notice.top;
+            }); })()",
+    )
+    .await;
+    look(&page, "notice").await;
+    page.click("button", "Stop sharing").await;
+    page.see("dialog", "Stop sharing budget.ods?").await;
+}
+
+/// Waits until this is the first item.
+async fn first(page: &Page, name: &str) {
+    let first =
+        format!("document.querySelector('.item .name > :first-child')?.innerText === '{name}'");
+    page.until(&format!("{name} is first"), &first).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_newest_in_the_trash_come_first_until_the_user_sorts() {
+    let setup = start(Platform::Web).await;
+    let page = Page::open(&setup.link, Scheme::Light).await;
+    page.click("button", "Trash").await;
+    first(&page, "notes.txt").await;
+    page.click("button", "Name").await;
+    first(&page, "Documents").await;
+    page.click("button", "Deleted").await;
+    first(&page, "Pictures from the summer holiday").await;
+    // What is chosen here is for this page.
+    page.click("button", "Name").await;
+    page.click("button", "All files").await;
+    page.click("button", "Trash").await;
+    first(&page, "notes.txt").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_trash_gives_back_and_deletes_only_what_is_chosen() {
+    let setup = start(Platform::Web).await;
+    let page = Page::open(&setup.link, Scheme::Light).await;
+    // The trash shows both accounts, so each name is there twice.
+    let accounts = setup.ready.hub.accounts().await.expect("lists");
+    let second = setup.ready.hub.files(&accounts[1].id).await;
+    let second = second.expect("is there");
+    let all = second.trashed().await.expect("lists");
+    let ids: Vec<_> = all.iter().map(|item| item.id.clone()).collect();
+    second.restore(&ids).await.expect("empties");
+
+    page.click("button", "Trash").await;
+    page.see("heading", "Trash").await;
+    page.click("button", "More for q").await;
+    page.see("button", "Restore").await;
+    look(&page, "trash-menu").await;
+    page.click("button", "Restore").await;
+    page.read("q is back where it was.").await;
+    page.gone("button", "q").await;
+    for name in ["i", "budget.ods"] {
+        page.click("checkbox", &format!("Select {name}")).await;
+    }
+    page.read("2 selected").await;
+    page.click("button", "Delete forever").await;
+    page.see("dialog", "Delete 2 items forever?").await;
+    page.read("budget.ods").await;
+    look(&page, "delete-forever").await;
+    page.press("Escape").await;
+    page.see("button", "i").await;
+    page.click("button", "Delete forever").await;
+    page.see("dialog", "Delete 2 items forever?").await;
+    // The one on the page behind can't be used now.
+    page.click("button", "Delete forever").await;
+    page.gone("button", "i").await;
+    page.gone("button", "budget.ods").await;
+    page.see("button", "notes.txt").await;
+    let accounts = setup.ready.hub.accounts().await.expect("lists");
+    let first = setup.ready.hub.files(&accounts[0].id).await;
+    let left = first.expect("is there").trashed().await.expect("lists");
+    assert_eq!(left.len(), all.len() - 3);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_first_reading_of_every_name_tells_how_far_it_is() {
+    let setup = start(Platform::Web).await;
+    let page = Page::open(&setup.link, Scheme::Light).await;
+    page.read("1.5 GB of 5.0 GB").await;
+    page.click("button", "Recent").await;
+    page.read("412 names so far").await;
+    look(&page, "names-read").await;
+    page.see("heading", "Recent").await;
+    page.gone("status", "Loading…").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_tells_whether_it_is_on_this_computer() {
+    let setup = start(Platform::Desktop).await;
+    let page = Page::open(&setup.link, Scheme::Light).await;
+    page.click("button", &format!("{ONE}, {}", Service::ALL[0].name()))
+        .await;
+    page.click("button", "budget.ods").await;
+    page.read("On this computer").await;
+    page.click("button", LONG).await;
+    page.read("Downloading 32%").await;
+    look(&page, "local").await;
+    page.click("button", "Grid").await;
+    page.until("it is a grid", &shown_as("Grid")).await;
+    look(&page, "local-grid").await;
+    page.click("button", "List").await;
+    page.click("button", "Transfers 1").await;
+    page.read("It opens when it is ready.").await;
+    look(&page, "local-transfers").await;
+    page.click("button", &format!("Stop downloading {LONG}"))
+        .await;
+    page.read("Downloads and copies appear here while they run.")
+        .await;
+
+    // How it goes for the first file that is closed is said once.
+    let close = setup.folder.path().join("close");
+    std::fs::write(&close, "").expect("closes");
+    let closed = "budget.ods is closed, and its copy is deleted from this computer.";
+    page.read(closed).await;
+    look(&page, "local-closed").await;
+    page.click("button", "Recent").await;
+    page.click("button", "budget.ods").await;
+    page.until(
+        "it is closed too",
+        "document.querySelector('.item') && !document.querySelector('.local')",
+    )
+    .await;
+    assert!(!page.text().await.contains(closed));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn files_are_dragged_into_a_folder() {
+    let setup = start(Platform::Web).await;
+    let from = setup.folder.path().join("from");
+    std::fs::create_dir_all(from.join("Trip/Inner")).expect("makes");
+    for name in ["a b.txt", "Trip/b.txt", "Trip/Inner/c.txt", "d.txt"] {
+        std::fs::write(from.join(name), name).expect("writes");
+    }
+    let (file, trip, other) = (from.join("a b.txt"), from.join("Trip"), from.join("d.txt"));
+    let page = Page::open(&setup.link, Scheme::Light).await;
+    page.click("button", &format!("{TWO}, {}", Service::ALL[0].name()))
+        .await;
+    page.click("button", "Documents").await;
+    page.see("heading", "Documents").await;
+    page.see("link", "notes.txt").await;
+
+    let is_shown = "getComputedStyle(document.querySelector('.drop-here')).display === 'grid'";
+    page.drag(&[&file]).await;
+    page.until("it says where they go", is_shown).await;
+    page.read("Drop to upload to Documents").await;
+    look(&page, "drop").await;
+    page.drop_in(&[&file, &trip]).await;
+    page.until("it is over", &format!("!({is_shown})")).await;
+    page.see("link", "a b.txt").await;
+    page.click("button", "Trip").await;
+    page.see("link", "b.txt").await;
+    page.click("button", "Inner").await;
+    page.see("link", "c.txt").await;
+
+    // A question that is open takes none.
+    page.click("button", "New folder").await;
+    page.see("dialog", "New folder").await;
+    page.drop_in(&[&other]).await;
+    page.click("button", "Cancel").await;
+    page.gone("dialog", "New folder").await;
+
+    // Where no folder is shown, it asks for one. More can be added there.
+    page.click("button", "All files").await;
+    page.drop_in(&[&other]).await;
+    page.see("dialog", "Upload").await;
+    page.read("d.txt").await;
+    page.drop_in(&[&file]).await;
+    page.read("a b.txt").await;
+    look(&page, "drop-where").await;
+    page.click("button", "Start upload").await;
+    page.gone("dialog", "Upload").await;
+    page.click("button", &format!("{ONE}, {}", Service::ALL[0].name()))
+        .await;
+    page.see("link", "d.txt").await;
+    page.see("link", "a b.txt").await;
+
+    // Each went up once, and the one over the question nowhere.
+    let accounts = setup.ready.hub.accounts().await.expect("lists");
+    let mut count = 0;
+    for account in accounts {
+        let files = setup.ready.hub.files(&account.id).await.expect("is there");
+        let all = files.list(&files.top()).await.expect("lists");
+        count += all.iter().filter(|one| one.name == "d.txt").count();
+    }
+    assert_eq!(count, 1);
 }

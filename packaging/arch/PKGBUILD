@@ -80,6 +80,7 @@ package_connectivity() {
 
 package_connectivity-drive() {
   pkgdesc='Your cloud files, from the accounts in Connectivity'
-  depends+=('connectivity' 'xdg-utils')
+  # fuse3 shows an opened file to other programs, and tells when it is closed.
+  depends+=('connectivity' 'fuse3' 'xdg-utils')
   _package_app connectivity-drive
 }

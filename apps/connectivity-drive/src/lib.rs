@@ -4,13 +4,16 @@ mod backend;
 pub mod described;
 pub mod files;
 mod hub;
-mod index;
 pub mod mcp;
+pub mod opened;
 mod place;
 pub mod preview;
 mod problem;
 mod proton;
+mod readers;
+mod search;
 mod service;
+mod services;
 #[cfg(test)]
 mod testing;
 mod transfers;

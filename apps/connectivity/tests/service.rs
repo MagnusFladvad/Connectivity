@@ -56,7 +56,15 @@ async fn an_app_sees_the_account_it_may_use() {
     assert_eq!(listed[0].id, setup.id);
     assert_eq!(listed[0].email, ADDRESS);
     assert_eq!(listed[0].state, State::Active);
-    assert!(listed[0].is_default(App::Drive));
+}
+
+/// An update may replace the service before the apps, or while they are open.
+#[tokio::test]
+async fn an_app_from_before_an_update_can_read_an_account() {
+    let setup = Setup::new().await;
+    let listed = setup.as_app(App::Calendar).list().await.expect("lists");
+    let sent = serde_json::to_value(&listed[0]).expect("is JSON");
+    assert_eq!(sent["default_for"], serde_json::json!([]));
 }
 
 #[tokio::test]
@@ -299,7 +307,6 @@ async fn settings_are_kept_and_watched() {
     );
     accounts.set_combined(&id, false).await.expect("sets");
     accounts.set_notify(&id, false).await.expect("sets");
-    accounts.set_default(App::Drive, &id).await.expect("sets");
     assert!(accounts.set_name(&id, "   ").await.is_err());
     assert_eq!(
         accounts.set_order(&[]).await,

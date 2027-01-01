@@ -1,4 +1,4 @@
-//! The window, which is also the web page (docs/sketches, drive-1 to -4).
+//! The window, which is also the web page (docs/sketches, Drive).
 
 #![allow(
     unused_qualifications,
@@ -16,23 +16,28 @@ mod layout;
 mod listing;
 mod load;
 mod manage;
+mod menu;
 mod send;
 mod share;
+mod upload;
+
+use std::time::Duration;
 
 use account_guard::State;
 use accounts_client::{AccountId, AccountInfo, App, Service};
 use app_ui::parts::{
-    Announcement, Button, Card, Frame, Icon, LinkButton, Look, Menu, MenuEntry, Search, SideEntry,
-    Weight,
+    Button, Card, Frame, Icon, LinkButton, Look, Picture, Search, SideEntry, Weight,
 };
-use app_ui::{Platform, Program, use_platform};
+use app_ui::{Platform, Program, use_platform, words};
 use dioxus::prelude::*;
 
 use self::dialogs::{Dialogs, Question};
 use self::listing::Listing;
-use self::manage::{Computers, Overview, TransfersPage, Versions};
-use self::share::SharePage;
-use crate::{Backend, Item, ItemId, Problem, Ready, Status, Transfer, written};
+use self::manage::{Computers, Overview, TransfersPage};
+use self::menu::{ItemMenu, Subject};
+use self::upload::DropZone;
+use crate::services::website;
+use crate::{Backend, Item, ItemId, Job, Problem, Ready, Status, Transfer, written};
 
 /// The app, for a window or a browser.
 #[must_use]
@@ -56,20 +61,15 @@ impl Here {
 /// What the page shows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Page {
-    /// The default account's files, once it is known.
-    Start,
+    /// The accounts, as folders. The first page.
+    All,
     Recent,
     Shared,
-    Deleted,
+    Trash,
     Search(String),
     /// A folder; the top one if none is named.
     Folder(AccountId, Option<ItemId>),
     Computers(AccountId),
-    SharedByMe(AccountId),
-    SharedWithMe(AccountId),
-    Trash(AccountId),
-    Share(AccountId, ItemId),
-    Versions(AccountId, ItemId),
     Transfers,
     Settings,
 }
@@ -78,24 +78,67 @@ impl Page {
     /// The account it belongs to, if only one.
     fn account(&self) -> Option<&AccountId> {
         match self {
-            Self::Folder(id, _)
-            | Self::Computers(id)
-            | Self::SharedByMe(id)
-            | Self::SharedWithMe(id)
-            | Self::Trash(id)
-            | Self::Share(id, _)
-            | Self::Versions(id, _) => Some(id),
+            Self::Folder(id, _) | Self::Computers(id) => Some(id),
             _ => None,
+        }
+    }
+
+    /// A text that changes with the page. Typing in the search goes on in the
+    /// same one.
+    fn place(&self) -> String {
+        match self {
+            Self::Search(_) => "search".to_owned(),
+            page => format!("{page:?}"),
         }
     }
 }
 
-/// How the items of a folder are sorted.
+/// How the items of a page are sorted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Order {
-    Changed,
     Name,
+    Changed,
     Size,
+}
+
+/// What went well, and what the user can do about it.
+#[derive(Clone, Debug, PartialEq)]
+struct Said {
+    text: String,
+    offer: Option<Offer>,
+}
+
+/// What a notice has a button for.
+#[derive(Clone, Debug, PartialEq)]
+enum Offer {
+    /// To take these out of the trash again.
+    PutBack(Vec<Here>),
+}
+
+impl From<&str> for Said {
+    fn from(text: &str) -> Self {
+        text.to_owned().into()
+    }
+}
+
+impl From<String> for Said {
+    fn from(text: String) -> Self {
+        Self { text, offer: None }
+    }
+}
+
+impl Said {
+    fn offering(text: impl Into<String>, offer: Offer) -> Self {
+        Self {
+            text: text.into(),
+            offer: Some(offer),
+        }
+    }
+
+    /// How long it stays.
+    fn time(&self) -> Duration {
+        Duration::from_secs(if self.offer.is_some() { 10 } else { 5 })
+    }
 }
 
 /// What every part of the window shares. It belongs to the whole program: an
@@ -108,20 +151,25 @@ struct Shared {
     page: Signal<Page>,
     /// The page before, to go back to.
     before: Signal<Page>,
-    /// The items the user picked on this page.
-    picked: Signal<Vec<Here>>,
-    /// The folder shown, where new things go.
+    /// The items that are ticked on this page.
+    ticked: Signal<Vec<Here>>,
+    /// The folder shown.
     folder: Signal<Option<Here>>,
     question: Signal<Option<Question>>,
+    /// What the upload dialog has: paths, or in a browser only names.
+    chosen: Signal<Vec<std::path::PathBuf>>,
+    /// What the open menu is for, and where the pointer was.
+    menu: Signal<Option<(Subject, menu::Pointer)>>,
     transfers: Signal<Vec<Transfer>>,
-    order: Signal<Order>,
+    /// What the user sorts by. Nothing: each page has an order of its own.
+    order: Signal<Option<Order>>,
     tiles: Signal<bool>,
     /// Counts up when something changed, so that what is shown is read again.
     changes: Signal<u64>,
     /// What went wrong last.
     problem: Signal<Option<String>>,
-    /// What went well last.
-    said: Signal<String>,
+    /// What went well last, and its number.
+    said: Signal<(u64, Option<Said>)>,
 }
 
 impl Shared {
@@ -132,17 +180,19 @@ impl Shared {
         Self {
             ready: signal(None),
             accounts: signal(Vec::new()),
-            page: signal(Page::Start),
-            before: signal(Page::Start),
-            picked: signal(Vec::new()),
+            page: signal(Page::All),
+            before: signal(Page::All),
+            ticked: signal(Vec::new()),
             folder: signal(None),
             question: signal(None),
+            chosen: signal(Vec::new()),
+            menu: signal(None),
             transfers: signal(Vec::new()),
-            order: signal(Order::Changed),
+            order: signal(None),
             tiles: signal(false),
             changes: signal(0),
             problem: signal(None),
-            said: signal(String::new()),
+            said: signal((0, None)),
         }
     }
 
@@ -152,19 +202,18 @@ impl Shared {
 
     /// Does something, then reads again what is shown. Says `done`, or what
     /// went wrong.
-    fn act<F>(mut self, done: &str, action: impl FnOnce(Ready) -> F + 'static)
+    fn act<F>(mut self, done: impl Into<Said>, action: impl FnOnce(Ready) -> F + 'static)
     where
         F: Future<Output = Result<(), Problem>> + 'static,
     {
         let Some(ready) = self.ready.peek().clone() else {
             return;
         };
-        self.problem.set(None);
-        self.said.set(String::new());
-        let done = done.to_owned();
+        self.quiet();
+        let done = done.into();
         dioxus::core::spawn_forever(async move {
             match action(ready).await {
-                Ok(()) => self.said.set(done),
+                Ok(()) => self.say(done),
                 Err(problem) => self.problem.set(Some(problem.to_string())),
             }
             self.refresh();
@@ -175,18 +224,27 @@ impl Shared {
         *self.changes.write() += 1;
     }
 
+    /// Takes away what was said last.
+    fn quiet(mut self) {
+        self.problem.set(None);
+        self.said.write().1 = None;
+    }
+
     fn go(mut self, page: Page) {
         let now = self.page.peek().clone();
         if now == page {
             return;
         }
+        // Chosen for folders, it would hide the best or the newest elsewhere.
+        if !matches!((&now, &page), (Page::Folder(..), Page::Folder(..))) {
+            self.order.set(None);
+        }
         if !matches!(now, Page::Search(_)) {
             self.before.set(now);
         }
-        self.picked.set(Vec::new());
+        self.ticked.set(Vec::new());
         self.folder.set(None);
-        self.problem.set(None);
-        self.said.set(String::new());
+        self.quiet();
         self.page.set(page);
     }
 
@@ -196,35 +254,32 @@ impl Shared {
     }
 
     fn ask(mut self, question: Question) {
+        self.problem.set(None);
         self.question.set(Some(question));
     }
 
-    fn say(mut self, text: impl Into<String>) {
-        self.said.set(text.into());
+    /// Shows a notice for a while.
+    fn say(mut self, said: impl Into<Said>) {
+        let said = said.into();
+        let time = said.time();
+        let number = self.said.peek().0 + 1;
+        self.said.set((number, Some(said)));
+        dioxus::core::spawn_forever(async move {
+            tokio::time::sleep(time).await;
+            if self.said.peek().0 == number {
+                self.said.write().1 = None;
+            }
+        });
     }
 
     fn account(self, id: &AccountId) -> Option<AccountInfo> {
         self.accounts.read().iter().find(|a| &a.id == id).cloned()
     }
 
-    fn default_account(self) -> Option<AccountInfo> {
-        let accounts = self.accounts.read();
-        let default = accounts.iter().find(|a| a.is_default(App::Drive));
-        default.or(accounts.first()).cloned()
-    }
-
-    /// The account that new things go to from this page.
+    /// The account of this page, if it is one's.
     fn account_here(self) -> Option<AccountInfo> {
         let here = self.page.read().account().cloned();
         here.and_then(|id| self.account(&id))
-            .or_else(|| self.default_account())
-    }
-}
-
-/// The service's own page for files.
-fn website(service: Service) -> &'static str {
-    match service {
-        Service::Proton => "https://drive.proton.me/",
     }
 }
 
@@ -255,32 +310,31 @@ async fn follow_transfers(backend: Backend, mut shared: Shared) {
     let ready = loop {
         match backend.ready().await {
             Ok(ready) => break ready,
-            Err(_) => tokio::time::sleep(std::time::Duration::from_secs(3)).await,
+            Err(_) => tokio::time::sleep(Duration::from_secs(3)).await,
         }
     };
     let mut changed = ready.transfers.watch();
-    let mut over: Vec<u64> = ready
-        .transfers
-        .list()
-        .iter()
-        .filter(|transfer| transfer.status.is_over())
-        .map(|transfer| transfer.id)
-        .collect();
+    let mut before = ready.transfers.list();
     loop {
         let now = ready.transfers.list();
-        over.retain(|id| now.iter().any(|t| t.id == *id && t.status.is_over()));
-        for transfer in &now {
-            if transfer.status.is_over() && !over.contains(&transfer.id) {
-                over.push(transfer.id);
+        let was = |id: u64| before.iter().find(|one| one.id == id);
+        for transfer in now.iter().filter(|one| one.status.is_over()) {
+            if was(transfer.id).is_none_or(|was| !was.status.is_over()) {
                 ended(shared, transfer);
             }
         }
+        for transfer in before.iter().filter(|one| one.status == Status::Open) {
+            if !now.iter().any(|one| one.id == transfer.id) {
+                closed(shared, &ready, transfer);
+            }
+        }
+        before.clone_from(&now);
         shared.transfers.set(now);
         if changed.changed().await.is_err() {
             return;
         }
         // Every byte counts as a change; a few times a second is enough.
-        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        tokio::time::sleep(Duration::from_millis(200)).await;
     }
 }
 
@@ -293,17 +347,23 @@ fn ended(mut shared: Shared, transfer: &Transfer) {
             let text = format!("{}: {problem}", transfer.name);
             shared.problem.set(Some(text));
         }
-        Status::Done => {
-            shared.say(match &transfer.result {
-                Some(path) => format!("{} is in {}.", transfer.name, path.display()),
-                None => format!("{} is done.", transfer.name),
-            });
-            // A download changes nothing at the service.
-            if !matches!(transfer.job, crate::Job::Download { .. }) {
-                shared.refresh();
-            }
+        // A download changes nothing at the service.
+        Status::Done if !matches!(transfer.job, Job::Download { .. }) => {
+            shared.say(format!("{} is done.", transfer.name));
+            shared.refresh();
         }
         _ => {}
+    }
+}
+
+/// Tells once, and never again, what happens to a file that was closed.
+fn closed(shared: Shared, ready: &Ready, transfer: &Transfer) {
+    let told = ready.hub.folder().join("told-of-closing");
+    if std::fs::File::create_new(told).is_ok() {
+        shared.say(format!(
+            "{} is closed, and its copy is deleted from this computer.",
+            transfer.name
+        ));
     }
 }
 
@@ -324,8 +384,10 @@ fn Root() -> Element {
     };
     rsx! {
         style { {include_str!("drive.css")} }
+        DropZone {
         Frame {
             title: "Drive",
+            place: page.place(),
             search: rsx! {
                 Search {
                     label: "Search files in all accounts",
@@ -342,32 +404,72 @@ fn Root() -> Element {
             actions: rsx! { Actions {} },
             side: rsx! { Side {} },
             dialog: question,
-            Announcement { text: (shared.said)() }
-            if let Some(problem) = (shared.problem)() {
-                ProblemCard { problem }
+            if shared.question.read().is_none() {
+                Problems {}
             }
             Shown { page }
+            if let Some((subject, at)) = (shared.menu)() {
+                ItemMenu { key: "{subject.key()}", subject, at }
+            }
+        }
+        }
+        Notice {}
+    }
+}
+
+/// What went wrong. It is in the dialog while there is one.
+#[component]
+fn Problems() -> Element {
+    let mut shared = Shared::use_it();
+    let Some(problem) = (shared.problem)() else {
+        return rsx! {};
+    };
+    let in_dialog = shared.question.read().is_some();
+    rsx! {
+        div { class: if in_dialog { "stack" } else { "page" }, role: "alert",
+            Card { title: "That did not work", weight: Weight::Danger,
+                p { "{problem}" }
+                div { class: "buttons",
+                    if !in_dialog && !shared.transfers.read().is_empty() {
+                        Button { label: "Show transfers", onclick: move |()| shared.go(Page::Transfers) }
+                    }
+                    Button {
+                        label: "Close",
+                        about: "this message",
+                        icon: Icon::Close,
+                        onclick: move |()| shared.problem.set(None),
+                    }
+                }
+            }
         }
     }
 }
 
-/// What went wrong, and what the user can do.
+/// What went well, for a few seconds. Its place is always on the page, so that
+/// screen readers read what comes there.
 #[component]
-fn ProblemCard(problem: String) -> Element {
+fn Notice() -> Element {
     let mut shared = Shared::use_it();
-    let service = shared.account_here().map(|account| account.service);
+    let said = shared.said.read().1.clone();
     rsx! {
-        div { class: "page", role: "alert",
-            Card { title: "That did not work", weight: Weight::Danger,
-                p { "{problem}" }
-                div { class: "buttons",
-                    if !shared.transfers.read().is_empty() {
-                        Button { label: "Show transfers", onclick: move |()| shared.go(Page::Transfers) }
+        div {
+            class: if shared.question.read().is_some() { "notice above" } else { "notice" },
+            role: "status",
+            if let Some(Said { text, offer }) = said {
+                span { "{text}" }
+                if let Some(offer) = offer {
+                    button {
+                        r#type: "button",
+                        onclick: move |_| {
+                            shared.said.write().1 = None;
+                            match &offer {
+                                Offer::PutBack(items) => menu::restore(shared, items),
+                            }
+                        },
+                        match &offer {
+                            Offer::PutBack(_) => "Undo",
+                        }
                     }
-                    if let Some(service) = service {
-                        LinkButton { label: "Open in browser", href: website(service) }
-                    }
-                    Button { label: "Close", icon: Icon::Close, onclick: move |()| shared.problem.set(None) }
                 }
             }
         }
@@ -391,23 +493,16 @@ fn Shown(page: Page) -> Element {
     let gone = page
         .account()
         .is_some_and(|id| !accounts.iter().any(|a| &a.id == id));
-    if page == Page::Start || gone {
-        return rsx! { ToDefault {} };
+    if gone {
+        return rsx! { ToAll {} };
     }
     let shown = match page {
+        Page::All => rsx! { AllFiles { accounts } },
         Page::Transfers => rsx! { TransfersPage {} },
         Page::Settings => rsx! { Overview {} },
         Page::Computers(account) => rsx! { Computers { key: "{account}", account } },
-        Page::Share(account, item) => rsx! { SharePage { key: "{account}/{item}", account, item } },
-        Page::Versions(account, item) => {
-            rsx! { Versions { key: "{account}/{item}", account, item } }
-        }
         page => {
-            // Typing goes on in the same page.
-            let key = match &page {
-                Page::Search(_) => "search".to_owned(),
-                page => format!("{page:?}"),
-            };
+            let key = page.place();
             rsx! { Listing { key: "{key}", page } }
         }
     };
@@ -416,16 +511,73 @@ fn Shown(page: Page) -> Element {
     rsx! { {shown} }
 }
 
-/// Goes to the default account's files.
+/// Goes to the first page.
 #[component]
-fn ToDefault() -> Element {
+fn ToAll() -> Element {
     let shared = Shared::use_it();
-    use_effect(move || {
-        if let Some(account) = shared.default_account() {
-            shared.go(Page::Folder(account.id, None));
+    use_effect(move || shared.go(Page::All));
+    rsx! {}
+}
+
+/// Every account, as a folder.
+#[component]
+fn AllFiles(accounts: Vec<AccountInfo>) -> Element {
+    rsx! {
+        section { class: "files", "aria-label": "All files",
+            div { class: "bar", h2 { "All files" } }
+            ul {
+                for account in accounts {
+                    li { key: "{account.id}", AccountRow { account } }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn AccountRow(account: AccountInfo) -> Element {
+    let shared = Shared::use_it();
+    let id = account.id.clone();
+    let storage = load::use_loaded({
+        let id = id.clone();
+        move |ready| {
+            let id = id.clone();
+            async move { ready.hub.files(&id).await?.storage().await }
         }
     });
-    rsx! {}
+    let used = match &*storage.read() {
+        Some(Ok(storage)) => format!(
+            "{} of {}",
+            words::size(storage.used),
+            words::size(storage.total)
+        ),
+        Some(Err(_)) => "Can't be reached".to_owned(),
+        None => "…".to_owned(),
+    };
+    rsx! {
+        button {
+            class: "account",
+            r#type: "button",
+            "aria-label": "{account.name}, {account.service.name()}",
+            onclick: move |_| shared.go(Page::Folder(id.clone(), None)),
+            Picture { icon: Icon::Folder }
+            span {
+                strong { "{account.name}" }
+                span { class: "quiet", "{about(&account)}" }
+            }
+            span { class: "quiet", "{used}" }
+        }
+    }
+}
+
+/// What goes under an account's name.
+fn about(account: &AccountInfo) -> String {
+    let about = account.subtitle();
+    if account.state == State::Active {
+        about
+    } else {
+        format!("{about}. Stopped")
+    }
 }
 
 #[component]
@@ -454,7 +606,7 @@ fn ManageAccounts(#[props(default)] primary: bool) -> Element {
         div { class: "buttons",
             Button {
                 label: "Manage accounts",
-                look: if primary { Look::Primary } else { Look::Bare },
+                look: if primary { Look::Primary } else { Look::Plain },
                 onclick: move |()| {
                     if let Err(error) = App::Accounts.open() {
                         shared.problem.set(Some(format!("Can't open Connectivity: {error}")));
@@ -465,59 +617,43 @@ fn ManageAccounts(#[props(default)] primary: bool) -> Element {
     }
 }
 
+/// The page at the service for what is shown here, if it is one service's.
+fn website_here(shared: Shared) -> Option<String> {
+    if let Some(folder) = &*shared.folder.read()
+        && let Some(page) = load::web_page(shared, folder)
+    {
+        return Some(page);
+    }
+    let accounts = shared.accounts.read().clone();
+    let here = shared.account_here().map(|account| account.service);
+    let mut services: Vec<Service> = accounts.iter().map(|account| account.service).collect();
+    services.dedup();
+    let one = match services.as_slice() {
+        [one] => Some(*one),
+        _ => None,
+    };
+    Some(website(here.or(one)?).to_owned())
+}
+
 /// The buttons of the top bar.
 #[component]
 fn Actions() -> Element {
     let shared = Shared::use_it();
-    let picked = shared.picked.read().clone();
-    let folder = shared.folder.read().clone();
-    let account = shared.account_here();
-    // The page at the service for what is shown here.
-    let shown = match picked.as_slice() {
-        [one] => Some(one.clone()),
-        _ => folder.clone(),
-    };
-    let href = shown
-        .as_ref()
-        .and_then(|here| load::web_page(shared, here))
-        .or_else(|| {
-            account
-                .as_ref()
-                .map(|account| website(account.service).to_owned())
-        });
-    let folder_page = folder
-        .as_ref()
-        .and_then(|here| load::web_page(shared, here))
-        .or_else(|| {
-            account
-                .as_ref()
-                .map(|account| website(account.service).to_owned())
-        });
-    let usable = account.is_some();
+    let accounts = shared.accounts.read().clone();
     rsx! {
-        if usable {
-            Button {
-                label: "Upload",
-                look: Look::Primary,
-                icon: Icon::Add,
-                onclick: move |()| shared.ask(Question::Upload),
-            }
-            Menu { label: "New",
-                MenuEntry { label: "Upload files and folders", onclick: move |()| shared.ask(Question::Upload) }
-                MenuEntry { label: "New folder", onclick: move |()| shared.ask(Question::NewFolder) }
-                if let Some(href) = folder_page {
-                    MenuEntry { label: "New document or spreadsheet, in the browser", href }
+        if !accounts.is_empty() {
+                Button {
+                    label: "Upload",
+                    icon: Icon::Upload,
+                    onclick: move |()| shared.ask(Question::Upload),
                 }
-            }
+                Button {
+                    label: "New folder",
+                    icon: Icon::Add,
+                    onclick: move |()| shared.ask(Question::NewFolder),
+                }
         }
-        Button {
-            label: "Refresh",
-            look: Look::Bare,
-            icon: Icon::Refresh,
-            icon_only: true,
-            onclick: move |()| shared.refresh(),
-        }
-        if let Some(href) = href {
+        if let Some(href) = website_here(shared) {
             LinkButton { label: "Open in browser", href }
         }
         Button {
@@ -534,8 +670,6 @@ fn Side() -> Element {
     let shared = Shared::use_it();
     let page = (shared.page)();
     let accounts = shared.accounts.read().clone();
-    let default = shared.default_account();
-    let mut opened = use_signal(Vec::<AccountId>::new);
     let running = shared
         .transfers
         .read()
@@ -548,76 +682,38 @@ fn Side() -> Element {
             SideEntry { label, current, onclick: move |()| shared.go(to.clone()) }
         }
     };
-    let entries = |account: &AccountInfo| {
-        let id = &account.id;
-        let in_folder = matches!(&page, Page::Folder(of, _) if of == id);
-        let to = Page::Folder(id.clone(), None);
-        rsx! {
-            SideEntry { label: "My files", current: in_folder, onclick: move |()| shared.go(to.clone()) }
-            {entry("Computers", Page::Computers(id.clone()))}
-            {entry("Shared by me", Page::SharedByMe(id.clone()))}
-            {entry("Shared with me", Page::SharedWithMe(id.clone()))}
-            {entry("Trash", Page::Trash(id.clone()))}
-        }
-    };
-    let others: Vec<AccountInfo> = accounts
-        .iter()
-        .filter(|account| default.as_ref().is_none_or(|d| d.id != account.id))
-        .cloned()
-        .collect();
+    let here = page.account().cloned();
     rsx! {
-        if let Some(default) = &default {
+        if !accounts.is_empty() {
             ul {
-                {entry("Recent, all accounts", Page::Recent)}
-                {entry("Shared, all accounts", Page::Shared)}
-                {entry("Deleted, all accounts", Page::Deleted)}
+                {entry("All files", Page::All)}
+                {entry("Recent", Page::Recent)}
+                {entry("Shared", Page::Shared)}
+                {entry("Trash", Page::Trash)}
             }
-            h2 { "{default.name}" }
-            ul { {entries(default)} }
-        }
-        if !others.is_empty() {
-            h2 { "Other accounts" }
-            ul {
-                for account in others {
-                    li { key: "{account.id}",
-                        button {
-                            r#type: "button",
-                            "aria-expanded": if opened.read().contains(&account.id) { "true" } else { "false" },
-                            onclick: {
-                                let id = account.id.clone();
-                                move |_| {
-                                    let mut opened = opened.write();
-                                    match opened.iter().position(|one| *one == id) {
-                                        Some(at) => drop(opened.remove(at)),
-                                        None => opened.push(id.clone()),
-                                    }
-                                }
-                            },
-                            app_ui::parts::Picture {
-                                icon: if opened.read().contains(&account.id) { Icon::Down } else { Icon::Next },
-                            }
-                            span { class: "grow", "{account.name}" }
-                            if account.state != State::Active {
-                                span { class: "badge", "Stopped" }
-                            }
-                        }
-                        if opened.read().contains(&account.id) {
-                            ul { class: "indent", "aria-label": "{account.name}", {entries(&account)} }
-                        }
+            h2 { "Accounts" }
+            ul { "aria-label": "Accounts",
+                for account in accounts {
+                    SideEntry {
+                        key: "{account.id}",
+                        label: account.name.clone(),
+                        service: about(&account),
+                        current: here.as_ref() == Some(&account.id),
+                        onclick: {
+                            let id = account.id.clone();
+                            move |()| shared.go(Page::Folder(id.clone(), None))
+                        },
                     }
                 }
             }
         }
-        div { class: "last",
-            ul {
-                SideEntry {
-                    label: "Transfers",
-                    current: page == Page::Transfers,
-                    count: (running > 0).then_some(running),
-                    onclick: move |()| shared.go(Page::Transfers),
-                }
+        ul { class: "last",
+            SideEntry {
+                label: "Transfers",
+                current: page == Page::Transfers,
+                count: (running > 0).then_some(running),
+                onclick: move |()| shared.go(Page::Transfers),
             }
-            ManageAccounts {}
         }
     }
 }

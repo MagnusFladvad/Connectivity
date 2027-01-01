@@ -16,6 +16,7 @@ use tokio::sync::{Semaphore, watch};
 use tokio::task::AbortHandle;
 
 use crate::files::{free_path, local_name, numbered};
+use crate::opened::{Opened, Opener};
 use crate::{Content, DriveService, Hub, Item, ItemId, Kind, Problem};
 
 /// How many transfers run at once. The account's own limits come on top.
@@ -60,6 +61,16 @@ pub enum Job {
         /// The folder.
         to: PathBuf,
     },
+    /// A file, to look at in the user's program for it. The copy on this
+    /// computer is deleted when that program has closed it.
+    Open {
+        /// The account.
+        account: AccountId,
+        /// The file.
+        item: Item,
+        /// An older version of it.
+        version: Option<String>,
+    },
     /// An item, into a folder of the same or another account.
     Copy {
         /// The account it is in.
@@ -84,14 +95,16 @@ impl Job {
                 .file_name()
                 .map(|name| name.to_string_lossy().into_owned())
                 .unwrap_or_default(),
-            Self::Download { item, .. } | Self::Copy { item, .. } => item.name.clone(),
+            Self::Download { item, .. } | Self::Open { item, .. } | Self::Copy { item, .. } => {
+                item.name.clone()
+            }
         }
     }
 
     fn set_if_taken(&mut self, choice: IfTaken) {
         match self {
             Self::Upload { if_taken, .. } | Self::Copy { if_taken, .. } => *if_taken = choice,
-            Self::Download { .. } => {}
+            Self::Download { .. } | Self::Open { .. } => {}
         }
     }
 }
@@ -107,6 +120,9 @@ pub enum Status {
     Paused,
     /// It is done.
     Done,
+    /// The file is on this computer while a program has it open. Then the
+    /// transfer goes off the list.
+    Open,
     /// It stopped. What is done stays done when it is tried again.
     Failed(Problem),
     /// The user cancelled it.
@@ -117,7 +133,10 @@ impl Status {
     /// Whether nothing more happens unless the user does something.
     #[must_use]
     pub fn is_over(&self) -> bool {
-        matches!(self, Self::Done | Self::Failed(_) | Self::Cancelled)
+        matches!(
+            self,
+            Self::Done | Self::Open | Self::Failed(_) | Self::Cancelled
+        )
     }
 }
 
@@ -146,7 +165,7 @@ impl Transfer {
     /// How much is done, from 0 to 100.
     #[must_use]
     pub fn percent(&self) -> u8 {
-        if self.status == Status::Done {
+        if matches!(self.status, Status::Done | Status::Open) {
             return 100;
         }
         let percent = (self.done * 100).checked_div(self.total).unwrap_or(0);
@@ -254,6 +273,7 @@ struct Entry {
 
 struct Inner {
     hub: Arc<Hub>,
+    opener: Opener,
     entries: Mutex<Vec<Entry>>,
     changed: watch::Sender<u64>,
     places: Semaphore,
@@ -272,8 +292,15 @@ impl Transfers {
     /// No transfers yet.
     #[must_use]
     pub fn new(hub: Arc<Hub>) -> Self {
+        Self::with(hub, Opener::of_user())
+    }
+
+    /// No transfers yet, with another way to open files.
+    #[must_use]
+    pub fn with(hub: Arc<Hub>, opener: Opener) -> Self {
         Self(Arc::new(Inner {
             hub,
+            opener,
             entries: Mutex::default(),
             changed: watch::Sender::new(0),
             places: Semaphore::new(AT_ONCE),
@@ -347,8 +374,10 @@ impl Transfers {
         self.change(id, |entry| entry.meter.pause(on));
     }
 
-    /// Stops a transfer. Files that are done stay.
+    /// Stops a transfer. Files that are done stay. One that was to open a file
+    /// goes off the list: opening the file again is as easy.
     pub fn cancel(&self, id: u64) {
+        let mut opens = false;
         self.change(id, |entry| {
             if entry.shown.status.is_over() {
                 return;
@@ -357,7 +386,11 @@ impl Transfers {
                 task.abort();
             }
             entry.shown.status = Status::Cancelled;
+            opens = matches!(entry.shown.job, Job::Open { .. });
         });
+        if opens {
+            self.remove(id);
+        }
     }
 
     /// Runs a transfer that stopped again, for what isn't done yet. `if_taken`
@@ -365,7 +398,7 @@ impl Transfers {
     pub fn try_again(&self, id: u64, if_taken: Option<IfTaken>) {
         let mut run = false;
         self.change(id, |entry| {
-            if !entry.shown.status.is_over() || entry.shown.status == Status::Done {
+            if !matches!(entry.shown.status, Status::Failed(_) | Status::Cancelled) {
                 return;
             }
             if let Some(choice) = if_taken {
@@ -383,6 +416,11 @@ impl Transfers {
     pub fn clear(&self) {
         lock(&self.0.entries)
             .retain(|entry| !matches!(entry.shown.status, Status::Done | Status::Cancelled));
+        self.tell();
+    }
+
+    fn remove(&self, id: u64) {
+        lock(&self.0.entries).retain(|entry| entry.shown.id != id);
         self.tell();
     }
 
@@ -411,26 +449,39 @@ impl Transfers {
         let finished = Arc::clone(&entry.finished);
         let job = entry.shown.job.clone();
         let task = tokio::spawn(async move {
-            let _place = transfers.0.places.acquire().await;
+            let place = transfers.0.places.acquire().await;
             meter.unpaused().await;
             transfers.change(id, |entry| entry.shown.status = Status::Running);
             let mut work = Work {
                 hub: Arc::clone(&transfers.0.hub),
+                opener: transfers.0.opener.clone(),
                 meter,
                 finished,
                 problems: Vec::new(),
                 documents: 0,
                 result: None,
+                opened: None,
             };
             let ended = work.run(job).await;
+            drop(place);
+            let opened = work.opened.take();
             transfers.change(id, |entry| {
                 entry.shown.status = match work.ended(ended) {
+                    Ok(()) if opened.is_some() => Status::Open,
                     Ok(()) => Status::Done,
                     Err(problem) => Status::Failed(problem),
                 };
                 entry.shown.note = work.note();
                 entry.shown.result = work.result;
             });
+            if let Some(opened) = opened {
+                match opened.closed().await {
+                    Ok(()) => transfers.remove(id),
+                    Err(problem) => transfers.change(id, |entry| {
+                        entry.shown.status = Status::Failed(problem);
+                    }),
+                }
+            }
         });
         entry.task = Some(task.abort_handle());
         drop(entries);
@@ -441,6 +492,7 @@ impl Transfers {
 /// One run of a job.
 struct Work {
     hub: Arc<Hub>,
+    opener: Opener,
     meter: Arc<Meter>,
     finished: Arc<Mutex<HashSet<String>>>,
     /// What went wrong with parts of a folder, while the rest went on.
@@ -448,6 +500,7 @@ struct Work {
     /// Documents that were left out because they aren't files.
     documents: usize,
     result: Option<PathBuf>,
+    opened: Option<Opened>,
 }
 
 /// Where a file's content comes from.
@@ -537,6 +590,17 @@ impl Work {
                     .await?;
                 self.result = path;
                 Ok(())
+            }
+            Job::Open {
+                account,
+                item,
+                version,
+            } => {
+                let files = self.hub.files(&account).await?;
+                self.meter
+                    .total
+                    .store(item.size.unwrap_or(0), Ordering::Relaxed);
+                self.open(&files, &item, version.as_deref()).await
             }
             Job::Copy {
                 account,
@@ -756,6 +820,27 @@ impl Work {
         Ok(path)
     }
 
+    /// Downloads a file without a name, and opens it once it is whole: only
+    /// then is it known that nobody changed it.
+    async fn open(
+        &mut self,
+        files: &Files,
+        item: &Item,
+        version: Option<&str>,
+    ) -> Result<(), Problem> {
+        std::fs::create_dir_all(self.hub.folder())?;
+        let mut copy = tempfile::tempfile_in(self.hub.folder())?;
+        let mut out = Metered {
+            inner: tokio::fs::File::from_std(copy.try_clone()?),
+            meter: Arc::clone(&self.meter),
+        };
+        files.download(&item.id, version, &mut out).await?;
+        out.flush().await?;
+        copy.rewind()?;
+        self.opened = Some(self.opener.open(&item.name, copy).await?);
+        Ok(())
+    }
+
     async fn copy(
         &mut self,
         from: &Files,
@@ -921,4 +1006,100 @@ fn local_size(path: &Path) -> std::io::Result<u64> {
         }
     }
     Ok(size)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
+    use accounts_client::{Accounts, App};
+
+    use super::*;
+    use crate::testing::{Samples, item};
+
+    /// Transfers of made-up files, with this script as Drive's program.
+    fn with(folder: &Path, script: &str) -> Transfers {
+        let program = folder.join("drive");
+        std::fs::write(&program, format!("#!/bin/sh\n{script}")).expect("writes");
+        let may_run = std::fs::Permissions::from_mode(0o700);
+        std::fs::set_permissions(&program, may_run).expect("may run");
+        let accounts = Accounts::at(&folder.join("none"), App::Drive);
+        let hub = Hub::new(accounts, folder.join("data"));
+        let account = AccountId("one".to_owned());
+        hub.put(&account, Arc::new(Samples::default()));
+        Transfers::with(Arc::new(hub), Opener::at(folder, Some(program)))
+    }
+
+    fn notes() -> Job {
+        Job::Open {
+            account: AccountId("one".to_owned()),
+            item: item("notes.txt", Kind::File),
+            version: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_file_is_here_only_while_it_is_open() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let at = folder.path();
+        let transfers = with(
+            at,
+            "cd \"$2\"; cat > got; echo \"$1 $3\" > asked; echo ready\n\
+             while [ ! -e close ]; do sleep .02; done",
+        );
+        let id = transfers.start(notes());
+        let open = transfers.wait(id).await.expect("is there");
+        assert_eq!(open.status, Status::Open);
+        assert_eq!(open.percent(), 100);
+        assert_eq!(
+            std::fs::read_to_string(at.join("asked")).expect("reads"),
+            "opened notes.txt\n"
+        );
+        assert!(at.join("got").metadata().expect("is there").len() > 1000);
+        // The copy itself has no name.
+        assert_eq!(
+            std::fs::read_dir(at.join("data")).expect("lists").count(),
+            0
+        );
+        // Neither of these ends what the user's program shows.
+        transfers.cancel(id);
+        transfers.try_again(id, None);
+        transfers.clear();
+        assert_eq!(transfers.list()[0].status, Status::Open);
+        std::fs::write(at.join("close"), "").expect("closes");
+        assert!(transfers.gone(id).await);
+    }
+
+    #[tokio::test]
+    async fn it_is_told_why_a_file_can_not_be_opened() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let transfers = with(folder.path(), "exit 1");
+        let id = transfers.start(notes());
+        let over = transfers.wait(id).await.expect("is there");
+        assert!(
+            matches!(&over.status, Status::Failed(problem) if problem.to_string().contains("fuse3")),
+            "{over:?}"
+        );
+        let transfers = with(folder.path(), "echo ready; exit 3");
+        let id = transfers.start(notes());
+        let mut changed = transfers.watch();
+        while !matches!(transfers.list()[0].status, Status::Failed(_)) {
+            changed.changed().await.expect("goes on");
+        }
+        let over = transfers.wait(id).await.expect("is there");
+        assert!(format!("{over:?}").contains("no program"), "{over:?}");
+    }
+
+    impl Transfers {
+        /// Waits until a transfer is off the list.
+        async fn gone(&self, id: u64) -> bool {
+            let mut changed = self.watch();
+            while self.list().iter().any(|transfer| transfer.id == id) {
+                if changed.changed().await.is_err() {
+                    return false;
+                }
+            }
+            true
+        }
+    }
 }

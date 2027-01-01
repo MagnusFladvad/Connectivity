@@ -61,30 +61,30 @@ async fn without_an_account_it_says_where_to_add_one() {
 async fn every_page_says_that_the_service_cannot_be_reached() {
     let setup = Setup::new(&["one@example.org", "two@example.org"]).await;
     let (_site, page) = setup.open(Scheme::Dark).await;
+    page.see("heading", "All files").await;
+    page.click("button", "one@example.org, Proton").await;
     page.see("heading", "Can't show this").await;
     page.read("Can't reach Proton. Check your internet connection.")
         .await;
     page.see("button", "Try again").await;
     page.check("a folder").await;
-    page.click("button", "Trash").await;
-    page.see("heading", "Can't show this").await;
-    page.click("button", "Computers").await;
-    page.see("heading", "Can't show this").await;
 
     // Views of all accounts name each one that failed.
-    page.click("button", "Shared, all accounts").await;
-    page.read("one@example.org: Can't reach Proton").await;
-    page.read("two@example.org: Can't reach Proton").await;
+    page.click("button", "Shared").await;
+    page.read("one@example.org (Proton): Can't reach Proton")
+        .await;
+    page.read("two@example.org (Proton): Can't reach Proton")
+        .await;
     page.check("shared").await;
-    page.click("button", "two@example.org").await;
-    page.see("list", "two@example.org").await;
-    page.check("another account").await;
+    page.click("button", "Trash").await;
+    page.read("one@example.org (Proton): Can't reach Proton")
+        .await;
 
     page.click("button", "Settings").await;
     page.see("heading", "Settings").await;
     page.check("settings").await;
     page.click("button", "Transfers").await;
-    page.read("Uploads, downloads and copies appear here.")
+    page.read("Downloads and copies appear here while they run.")
         .await;
     page.write("searchbox", "Search files in all accounts", "budget")
         .await;
@@ -93,25 +93,19 @@ async fn every_page_says_that_the_service_cannot_be_reached() {
 }
 
 #[tokio::test]
-async fn menus_and_questions_work_with_the_keyboard() {
+async fn questions_work_with_the_keyboard() {
     let setup = Setup::new(&["one@example.org"]).await;
     let (_site, page) = setup.open(Scheme::Light).await;
-    page.focus("button", "New").await;
-    page.press("Enter").await;
-    page.see("button", "New folder").await;
-    page.check("the menu").await;
-    page.press("Escape").await;
-    page.gone("button", "New folder").await;
-    page.focused("New").await;
-
-    page.press("Enter").await;
+    page.click("button", "All files").await;
+    page.click("button", "one@example.org, Proton").await;
     page.focus("button", "New folder").await;
     page.press("Enter").await;
     page.see("dialog", "New folder").await;
     page.focused("Name of the folder").await;
     page.check("a new folder").await;
     page.press("Escape").await;
-    page.focused("New").await;
+    page.gone("dialog", "New folder").await;
+    page.focused("New folder").await;
 
     page.click("button", "Upload").await;
     page.see("dialog", "Upload").await;
@@ -274,21 +268,15 @@ async fn a_large_file_is_chosen_without_stopping_the_page() {
 async fn the_same_page_of_another_account_is_read_again() {
     let setup = Setup::new(&["one@example.org", "two@example.org"]).await;
     let (_site, page) = setup.open(Scheme::Light).await;
-    page.click("button", "Computers").await;
+    page.click("button", "one@example.org Proton").await;
     page.see("heading", "Can't show this").await;
-    page.click("button", "two@example.org").await;
-    page.see("list", "two@example.org").await;
     // Both say the same without the service, so the first one gets a mark.
     page.until(
         "a mark",
         "(document.querySelector('main [role=alert]').dataset.first = 'yes')",
     )
     .await;
-    page.until(
-        "the other account's button",
-        "(document.querySelector('[aria-label=\"two@example.org\"] li:nth-child(2) button').click(), true)",
-    )
-    .await;
+    page.click("button", "two@example.org Proton").await;
     page.until(
         "the other account's page",
         "!document.querySelector('[data-first]') && !!document.querySelector('main [role=alert]')",

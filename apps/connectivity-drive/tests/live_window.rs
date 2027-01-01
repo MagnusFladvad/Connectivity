@@ -17,7 +17,7 @@ use app_ui::Platform;
 use app_ui::web::{Options, Web};
 use common::{content, live, soon};
 use connectivity::TestService;
-use connectivity_drive::{Backend, ui};
+use connectivity_drive::{Backend, described, ui};
 use tokio::process::Command;
 
 /// Names the folder for the window's own files, for a second run of this
@@ -42,8 +42,7 @@ async fn be_the_window() {
     web.run().await.expect("serves");
 }
 
-/// The window's environment. Downloads go to a folder of the test, and nothing
-/// opens on the user's desktop.
+/// The window's environment. Nothing opens on the user's desktop.
 struct Window {
     home: PathBuf,
 }
@@ -52,18 +51,25 @@ impl Window {
     fn new(home: &Path) -> Self {
         let config = home.join("config");
         std::fs::create_dir_all(&config).expect("makes");
-        let downloads = home.join("Downloads");
-        let set = format!("XDG_DOWNLOAD_DIR=\"{}\"\n", downloads.display());
-        std::fs::write(config.join("user-dirs.dirs"), set).expect("writes");
         // Programs that only note what they were asked to open.
-        for name in ["xdg-open", "connectivity"] {
-            let note = home.join(format!("{name}.asked"));
-            let script = format!("#!/bin/sh\necho \"asked: $1\" >'{}'\n", note.display());
+        // The one that opens files keeps them open until there is a "close".
+        for (name, does) in [
+            ("connectivity", "echo \"asked: $1\" > connectivity.asked"),
+            (
+                "xdg-open",
+                "cat \"$1\" > opened.part; mv opened.part opened
+                while [ -d . ] && [ ! -e close ]; do sleep .1; done",
+            ),
+        ] {
+            let script = format!("#!/bin/sh\ncd '{}'\n{does}\n", home.display());
             let program = home.join(name);
             std::fs::write(&program, script).expect("writes");
             let mode = std::fs::Permissions::from_mode(0o755);
             std::fs::set_permissions(program, mode).expect("may run");
         }
+        let drive = home.join("connectivity-drive");
+        std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_connectivity-drive"), drive)
+            .expect("can be found");
         Self {
             home: home.to_owned(),
         }
@@ -79,6 +85,15 @@ impl Window {
             .env("XDG_CONFIG_HOME", self.home.join("config"))
             .env("XDG_DATA_HOME", self.home.join("data"));
         command
+    }
+
+    /// What is in the file that was opened, once one was.
+    async fn opened(&self) -> String {
+        let opened = self.home.join("opened");
+        soon("a file is opened", async || opened.exists()).await;
+        let text = std::fs::read_to_string(&opened).expect("reads");
+        std::fs::remove_file(opened).expect("forgets");
+        text
     }
 
     /// What a program was asked to open, once it was.
@@ -138,7 +153,7 @@ async fn the_window_opens() {
 
 #[tokio::test]
 #[ignore = "calls Proton, on the test account"]
-async fn the_window_saves_and_opens_files() {
+async fn the_window_opens_files_and_their_versions() {
     live(async |s| {
         let file = s.file(&s.folder.id, "notes.txt", "the first text").await;
         let new = s
@@ -146,67 +161,39 @@ async fn the_window_saves_and_opens_files() {
             .upload_version(&file.id, content("the second text"))
             .await;
         new.expect("uploads");
-        s.picture("dot.png").await;
-        s.file(&s.folder.id, "paper.pdf", "%PDF-1.4").await;
+        let versions = s.files.versions(&file.id).await.expect("lists");
 
         let window = Window::new(&s.local.path().join("window"));
-        let downloads = window.home.join("Downloads");
         let site = Site::start(&mut window.command()).await;
         let page = Page::open(site.link(), Scheme::Light).await;
+        let account = format!("{}, {}", s.account.name, s.account.service.name());
+        page.click("button", &account).await;
         page.click("button", &s.folder.name).await;
         page.see("heading", &s.folder.name).await;
+        page.see("button", "Upload").await;
+        page.gone("link", "Download").await;
 
+        // A press opens a file, and the row says where it is. The program for
+        // it ends when there is a file "close".
         page.click("button", "notes.txt").await;
-        page.read("the second text").await;
-        page.click("button", "Download").await;
-        page.read("notes.txt is in").await;
-        let saved = std::fs::read(downloads.join("notes.txt")).expect("is saved");
-        assert_eq!(saved, b"the second text");
-
-        page.click("button", "Open").await;
-        page.read("Opened a copy that can only be read.").await;
-        let opened = window.asked("xdg-open").await;
-        let opened = Path::new(opened.trim());
-        assert_eq!(std::fs::read(opened).expect("is there"), b"the second text");
-        let mode = opened.metadata().expect("is there").permissions().mode();
-        assert_eq!(mode & 0o777, 0o400);
-
-        // A window reads pictures itself; it has no address for them.
-        page.click("button", "dot.png").await;
-        let shown = "document.querySelector('.preview img[src^=\"data:\"]')?.naturalWidth === 1";
-        page.until("the picture", shown).await;
-        page.click("button", "paper.pdf").await;
-        page.read("Open it to see it in the program you use for it.")
+        page.read("On this computer").await;
+        assert_eq!(window.opened().await, "the second text");
+        page.check("an open file").await;
+        std::fs::write(window.home.join("close"), "").expect("closes");
+        page.read("notes.txt is closed, and its copy is deleted from this computer.")
             .await;
+        page.gone("progressbar", "Progress of notes.txt").await;
 
-        // Several at once, next to what is there already.
-        page.click("checkbox", "Select all").await;
-        page.see("heading", "3 items selected").await;
-        page.click("button", "Download").await;
-        let saved = |name: &str| std::fs::read(downloads.join(name));
-        soon("all are saved", async || {
-            saved("notes (2).txt").is_ok() && saved("dot.png").is_ok() && saved("paper.pdf").is_ok()
-        })
-        .await;
-        page.click("button", "Transfers").await;
-        let place = downloads.join("dot.png");
-        page.read(&place.to_string_lossy()).await;
+        page.click("button", "More for notes.txt").await;
+        page.click("button", "Version history").await;
+        let old = &described::version_times(&versions)[1];
+        page.click("button", &format!("Open the version of {old}"))
+            .await;
+        assert_eq!(window.opened().await, "the first text");
+        page.click("button", "Close").await;
+        page.click("button", "Settings").await;
         page.click("button", "Manage accounts").await;
         window.asked("connectivity").await;
-
-        page.click("button", "My files").await;
-        page.click("button", &s.folder.name).await;
-        page.click("button", "notes.txt").await;
-        page.click("button", "More").await;
-        page.click("button", "Version history").await;
-        page.see("button", "Restore version").await;
-        page.click("button", "Preview").await;
-        page.read("the second text").await;
-        page.click("button", "Download").await;
-        soon("the version is saved", async || {
-            saved("notes (3).txt").is_ok()
-        })
-        .await;
     })
     .await;
 }

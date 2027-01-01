@@ -35,6 +35,8 @@ glib = "0.18" # the one that dioxus-desktop has
 hex = "0.4.3"
 hmac = "0.13"
 nix = { version = "0.32", default-features = false, features = ["user", "socket"] }
+# Shows an opened file to other programs, and tells which have it open. Rust only: it needs the system's `fusermount3`, no C library.
+fuser = "0.23"
 oo7 = { version = "0.7.3", default-features = false, features = ["tokio", "native_crypto"] }
 rand = "0.10"
 reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "rustls-tls", "http2", "stream"] }

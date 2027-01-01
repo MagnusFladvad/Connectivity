@@ -4,7 +4,8 @@ use accounts_client::AccountInfo;
 use dioxus::prelude::*;
 
 use super::{Here, Order, Page, Shared};
-use crate::{Each, Hub, Invitation, Item, Problem, Ready, SavedLink, Together, View};
+use crate::services::{Feature, has};
+use crate::{Each, Hub, Invitation, Item, ItemId, Problem, Ready, SavedLink, Together, View};
 
 /// A page with items.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -15,6 +16,8 @@ pub(super) struct Loaded {
     pub groups: Vec<(Option<&'static str>, Vec<Here>)>,
     /// The folder, if it is one.
     pub folder: Option<Here>,
+    /// The account, if it has computers and this is its top.
+    pub computers: Option<AccountInfo>,
     pub invitations: Vec<(AccountInfo, Invitation)>,
     pub links: Vec<(AccountInfo, SavedLink)>,
     /// Accounts that couldn't answer, and why.
@@ -36,28 +39,14 @@ impl Loaded {
         }
     }
 
-    fn of_account(account: &AccountInfo, name: &str, items: Vec<Item>) -> Self {
-        let top = Page::Folder(account.id.clone(), None);
-        let account = account.clone();
-        Self {
-            crumbs: vec![(account.name.clone(), Some(top)), (name.to_owned(), None)],
-            groups: vec![(
-                None,
-                here(
-                    items
-                        .into_iter()
-                        .map(|item| (account.clone(), item))
-                        .collect(),
-                ),
-            )],
-            ..Self::default()
-        }
-    }
-
     fn add(&mut self, title: Option<&'static str>, answer: Together<Item>) {
         self.groups.push((title, here(answer.found)));
-        for (account, problem) in answer.failed {
-            let failed = (account.name, problem.to_string());
+        self.fail(answer.failed);
+    }
+
+    fn fail(&mut self, failed: Vec<(AccountInfo, Problem)>) {
+        for (account, problem) in failed {
+            let failed = (account.title(), problem.to_string());
             if !self.failed.contains(&failed) {
                 self.failed.push(failed);
             }
@@ -74,7 +63,10 @@ impl Loaded {
         for (_, items) in &mut self.groups {
             items.sort_by_key(|here| here.item.name.to_lowercase());
             match order {
-                Order::Changed => items.sort_by_key(|here| std::cmp::Reverse(here.item.changed)),
+                Order::Changed => items.sort_by_key(|here| {
+                    // In the trash, the column says when it was deleted.
+                    std::cmp::Reverse(here.item.deleted.unwrap_or(here.item.changed))
+                }),
                 Order::Size => items.sort_by_key(|here| std::cmp::Reverse(here.item.size)),
                 Order::Name => {}
             }
@@ -92,8 +84,8 @@ pub(super) async fn load(ready: Ready, page: Page) -> Result<Loaded, Problem> {
         Ok(loaded)
     };
     match page {
-        Page::Recent => all("Recent, all accounts", View::Recent).await,
-        Page::Deleted => all("Deleted, all accounts", View::Deleted).await,
+        Page::Recent => all("Recent", View::Recent).await,
+        Page::Trash => all("Trash", View::Deleted).await,
         Page::Search(text) => {
             // The next letter may follow.
             tokio::time::sleep(std::time::Duration::from_millis(300)).await;
@@ -101,87 +93,89 @@ pub(super) async fn load(ready: Ready, page: Page) -> Result<Loaded, Problem> {
         }
         Page::Shared => {
             let (by, with) = (View::SharedByMe, View::SharedWithMe);
-            let (by, with, invitations) =
-                futures_util::join!(hub.view(&by), hub.view(&with), hub.invitations());
-            let mut loaded = Loaded::named("Shared, all accounts");
+            let (by, with, invitations, links) = futures_util::join!(
+                hub.view(&by),
+                hub.view(&with),
+                hub.invitations(),
+                hub.saved_links()
+            );
+            let mut loaded = Loaded::named("Shared");
             loaded.add(Some("Shared by me"), by?);
             loaded.add(Some("Shared with me"), with?);
-            loaded.invitations = invitations?.found;
+            let (invitations, links) = (invitations?, links?);
+            loaded.fail(invitations.failed);
+            loaded.fail(links.failed);
+            loaded.invitations = invitations.found;
+            loaded.links = links.found;
             Ok(loaded)
         }
-        Page::Folder(account, folder) => {
-            let account = hub.find_account(&account.0).await?;
-            let files = hub.files(&account.id).await?;
-            let id = folder.unwrap_or_else(|| files.top());
-            let (item, inside, above) =
-                futures_util::join!(files.item(&id), files.list(&id), files.above(&id));
-            let item = item?;
-            let mut loaded = Loaded::of_account(&account, "", inside?);
-            let of = |id| Page::Folder(account.id.clone(), Some(id));
-            loaded.crumbs = vec![(
-                account.name.clone(),
-                Some(Page::Folder(account.id.clone(), None)),
-            )];
-            for folder in above? {
-                let top = folder.id == files.top();
-                loaded
-                    .crumbs
-                    .push((name_of(&folder, top), Some(of(folder.id))));
-            }
-            loaded
-                .crumbs
-                .push((name_of(&item, item.id == files.top()), None));
-            loaded.folder = Some(Here { account, item });
-            Ok(loaded)
-        }
-        Page::SharedByMe(id) => {
-            let (account, files) = open(hub, &id).await?;
-            let items = files.shared_by_me().await?;
-            Ok(Loaded::of_account(&account, "Shared by me", items))
-        }
-        Page::Trash(id) => {
-            let (account, files) = open(hub, &id).await?;
-            Ok(Loaded::of_account(
-                &account,
-                "Trash",
-                files.trashed().await?,
-            ))
-        }
-        Page::SharedWithMe(id) => {
-            let (account, files) = open(hub, &id).await?;
-            let (items, invitations, links) = futures_util::join!(
-                files.shared_with_me(),
-                files.invitations(),
-                files.saved_links()
-            );
-            let mut loaded = Loaded::of_account(&account, "Shared with me", items?);
-            let with = |one| (account.clone(), one);
-            loaded.invitations = invitations?.into_iter().map(with).collect();
-            loaded.links = links?
-                .into_iter()
-                .map(|one| (account.clone(), one))
-                .collect();
-            Ok(loaded)
-        }
+        Page::Folder(account, folder) => load_folder(hub, &account, folder).await,
         _ => Ok(Loaded::default()),
     }
 }
 
-fn name_of(item: &Item, top: bool) -> String {
-    if top {
-        "My files".to_owned()
-    } else {
-        item.name.clone()
-    }
-}
-
-async fn open(
+async fn load_folder(
     hub: &Hub,
-    id: &accounts_client::AccountId,
-) -> Result<(AccountInfo, std::sync::Arc<dyn crate::DriveService>), Problem> {
-    let account = hub.find_account(&id.0).await?;
+    account: &accounts_client::AccountId,
+    folder: Option<ItemId>,
+) -> Result<Loaded, Problem> {
+    let account = hub.find_account(&account.0).await?;
     let files = hub.files(&account.id).await?;
-    Ok((account, files))
+    let top = files.top();
+    let id = folder.unwrap_or_else(|| top.clone());
+    let with_computers = has(account.service, Feature::Computers);
+    let (item, inside, above, computers) =
+        futures_util::join!(files.item(&id), files.list(&id), files.above(&id), async {
+            if with_computers && id == top {
+                files.computers().await
+            } else {
+                Ok(Vec::new())
+            }
+        });
+    let (item, above) = (item?, above?);
+    let of = |id: &ItemId| Page::Folder(account.id.clone(), Some(id.clone()));
+    let mut crumbs = vec![
+        ("All files".to_owned(), Some(Page::All)),
+        (
+            account.name.clone(),
+            Some(Page::Folder(account.id.clone(), None)),
+        ),
+    ];
+    let mut path = above.iter().chain([&item]);
+    let root = path.next().map_or(&id, |first| &first.id);
+    if *root != top {
+        // It is on a computer, or it is someone else's.
+        let computers = if with_computers {
+            files.computers().await?
+        } else {
+            Vec::new()
+        };
+        if let Some(computer) = computers.iter().find(|computer| computer.folder == *root) {
+            let page = Page::Computers(account.id.clone());
+            crumbs.push(("Computers".to_owned(), Some(page)));
+            crumbs.push((computer.name.clone(), Some(of(root))));
+        } else {
+            let name = above.first().unwrap_or(&item).name.clone();
+            crumbs.push(("Shared".to_owned(), Some(Page::Shared)));
+            crumbs.push((name, Some(of(root))));
+        }
+    }
+    crumbs.extend(path.map(|folder| (folder.name.clone(), Some(of(&folder.id)))));
+    // This page itself is no link.
+    if let Some((_, page)) = crumbs.last_mut() {
+        *page = None;
+    }
+    // What fails is said where they are listed.
+    let has_computers =
+        with_computers && id == top && computers.map_or(true, |computers| !computers.is_empty());
+    let inside = inside?.into_iter().map(|item| (account.clone(), item));
+    Ok(Loaded {
+        crumbs,
+        groups: vec![(None, here(inside.collect()))],
+        computers: has_computers.then(|| account.clone()),
+        folder: Some(Here { account, item }),
+        ..Loaded::default()
+    })
 }
 
 /// An item's page at its service.
@@ -205,8 +199,8 @@ pub(super) fn settle(each: Each) -> Result<(), Problem> {
 }
 
 /// Groups items by account, for one call to each.
-pub(super) fn by_account(items: &[Here]) -> Vec<(AccountInfo, Vec<crate::ItemId>)> {
-    let mut groups: Vec<(AccountInfo, Vec<crate::ItemId>)> = Vec::new();
+pub(super) fn by_account(items: &[Here]) -> Vec<(AccountInfo, Vec<ItemId>)> {
+    let mut groups: Vec<(AccountInfo, Vec<ItemId>)> = Vec::new();
     for here in items {
         let id = here.item.id.clone();
         match groups
@@ -245,8 +239,8 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Kind;
     use crate::testing::{account, item};
-    use crate::{ItemId, Kind};
 
     fn named(of: &str, name: &str, kind: Kind) -> Here {
         Here {

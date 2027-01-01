@@ -10,7 +10,8 @@ use futures_util::future::join_all;
 use tokio::sync::Mutex;
 
 use crate::files::write_private;
-use crate::{DriveService, Invitation, Item, Problem, Proton};
+use crate::services::{self, Opening};
+use crate::{DriveService, Invitation, Item, Problem, SavedLink};
 
 /// A view of several accounts together.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -25,6 +26,14 @@ pub enum View {
     Deleted,
     /// What has these words in its name.
     Search(String),
+}
+
+/// Which accounts a question is for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Whom {
+    All,
+    /// Those that the user wants in views of several accounts.
+    InCombined,
 }
 
 /// What several accounts answered.
@@ -88,16 +97,12 @@ impl Hub {
         Ok(self.accounts.list().await?)
     }
 
-    /// The account for new things: the default one, else the first.
-    pub async fn default_account(&self) -> Result<AccountInfo, Problem> {
-        let mut listed = self.accounts().await?;
-        let default = listed.iter().position(|a| a.is_default(App::Drive));
-        if listed.is_empty() {
-            return Err(Problem::Account(
-                "There is no account yet. Add one in Connectivity.".to_owned(),
-            ));
-        }
-        Ok(listed.swap_remove(default.unwrap_or(0)))
+    /// The first account, for a place that names none.
+    pub async fn first_account(&self) -> Result<AccountInfo, Problem> {
+        let first = self.accounts().await?.into_iter().next();
+        first.ok_or_else(|| {
+            Problem::Account("There is no account yet. Add one in Connectivity.".to_owned())
+        })
     }
 
     /// The account with this name, address or ID.
@@ -161,10 +166,14 @@ impl Hub {
     }
 
     async fn open(&self, account: &AccountId) -> Result<Arc<dyn DriveService>, Problem> {
-        let (api, keys) = self.accounts.proton(account).await?;
-        let index = self.folder.join(format!("index-{account}.json"));
-        let proton = Proton::open(api, &keys, &self.client_uid()?, Some(index)).await?;
-        Ok(Arc::new(proton))
+        let service = self.find_account(&account.0).await?.service;
+        let with = Opening {
+            accounts: &self.accounts,
+            account,
+            client_uid: &self.client_uid()?,
+            index: self.folder.join(format!("index-{account}.json")),
+        };
+        services::open(service, with).await
     }
 
     /// The page of an item at its service. Nothing is opened for it.
@@ -213,16 +222,17 @@ impl Hub {
         Ok(())
     }
 
-    /// Asks the accounts in combined views the same, all at once.
+    /// Asks several accounts the same, all at once.
     async fn ask<T, F>(
         &self,
+        whom: Whom,
         question: impl Fn(Arc<dyn DriveService>) -> F,
     ) -> Result<Together<T>, Problem>
     where
         F: Future<Output = Result<Vec<T>, Problem>>,
     {
         let mut accounts = self.accounts().await?;
-        accounts.retain(|account| account.in_combined);
+        accounts.retain(|account| whom == Whom::All || account.in_combined);
         let asked = accounts.into_iter().map(|account| {
             let question = &question;
             async move {
@@ -250,8 +260,13 @@ impl Hub {
 
     /// A view of all accounts together.
     pub async fn view(&self, view: &View) -> Result<Together<Item>, Problem> {
+        // The trash and what is shared have no other place in the app.
+        let whom = match view {
+            View::Recent | View::Search(_) => Whom::InCombined,
+            View::SharedByMe | View::SharedWithMe | View::Deleted => Whom::All,
+        };
         let mut together = self
-            .ask(|files| async move {
+            .ask(whom, |files| async move {
                 match view {
                     View::Recent => files.recent().await,
                     View::SharedByMe => files.shared_by_me().await,
@@ -271,15 +286,34 @@ impl Hub {
             // Best first in each account already, and the sort keeps that.
             View::Search(text) => {
                 let words: Vec<String> = text.split_whitespace().map(str::to_lowercase).collect();
-                found.sort_by_key(|(_, item)| crate::index::fits(&item.name, &words));
+                found.sort_by_key(|(_, item)| crate::search::fits(&item.name, &words));
             }
         }
         Ok(together)
     }
 
+    /// How many names are read so far in all accounts, while a view waits until
+    /// all of them are.
+    #[must_use]
+    pub fn names_read(&self) -> Option<usize> {
+        let slots = self.slots();
+        let counts = slots.values().filter_map(|slot| {
+            // One that is still opening has read none.
+            let slot = slot.try_lock().ok()?;
+            slot.files.as_ref()?.names_read()
+        });
+        counts.reduce(|a, b| a + b)
+    }
+
     /// The invitations to all accounts.
     pub async fn invitations(&self) -> Result<Together<Invitation>, Problem> {
-        self.ask(|files| async move { files.invitations().await })
+        self.ask(Whom::All, |files| async move { files.invitations().await })
+            .await
+    }
+
+    /// The links that all accounts saved.
+    pub async fn saved_links(&self) -> Result<Together<SavedLink>, Problem> {
+        self.ask(Whom::All, |files| async move { files.saved_links().await })
             .await
     }
 }

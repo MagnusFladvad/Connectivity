@@ -24,7 +24,6 @@ The steps of signing in happen in the browser, so the sketch only names them. **
 | ☑ | One view of all accounts, or only one account | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Read and sort mail](README.md#read-and-sort-mail) |
 | ☑ | Each item shows its account | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [See contacts](README.md#see-contacts) |
 | ☑ | Choose the account when creating something | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Create or edit a contact](README.md#create-or-edit-a-contact) |
-| ☑ | Default account for each app | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Default account for each app](README.md#default-account-for-each-app) |
 | ☑ | Copy or move something to another account, with a warning about what is lost | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Create or edit an event](README.md#create-or-edit-an-event) |
 | ☑ | Actions for a mixed selection: only those that every account has | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Read and sort mail](README.md#read-and-sort-mail) |
 | ☑ | Settings for one account at a time | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Settings: Proton](README.md#settings-proton) |
@@ -43,8 +42,8 @@ The steps of signing in happen in the browser, so the sketch only names them. **
 |---|---|---|---|---|---|---|
 | ☑ | Open the other apps from one place | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Your apps and accounts](README.md#your-apps-and-accounts) |
 | ☑ | See all accounts | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Your apps and accounts](README.md#your-apps-and-accounts) |
-| ☑ | Name and order of accounts | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Default account for each app](README.md#default-account-for-each-app) |
-| ☑ | Choose what is in the combined views | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [Default account for each app](README.md#default-account-for-each-app) |
+| ☑ | Name and order of accounts | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [One account](README.md#one-account) |
+| ☑ | Choose what is in the combined views | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [One account](README.md#one-account) |
 | ☑ | Sign out of one or all accounts | Yes | Yes | Yes, not confirmed | Yes, not confirmed | [Your apps and accounts](README.md#your-apps-and-accounts) |
 | ☑ | Choose which apps use an account | New in Connectivity | New in Connectivity | New in Connectivity | New in Connectivity | [One account](README.md#one-account) |
 | ☑ | Username, display name and password | Yes |  |  |  | [One account](README.md#one-account) |
@@ -579,23 +578,23 @@ The steps of signing in happen in the browser, so the sketch only names them. **
 |---|---|---|---|---|---|---|
 | ☑ | Search | Yes | Yes |  | Yes | [Files and folders](README.md#files-and-folders) |
 | ☑ | Others can upload with a folder link | Yes, not confirmed |  |  |  | [Sharing](README.md#sharing) |
-| ☑ | Upload and download progress | Yes | Yes |  | Yes | [Versions, trash, computers and import](README.md#versions-trash-computers-and-import) |
-| ☑ | Preview or download an older version | Yes, paid |  |  | Yes, not confirmed | [Versions, trash, computers and import](README.md#versions-trash-computers-and-import) |
+| ☑ | Upload and download progress | Yes | Yes |  | Yes | [Versions, trash and computers](README.md#versions-trash-and-computers) |
+| ☑ | Preview or download an older version | Yes, paid |  |  | Yes, not confirmed | [Versions, trash and computers](README.md#versions-trash-and-computers) |
 | ☑ | Preview | Yes | Yes |  | Yes | [Files and folders](README.md#files-and-folders) |
 | ☑ | Download | Yes | Yes |  | Yes | [Files and folders](README.md#files-and-folders) |
-| ☑ | Rename | Yes | Yes |  | Yes | [Files and folders](README.md#files-and-folders) |
-| ☑ | Move to folder | Yes | Yes |  | Yes | [Files and folders](README.md#files-and-folders) |
-| ☑ | Make a copy | Yes | Yes |  | Yes | [Files and folders](README.md#files-and-folders) |
-| ☑ | Copy link | Yes | Yes |  | Yes | [Files and folders](README.md#files-and-folders) |
+| ☑ | Rename | Yes | Yes |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
+| ☑ | Move to folder | Yes | Yes |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
+| ☑ | Make a copy | Yes | Yes |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
+| ☑ | Copy link | Yes | Yes |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
 | ☑ | Email file |  | Yes |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
 | ☑ | Add to favorites |  | Yes |  |  | [Drive options for each service](README.md#drive-options-for-each-service) |
-| ☑ | Version history | Yes, paid |  |  | Yes | [Files and folders](README.md#files-and-folders) |
-| ☑ | Details | Yes | Yes |  | Yes | [Files and folders](README.md#files-and-folders) |
-| ☑ | Checksum | Yes, not confirmed |  |  |  | [Files and folders](README.md#files-and-folders) |
-| ☑ | Delete | Yes | Yes |  | Yes | [Files and folders](README.md#files-and-folders) |
-| ☑ | Upload files and folders | Yes | Yes |  | Yes | [Files and folders](README.md#files-and-folders) |
-| ☑ | New folder | Yes | Yes |  | Yes | [Files and folders](README.md#files-and-folders) |
-| ☑ | New document or spreadsheet | Yes |  |  |  | [Files and folders](README.md#files-and-folders) |
+| ☑ | Version history | Yes, paid |  |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
+| ☑ | Details | Yes | Yes |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
+| ☑ | Checksum | Yes, not confirmed |  |  |  | [Drive options for each service](README.md#drive-options-for-each-service) |
+| ☑ | Delete | Yes | Yes |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
+| ☑ | Upload files and folders | Yes | Yes |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
+| ☑ | New folder | Yes | Yes |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
+| ☑ | New document or spreadsheet | Yes |  |  |  | [Drive options for each service](README.md#drive-options-for-each-service) |
 | ☑ | New Word, Excel or PowerPoint file |  |  |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
 | ☑ | My files | Yes | Yes |  | Yes | [Drive options for each service](README.md#drive-options-for-each-service) |
 | ☑ | Recents |  | Yes |  | Yes, not confirmed | [Drive options for each service](README.md#drive-options-for-each-service) |
