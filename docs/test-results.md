@@ -10,6 +10,7 @@ Proton showed no sign of a block or a limit in any of these runs.
 
 | Commit | What | Result |
 | --- | --- | --- |
+| `1d36c0a` | Calendar: `followed_calendars_come_and_go_in_the_page`, about 29 minutes after the sign-in | **Failed at the removal.** The page followed the link, under the name it was given. Then Proton wanted the password again: the session no longer had `locked`. So followed calendars need it, and public holidays don't |
 | `964b7dc` | Calendar: `live_follow`, and `live_holidays` | 4 of 4. A followed calendar keeps the name it is given. Following took 6 s |
 | `964b7dc` | Calendar: `live_delete followed_calendars` | **2 of 3.** The page's test pressed "Subscribe" before it could be pressed, so nothing was sent. Most likely a fault in the test |
 | `de76974` | A third sign-in with the password that day, in the window | Worked. Followed calendars could still be deleted about 3 minutes after it, and public holidays removed about 4 minutes after it |
@@ -81,6 +82,6 @@ Found on the same day: with the service of `d861d97`, the apps from before it di
 ## Not run yet
 
 - **Dragging a file from Dolphin into Drive's window on Wayland.** No installed program could do it, so it needs a person's hand.
-- **Calendar:** following a calendar from a link in the page (`followed_calendars_come_and_go_in_the_page`).
+- **Calendar:** removing a followed calendar in the page. It works in the terminal and for an assistant, and for one's own calendars in the page.
 - **Drive:** `a_declined_invitation_still_looks_open_to_the_sender`. It sends an email. It, `live_invites` and `receive` need somebody who agreed to get the emails.
 - **Proving the password again** to delete a calendar later (`the_password_again_unlocks_for_a_while`).
