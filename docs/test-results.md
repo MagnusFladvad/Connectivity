@@ -10,6 +10,8 @@ Proton showed no sign of a block or a limit in any of these runs.
 
 | Commit | What | Result |
 | --- | --- | --- |
+| `9579117` | Calendar: a calendar of one's own deleted in the window, with the password typed by a person | Worked. Only that calendar was gone, and the session had no `locked` afterwards. Not yet done for a followed calendar |
+| `9579117` | Calendar: `deleting_a_calendar_asks_for_the_password`, after `locked` was given back | 1 of 1. Without that, `locked` had lasted at least 20 minutes after the sign-in |
 | `9579117` | Calendar on a second, new test account: `live_assistant`, `live_terminal`, `live_pages`, `live_window` | **16 of 17.** `deleting_a_calendar_asks_for_the_password` must wait until the sign-in is older: 8 and 11 minutes after it, Proton still allowed deleting without the password |
 | `9579117` | Calendar with an account that has no calendar yet | Lists nothing, without a word about it. Making the first calendar and choosing it as the default work |
 | `ab52a82` | Drive with an account that never opened Drive | **Shows nothing.** The trash says "It is not there any more", and My files can't be listed |
