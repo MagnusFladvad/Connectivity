@@ -1,10 +1,11 @@
 //! Signing in with the password (sketch connectivity-2).
 
 use accounts_client::{AccountId, Accounts, Failure, Service, SignInState, Typed, Way, names};
-use app_ui::parts::{Button, Card, Check, LinkButton, Look, TextField, Weight};
+use app_ui::parts::{Button, Check, LinkButton, Look, TextField};
 use dioxus::prelude::*;
 
-use super::sign_in::{LOOK, OtherWay, Ready, title};
+use super::sign_in::{Above, LOOK, OtherWay, Part, Ready, title};
+use super::stand_ins::Notice;
 use super::{Page, Shared};
 use crate::words;
 
@@ -75,13 +76,15 @@ pub fn PasswordPage(again: Option<AccountId>, service: Service) -> Element {
     let now = step();
     let at_rest = matches!(now, Step::Form | Step::Running(_, SignInState::Failed(_)));
     rsx! {
-        div { class: "page",
-            h2 { "{title(account.as_ref(), service, Way::Password)}" }
-            div { class: "cards",
-                div { class: "stack", "aria-live": "polite",
+            Above {
+                title: title(account.as_ref(), service, Way::Password),
+                service,
+                again: account.is_some(),
+            }
+                div { "aria-live": "polite",
                     match now {
                         Step::Form => rsx! {
-                            Card { title: "Sign in to {name}", weight: Weight::Strong,
+                            Part { title: "Sign in to {name}",
                                 p { class: "quiet", "Once, for {apps}." }
                                 if let Some(known) = known {
                                     p { "Address: " strong { "{known}" } }
@@ -118,7 +121,7 @@ pub fn PasswordPage(again: Option<AccountId>, service: Service) -> Element {
                             }
                         },
                         Step::Running(_, SignInState::Waiting) => rsx! {
-                            Card { title: "Asking {name}…", weight: Weight::Strong,
+                            Part { title: "Asking {name}…",
                                 p { "This takes a few seconds." }
                                 div { class: "buttons",
                                     Button { label: "Cancel", onclick: cancel }
@@ -126,7 +129,7 @@ pub fn PasswordPage(again: Option<AccountId>, service: Service) -> Element {
                             }
                         },
                         Step::Running(_, SignInState::HumanCheck { url }) => rsx! {
-                            Card { title: "{name} wants to know that you are a person", weight: Weight::Strong,
+                            Part { title: "{name} wants to know that you are a person",
                                 p { "Open the {name} page and solve the puzzle there. Then come back here and continue." }
                                 div { class: "buttons",
                                     LinkButton { label: "Open the {name} page", look: Look::Primary, href: url }
@@ -161,11 +164,11 @@ pub fn PasswordPage(again: Option<AccountId>, service: Service) -> Element {
                         Step::Running(_, SignInState::Done(id)) => rsx! {
                             Ready {
                                 id,
-                                onagain: move |()| shared.go(Page::add(service)),
+                                onagain: move |()| shared.go(Page::Add),
                             }
                         },
                         Step::Running(_, SignInState::Failed(reason)) => rsx! {
-                            Card { title: "Sign-in did not finish", weight: Weight::Danger,
+                            Notice { title: "Sign-in did not finish", danger: true,
                                 p { "{reason}" }
                                 p { "Nothing was saved, and nothing is tried again by itself." }
                                 div { class: "buttons",
@@ -175,13 +178,11 @@ pub fn PasswordPage(again: Option<AccountId>, service: Service) -> Element {
                         },
                     }
                 }
-                div { class: "stack",
+                div {
                     if at_rest {
                         OtherWay { again, service, way: Way::ServicePage }
                     }
                 }
-            }
-        }
     }
 }
 
@@ -203,7 +204,7 @@ fn Ask(
         }
     };
     rsx! {
-        Card { title, weight: Weight::Strong,
+        Part { title,
             p { "{text}" }
             TextField {
                 label,

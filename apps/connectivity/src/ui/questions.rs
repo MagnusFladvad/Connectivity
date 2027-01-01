@@ -225,9 +225,9 @@ fn History(id: AccountId) -> Element {
         },
         Some(Some(Ok(events))) => rsx! {
             p { class: "quiet", "There are no addresses or file names in this list, so you can show it to others." }
-            ul {
+            ul { class: "events",
                 for event in events.iter().rev() {
-                    li { class: "line", "{words::event(account.service, event)}" }
+                    li { "{words::event(account.service, event)}" }
                 }
             }
         },

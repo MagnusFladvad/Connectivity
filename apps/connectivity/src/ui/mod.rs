@@ -11,22 +11,22 @@ mod password;
 mod questions;
 mod settings;
 mod sign_in;
+mod stand_ins;
 
 use account_guard::State;
 use accounts_client::{AccountId, AccountInfo, Accounts, App, Failure, Service, Way};
 use app_ui::Program;
-use app_ui::parts::{
-    Announcement, Button, Card, Frame, Icon, Look, Menu, MenuEntry, Search, SideEntry, Weight,
-};
+use app_ui::parts::{Announcement, Button, Frame, Icon, Look, Search, SideEntry};
 use dioxus::prelude::*;
 
-use crate::claude;
+use crate::{claude, words};
 
 use self::account::AccountPage;
 use self::home::Home;
 use self::questions::{Question, Questions};
 use self::settings::SettingsPage;
-use self::sign_in::SignIn;
+use self::sign_in::{AddAccount, SignIn};
+use self::stand_ins::{Notice, Status, StatusMark, letters};
 
 /// The app, for a window or a browser.
 #[must_use]
@@ -41,6 +41,8 @@ enum Page {
     Home,
     /// One account.
     Account(AccountId),
+    /// Choosing the service of a new account.
+    Add,
     /// Signing in to an account, at a service and in one way; to one that is
     /// there already, if named.
     SignIn(Option<AccountId>, Service, Way),
@@ -50,7 +52,7 @@ enum Page {
 
 impl Page {
     /// Adding an account at a service.
-    fn add(service: Service) -> Self {
+    fn at(service: Service) -> Self {
         Self::SignIn(None, service, service.ways()[0])
     }
 
@@ -118,6 +120,15 @@ impl Shared {
         self.accounts.read().iter().find(|a| &a.id == id).cloned()
     }
 
+    /// An account's letter, decided among all of them.
+    fn letters(self, id: &AccountId) -> String {
+        let accounts = self.accounts.read();
+        let names: Vec<&str> = accounts.iter().map(|one| one.name.as_str()).collect();
+        let at = accounts.iter().position(|one| &one.id == id);
+        at.map(|at| letters(&names).swap_remove(at))
+            .unwrap_or_default()
+    }
+
     fn go(mut self, page: Page) {
         self.page.set(page);
         self.problem.set(None);
@@ -177,30 +188,13 @@ fn Root() -> Element {
     let mut wanted = use_signal(String::new);
     let page = (shared.page)();
     let accounts = (shared.accounts)();
-    let mut services: Vec<Service> = accounts.iter().map(|a| a.service).collect();
-    services.sort_by_key(|service| service.name());
-    services.dedup();
 
     let actions = rsx! {
         Button {
             label: "Add account",
             look: Look::Primary,
             icon: Icon::Add,
-            onclick: move |()| shared.go(Page::add(Service::ALL[0])),
-        }
-        Button {
-            label: "Refresh",
-            look: Look::Bare,
-            icon: Icon::Refresh,
-            icon_only: true,
-            onclick: move |()| refresh(shared),
-        }
-        if !services.is_empty() {
-            Menu { label: "Open in browser",
-                for service in services {
-                    MenuEntry { key: "{service:?}", label: service.name(), href: service.website() }
-                }
-            }
+            onclick: move |()| shared.go(Page::Add),
         }
         Button {
             label: "Settings",
@@ -234,6 +228,8 @@ fn Root() -> Element {
     };
     let question = (shared.question)().map(|question| rsx! { Questions { question } });
     rsx! {
+        style { {include_str!("stand_ins.css")} }
+        style { {include_str!("connectivity.css")} }
         Frame {
             title: "Connectivity",
             place: "{shared.page:?}",
@@ -252,10 +248,8 @@ fn Root() -> Element {
             dialog: question,
             Announcement { text: (shared.said)() }
             if let Some(problem) = (shared.problem)() {
-                div { class: "page", role: "alert",
-                    Card { title: "That did not work", weight: Weight::Danger,
-                        p { "{problem}" }
-                    }
+                Notice { title: "That did not work", danger: true,
+                    p { "{problem}" }
                 }
             }
             match page {
@@ -268,11 +262,37 @@ fn Root() -> Element {
                 Page::Settings => rsx! {
                     SettingsPage {}
                 },
+                Page::Add => rsx! {
+                    AddAccount {}
+                },
                 Page::SignIn(again, service, way) => rsx! {
                     SignIn { key: "{again:?} {service:?} {way:?}", again, service, way }
                 },
             }
         }
+    }
+}
+
+/// How an account stands, as its mark and word.
+#[component]
+fn Standing(
+    account: AccountInfo,
+    /// Also says since when.
+    #[props(default)]
+    whole: bool,
+) -> Element {
+    let (status, word) = match account.state {
+        State::Paused { since, .. } if whole => (
+            Status::Paused,
+            format!("Paused since {}", words::time(since)),
+        ),
+        State::Paused { .. } => (Status::Paused, "Paused".to_owned()),
+        State::SignIn => (Status::Failed, "Sign in again".to_owned()),
+        State::Active if account.waiting_until.is_some() => (Status::Waiting, "Waiting".to_owned()),
+        State::Active => (Status::Here, "Signed in".to_owned()),
+    };
+    rsx! {
+        StatusMark { status, word }
     }
 }
 
