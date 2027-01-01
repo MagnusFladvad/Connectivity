@@ -117,7 +117,7 @@ CI never runs these tests, because it has no account to sign in with. They run o
 - **Events with people in Calendar:** events with more than one page of answers, and moving an event that has people.
 - **Shared calendars.** They need a paid plan.
 - **The password for a followed calendar.** A person typed it to delete an own one, which worked, and both use the same call. What the app says to a wrong password or a human check is only tested offline.
-- **Calendar's alerts as notices on the desktop.** When they are due is tested, but not that they appear.
+- **Calendar's alerts as notices on the desktop.** That they are sent once and on time was tried by hand, with a stand-in for the desktop, but not how KDE shows them.
 - **The desktop's own window for choosing files.**
 - **A screen reader**, by a person.
 
