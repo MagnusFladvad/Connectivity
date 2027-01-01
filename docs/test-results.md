@@ -70,8 +70,11 @@ Drive's real window with made-up files, on 2027-01-01. A script moved the pointe
 | --- | --- | --- | --- | --- |
 | Dolphin 23.08, X11 | Moved | Copied | Moved | Moved, with Ctrl copied |
 | Dolphin 23.08, Wayland (KWin) | Moved | Copied if Ctrl was held before the pointer left Drive, else moved | Moved | Moved, with Ctrl copied |
+| Dolphin 25.12 of Plasma 6, Wayland (KWin 6.6), at `63aace1` | Moved | Copied if Ctrl was held before the pointer left Drive, else moved | Moved | Moved, with Ctrl copied |
 | Thunar, X11 | Moved | Copied | Moved | Not tried |
 | GNOME Files, X11 | **Copied:** it always does that from another disk | Copied | Moved | Not tried |
+
+With Dolphin 25.12 the folders and several files at once went too. One thing stood out: when a made-up file had fewer bytes than its size said, a paste in Dolphin stood still for at least 11 seconds, without an error. It has not been seen with a file whose size is right.
 
 On Wayland, no program is told of the keyboard while the pointer is over another program's window, and Dolphin doesn't tell which it was. So Drive says at the pointer when to hold Ctrl.
 
@@ -102,7 +105,6 @@ On Wayland, no program is told of the keyboard while the pointer is over another
 
 ## Not run yet
 
-- **Plasma 6's own Dolphin with Drive's window.** The one that was tried is from Plasma 5's time.
 - **Calendar:** removing a followed calendar in the page. It works in the terminal and for an assistant, and for one's own calendars in the page.
 - **Drive:** `a_declined_invitation_still_looks_open_to_the_sender`. It sends an email. It, `live_invites` and `receive` need somebody who agreed to get the emails.
 - `the_password_again_unlocks_for_a_while`. A person has done the same in Calendar's window.
