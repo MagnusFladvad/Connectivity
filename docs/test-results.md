@@ -12,7 +12,8 @@ Proton showed no sign of a block or a limit in any of these runs.
 | --- | --- | --- |
 | `6bb4b7f` | The versions published that day, built from the source: reads the stored sign-in, also after a renewal and a restart; `connectivity` live; `connectivity-drive` live | 7 of 7, one left out [1]; 12 of 12 |
 | `0fd67f5` | Drive with the new versions of the libraries: `connectivity-drive` live | 12 of 12 |
-| `417973f` | Calendar: `an_invitation_is_answered` | **Failed**, and sent nothing. Most likely the test clicked "Invitations" before the button was there |
+| `de67b1d` | Calendar: `an_invitation_is_answered`. The app is the same as at `417973f` | 1 of 1. The three answers were sent, and Google Calendar shows the last one |
+| `417973f` | Calendar: `an_invitation_is_answered` | **Failed**, and sent nothing. Most likely the test clicked "Invitations" before the button was there . Corrected in `de67b1d` |
 | `d8d85cd` | Drive: `live_web`, `live_terminal`, `live_assistant` | 13 of 13 |
 | `d8d85cd` | Drive: `live_pages` | **10 of 14.** See below |
 | `d8d85cd` | Drive: `live_window` | **0 of 1.** See below |
@@ -67,6 +68,6 @@ The five that failed in Drive at `d8d85cd`. The causes are not proven yet:
 
 - **A new sign-in with the password** in the versions published on 2027-01-01 (`6bb4b7f`).
 - **Dragging a file from Dolphin into Drive's window on Wayland.** No installed program could do it, so it needs a person's hand.
-- **Calendar:** its own `live_delete`, which needs a sign-in with the password just before. `an_invitation_is_answered` has not passed yet.
+- **Calendar:** its own `live_delete`, which needs a sign-in with the password just before.
 - **Drive:** `a_declined_invitation_still_looks_open_to_the_sender`. It sends an email. It, `live_invites` and `receive` need somebody who agreed to get the emails.
 - **Proving the password again** to delete a calendar later (`the_password_again_unlocks_for_a_while`).
