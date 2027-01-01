@@ -49,6 +49,17 @@ Every app shows things (files, events, mails, photos) in places (folders, calend
 
 "Copied" code moves to its place before anything is added to it. No app is built further in the new design until the window is in `app-ui`, so that the design is built once.
 
+### The look
+
+Every app is its own app, and all look alike. The [sketches](sketches/README.md) show it, and the colors and sizes are in `app-ui`'s `theme.css`.
+
+- Black and white with thin lines and no boxes. The app's main button is white in the dark look and black in the light one. **Red only warns:** deleting, failures and warnings.
+- At the top: the search, the app's main button, and Settings last.
+- At the side: the app's places, then the accounts with a small + that opens Connectivity to add one. "Open Connectivity" is at the bottom. In a narrow window the side is behind a menu button.
+- An account has the first letter of its name as its mark. When two have the same letter, the second gets a number: A, A2.
+- A status is the same mark and words in every app: Online only, Waiting, On its way, On this computer, Paused, Failed.
+- Settings are one list with a line for each. "In every app" comes first, and is the same everywhere.
+
 ### Only in an app
 
 - What its things are, and the trait that says what it needs from a service (`service.rs`)
@@ -82,7 +93,9 @@ What a second service needs as well, such as sending and pacing calls, moves out
 
 ### How an app is used
 
-An app has a window and an MCP server, and nothing else. Both call the same functions. Today's apps also have a web page and a command line. Those are removed from each app as it moves onto the shared code. The page tests still need the pages in a browser, so showing them there stays as a tool for tests, and isn't in the installed apps.
+An app has a window and an MCP server, and nothing else. Both call the same functions. Connectivity is the app where users sign in, and the others get their accounts from it.
+
+**Still to remove:** today's apps also have a web page and a command line. Those go from each app as it moves onto the shared code, and from its page in these docs with it. The page tests still need the pages in a browser, so showing them there stays as a tool for tests, and isn't in the installed apps.
 
 ### What was tried
 
@@ -112,8 +125,8 @@ One background process per user holds every sign-in. The first app that needs it
 
 **What the socket protects against:** other users of the computer. It does not tell the user's own programs apart. An app says which one it is, and is believed, because any program of the user could read the user's files anyway. Turning an app off for an account is a choice, not a wall.
 
-## One app, on the desktop and on the web
+## The pages
 
 An app is one Dioxus component. `app_ui::desktop` shows it in a window. `app_ui::web` runs the same component on the server and keeps the browser's page in step over a WebSocket, so account data and keys stay on the server and only what is on the screen is sent.
 
-The web page asks for a key, accepts only requests from its own address, and allows no scripts but its own.
+The second is [going away](#how-an-app-is-used) as a way to use the apps, and stays for the page tests. It asks for a key, accepts only requests from its own address, and allows no scripts but its own.
