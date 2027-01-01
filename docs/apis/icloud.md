@@ -45,7 +45,7 @@ For the areas that Apple supports, its route is the safer first choice. Drive, P
 
 ### Our own code with the browser's login (Tested 2027-01-01)
 
-`tests/icloud-probe` is a Rust program that takes the iCloud cookies from Brave on Linux and reads each service once. It calls itself `Connectivity/0.1`, with the web app's `Origin` and `Referer`. Apple did not refuse it. The browser was still signed in afterwards.
+`tests/web-login-probe` is a Rust program that takes the iCloud cookies from Brave on Linux and reads each service once. It calls itself `Connectivity/0.1`, with the web app's `Origin` and `Referer`. Apple did not refuse it. The browser was still signed in afterwards.
 
 | Our app | Call | Answer |
 | --- | --- | --- |

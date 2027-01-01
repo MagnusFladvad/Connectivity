@@ -121,12 +121,15 @@ CI never runs these tests, because it has no account to sign in with. They run o
 - **The desktop's own window for choosing files.**
 - **A screen reader**, by a person.
 
-## Against the real iCloud
+## Against iCloud, OneDrive and Google
 
-`tests/icloud-probe` only reads. It prints statuses, key names and counts, never values, and stops at the first sign of a block. It uses the iCloud login in Brave:
+`tests/web-login-probe` finds out what our own code can read with the login in Brave. It only reads. It prints statuses, key names and counts, never values, and stops at the first sign of a block:
 
 ```bash
-cd tests/icloud-probe && cargo run -- read brave
+cd tests/web-login-probe
+cargo run -- icloud
+cargo run -- onedrive
+cargo run -- google 0
 ```
 
-What it found is in the [iCloud notes](apis/icloud.md).
+The number is the one in Google's address, `/u/0/`, for the account. What was found is in the [iCloud](apis/icloud.md), [Microsoft](apis/microsoft.md) and [Gmail](apis/gmail.md) notes.
