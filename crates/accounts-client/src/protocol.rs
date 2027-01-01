@@ -543,6 +543,7 @@ mod tests {
             in_combined: true,
             apps: Vec::new(),
             notify: true,
+            default_for: [],
         };
         assert_eq!(account.title(), "ada@example.org (Proton)");
         assert_eq!(account.subtitle(), "Proton");
