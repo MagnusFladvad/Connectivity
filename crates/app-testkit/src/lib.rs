@@ -24,7 +24,8 @@ use chromiumoxide::cdp::browser_protocol::emulation::{
 };
 use chromiumoxide::cdp::browser_protocol::input::{
     DispatchDragEventParams, DispatchDragEventType, DispatchKeyEventParams, DispatchKeyEventType,
-    DragData, DragDataItem, InsertTextParams,
+    DispatchMouseEventParams, DispatchMouseEventType, DragData, DragDataItem, EventDragIntercepted,
+    InsertTextParams, MouseButton, SetInterceptDragsParams,
 };
 use chromiumoxide::cdp::browser_protocol::page::{
     CaptureScreenshotFormat, CaptureScreenshotParams,
@@ -40,6 +41,22 @@ use tokio::process::{Child, Command};
 /// that can't be reached are tried, and than Proton takes to bring back an older
 /// version of a file.
 const PATIENCE: Duration = Duration::from_mins(1);
+
+/// Something that is held over a page: see [`Page::carry`].
+pub struct Carried {
+    data: DragData,
+    at: Point,
+    modifiers: i64,
+}
+
+/// How the browser writes a key that is held.
+fn held(key: &str) -> i64 {
+    match key {
+        "Control" => 2,
+        "Shift" => 8,
+        other => panic!("the key {other} is not known here"),
+    }
+}
 
 /// An app's own program, serving its web page.
 pub struct Site {
@@ -313,6 +330,104 @@ impl Page {
     ///
     /// If it isn't there or has no place on the screen.
     pub async fn click(&self, role: &str, name: &str) {
+        let point = self.still(role, name).await;
+        self.tab.click(point).await.expect("it can be clicked");
+    }
+
+    /// Clicks while a key is held: `Control` or `Shift`.
+    ///
+    /// # Panics
+    ///
+    /// As [`Page::click`], and for other keys.
+    pub async fn click_with(&self, key: &str, role: &str, name: &str) {
+        let point = self.still(role, name).await;
+        for kind in [
+            DispatchMouseEventType::MousePressed,
+            DispatchMouseEventType::MouseReleased,
+        ] {
+            self.mouse(kind, point, held(key)).await;
+        }
+    }
+
+    async fn mouse(&self, kind: DispatchMouseEventType, at: Point, modifiers: i64) {
+        let event = DispatchMouseEventParams::builder()
+            .r#type(kind)
+            .x(at.x)
+            .y(at.y)
+            .button(MouseButton::Left)
+            .buttons(1)
+            .click_count(1)
+            .modifiers(modifiers)
+            .build()
+            .expect("the event is whole");
+        self.tab.execute(event).await.expect("the mouse is used");
+    }
+
+    /// Takes something with the mouse and holds it over something else, with
+    /// Ctrl held or not. [`Page::let_go`] drops it there.
+    ///
+    /// # Panics
+    ///
+    /// If one of them isn't there, or the first can't be dragged.
+    pub async fn carry(&self, from: (&str, &str), to: (&str, &str), ctrl: bool) -> Carried {
+        let take = self.still(from.0, from.1).await;
+        let to = self.middle(to.0, to.1).await;
+        let intercept = SetInterceptDragsParams::new(true);
+        self.tab.execute(intercept).await.expect("drags are seen");
+        let started = self.tab.event_listener::<EventDragIntercepted>().await;
+        let mut started = started.expect("drags are told of");
+        self.mouse(DispatchMouseEventType::MousePressed, take, 0)
+            .await;
+        for step in [4.0, 12.0] {
+            let at = Point {
+                x: take.x + step,
+                y: take.y + step,
+            };
+            self.mouse(DispatchMouseEventType::MouseMoved, at, 0).await;
+        }
+        let started = tokio::time::timeout(Duration::from_secs(10), started.next()).await;
+        let started = started.expect("it can be dragged").expect("it is told");
+        let carried = Carried {
+            data: started.data.clone(),
+            at: to,
+            modifiers: if ctrl { held("Control") } else { 0 },
+        };
+        for kind in [
+            DispatchDragEventType::DragEnter,
+            DispatchDragEventType::DragOver,
+        ] {
+            self.carried(kind, &carried).await;
+        }
+        carried
+    }
+
+    async fn carried(&self, kind: DispatchDragEventType, what: &Carried) {
+        let event = DispatchDragEventParams::builder()
+            .r#type(kind)
+            .x(what.at.x)
+            .y(what.at.y)
+            .data(what.data.clone())
+            .modifiers(what.modifiers)
+            .build()
+            .expect("the event is whole");
+        self.tab.execute(event).await.expect("it is dragged");
+    }
+
+    /// Lets go of what is held.
+    ///
+    /// # Panics
+    ///
+    /// If the browser refuses.
+    pub async fn let_go(&self, what: Carried) {
+        // What the page did with the last move counts for the drop.
+        self.carried(DispatchDragEventType::DragOver, &what).await;
+        self.carried(DispatchDragEventType::Drop, &what).await;
+        self.mouse(DispatchMouseEventType::MouseReleased, what.at, 0)
+            .await;
+    }
+
+    /// The middle of something that no longer moves.
+    async fn still(&self, role: &str, name: &str) -> Point {
         self.ask(include_str!("events.js")).await;
         let start = Instant::now();
         let mut point = self.middle(role, name).await;
@@ -326,7 +441,7 @@ impl Page {
             assert!(start.elapsed() < PATIENCE, "{role} \"{name}\" keeps moving");
             point = now;
         }
-        self.tab.click(point).await.expect("it can be clicked");
+        point
     }
 
     /// The middle of something, after scrolling to it.
@@ -487,13 +602,24 @@ impl Page {
         self.tab.execute(event).await.expect("it is dragged");
     }
 
-    /// Presses a key: `Enter`, `Escape`, `Tab` or `Space`.
+    /// Presses a key, such as `Enter`, `F2` or `Control+x`.
     ///
     /// # Panics
     ///
     /// For other keys.
     pub async fn press(&self, key: &str) {
+        let (modifiers, key) = match key.split_once('+') {
+            Some((with, key)) => (held(with), key),
+            None => (0, key),
+        };
+        let letter = format!("Key{}", key.to_uppercase());
         let (key, code, number, text) = match key {
+            "Delete" => ("Delete", "Delete", 46, None),
+            "F2" => ("F2", "F2", 113, None),
+            "a" | "c" | "v" | "x" | "z" if modifiers > 0 => {
+                let number = key.as_bytes()[0].to_ascii_uppercase();
+                (key, &*letter, i64::from(number), None)
+            }
             "Enter" => ("Enter", "Enter", 13, Some("\r")),
             "Escape" => ("Escape", "Escape", 27, None),
             "Tab" => ("Tab", "Tab", 9, None),
@@ -506,6 +632,7 @@ impl Page {
             let mut event = DispatchKeyEventParams::builder()
                 .r#type(kind.clone())
                 .key(key)
+                .modifiers(modifiers)
                 .code(code)
                 .windows_virtual_key_code(number);
             if let (Some(text), DispatchKeyEventType::KeyDown) = (text, kind) {

@@ -97,6 +97,11 @@ impl Opener {
         }
     }
 
+    /// The folder that files are shown in.
+    pub(crate) fn under(&self) -> &Path {
+        &self.under
+    }
+
     /// Opens a file without a name in the user's program for files that are
     /// called `name`.
     pub(crate) async fn open(&self, name: &str, copy: File) -> Result<Opened, Problem> {
@@ -215,7 +220,7 @@ pub fn serve(under: &Path, name: &str) -> Result<u8, Problem> {
 }
 
 /// Removes the places that a crash left behind.
-fn clean(under: &Path) {
+pub(crate) fn clean(under: &Path) {
     for left in std::fs::read_dir(under).into_iter().flatten().flatten() {
         let name = left.file_name();
         let pid = name.to_str().and_then(|name| name.split('-').next());

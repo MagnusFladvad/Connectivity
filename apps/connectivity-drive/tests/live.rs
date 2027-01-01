@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use accounts_client::{Accounts, App};
 use common::{content, live, names, new_word, soon};
+use connectivity_drive::handed::Handed;
 use connectivity_drive::{
     Hub, IfTaken, ItemId, Job, Kind, LinkSettings, Problem, Role, Status, View,
 };
@@ -376,6 +377,9 @@ async fn a_folder_goes_up_and_comes_down_again() {
             item: there,
             version: None,
             to: to.clone(),
+            if_taken: IfTaken::KeepBoth,
+            merge: false,
+            then_trash: false,
         };
         assert_eq!(s.run(down.clone()).await.result, Some(to.join("Trip")));
         let read = std::fs::read(to.join("Trip/plan.txt"));
@@ -388,6 +392,92 @@ async fn a_folder_goes_up_and_comes_down_again() {
             std::fs::read_dir(to.join("Trip")).expect("reads").count(),
             3
         );
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "calls Proton, on the test account"]
+async fn what_is_moved_leaves_its_old_place_last() {
+    live(async |s| {
+        let trip = s.local.path().join("Trip");
+        s.write("Trip/plan.txt", b"plan");
+        s.write("Trip/Pictures/a.jpg", &vec![7; 300_000]);
+        let Job::Upload {
+            from,
+            account,
+            folder,
+            if_taken,
+            ..
+        } = s.upload(trip.clone(), IfTaken::Ask)
+        else {
+            panic!("not an upload");
+        };
+        let up = Job::Upload {
+            from,
+            account,
+            folder,
+            if_taken,
+            then_delete: true,
+        };
+        assert_eq!(s.run(up).await.status, Status::Done);
+        assert!(!trip.exists());
+        let there = s.files.list(&s.folder.id).await.expect("lists").remove(0);
+        assert_eq!(s.names(&there.id).await, ["Pictures", "plan.txt"]);
+
+        // Out again. One name is taken, and that file is skipped: it stays.
+        let to = s.local.path().join("down");
+        std::fs::create_dir_all(to.join("Trip")).expect("makes");
+        std::fs::write(to.join("Trip/plan.txt"), "mine").expect("writes");
+        let down = Job::Download {
+            account: s.account.id.clone(),
+            item: there.clone(),
+            version: None,
+            to: to.clone(),
+            if_taken: IfTaken::Skip,
+            merge: true,
+            then_trash: true,
+        };
+        assert_eq!(s.run(down).await.status, Status::Done);
+        let read = |name| std::fs::read(to.join("Trip").join(name)).expect("is there");
+        assert_eq!(read("plan.txt"), b"mine");
+        assert_eq!(read("Pictures/a.jpg").len(), 300_000);
+        assert_eq!(s.names(&there.id).await, ["plan.txt"]);
+    })
+    .await;
+}
+
+/// What a file manager does when something that was cut is pasted there.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "calls Proton, on the test account"]
+async fn another_program_moves_a_folder_out() {
+    live(async |s| {
+        let trip = s.files.create_folder(&s.folder.id, "Trip").await;
+        let trip = trip.expect("makes");
+        s.file(&trip.id, "plan.txt", "the plan").await;
+        let stays = s.file(&s.folder.id, "stays.txt", "a copy").await;
+        let handed = Handed::new(s.hub.clone(), &s.local.path().join("open"));
+        let mut moved = handed.watch();
+        let account = &s.account.id;
+        let cut = handed.hand_out(&[(account.clone(), trip)], true);
+        let copied = handed.hand_out(&[(account.clone(), stays)], false);
+        let to = s.local.path().join("out");
+        std::fs::create_dir(&to).expect("makes");
+        for (how, places) in [("mv", cut), ("cp", copied)] {
+            let run = tokio::process::Command::new(how)
+                .args(places.expect("hands out"))
+                .arg(&to)
+                .output();
+            let run = tokio::time::timeout(Duration::from_mins(2), run).await;
+            let run = run.expect("is answered").expect("runs");
+            assert!(run.status.success(), "{run:?}");
+        }
+        let read = |name| std::fs::read_to_string(to.join(name)).expect("is there");
+        assert_eq!(read("Trip/plan.txt"), "the plan");
+        assert_eq!(read("stays.txt"), "a copy");
+        let told = moved.recv().await.expect("tells");
+        assert_eq!((told.name.as_str(), told.result), ("Trip", Ok(())));
+        assert_eq!(s.names(&s.folder.id).await, ["stays.txt"]);
     })
     .await;
 }

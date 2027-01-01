@@ -6,9 +6,10 @@ use app_ui::{Platform, use_platform, words};
 use base64::Engine;
 use dioxus::prelude::*;
 
+use super::dialogs::Target;
 use super::load::{load, use_loaded, web_page};
 use super::menu::{self, Subject};
-use super::{Here, Order, Page, Shared, send};
+use super::{Here, Order, Page, Shared, hands, send};
 use crate::preview::Preview;
 use crate::{Invitation, Item, Job, Kind, SavedLink, Status};
 
@@ -48,8 +49,9 @@ pub(super) fn kind(item: &Item) -> &'static str {
 /// Where a file is, if not only online.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Local {
-    /// It is on its way: the transfer, and how many percent are here.
-    Coming(u64, u8),
+    /// It is on its way: the transfer, how many percent have arrived, and what
+    /// it is called.
+    Coming(u64, u8, &'static str),
     /// A program has it open.
     Open,
 }
@@ -62,25 +64,35 @@ pub(super) fn use_local(here: &Here) -> Memo<Option<Local>> {
         let transfers = shared.transfers.read();
         let mut found = None;
         for transfer in transfers.iter() {
-            match &transfer.job {
+            let word = match &transfer.job {
                 Job::Open {
                     account,
                     item,
                     version: None,
-                } if *account == of && item.id == id => {}
+                } if *account == of && item.id == id => "Downloading",
+                Job::Copy { account, item, .. } | Job::Download { account, item, .. }
+                    if *account == of && item.id == id =>
+                {
+                    if transfer.job.moves() {
+                        "Moving"
+                    } else {
+                        "Copying"
+                    }
+                }
                 _ => continue,
-            }
+            };
             match transfer.status {
                 Status::Open => found = found.or(Some(Local::Open)),
                 _ if transfer.status.is_over() => {}
-                _ => found = Some(Local::Coming(transfer.id, transfer.percent())),
+                _ => found = Some(Local::Coming(transfer.id, transfer.percent(), word)),
             }
         }
         found
     })
 }
 
-fn toggle(mut shared: Shared, here: &Here) {
+pub(super) fn toggle(mut shared: Shared, here: &Here) {
+    shared.anchor.set(Some(here.key()));
     let mut ticked = shared.ticked.write();
     match ticked.iter().position(|one| one.key() == here.key()) {
         Some(at) => drop(ticked.remove(at)),
@@ -156,9 +168,16 @@ pub fn Listing(page: ReadSignal<Page>) -> Element {
         }
     });
     // The newest and the best come first where that is what the page is for.
-    let order = (shared.order)().or(match page() {
-        Page::Recent | Page::Trash | Page::Search(_) => None,
-        _ => Some(Order::Name),
+    let order = hands::order(shared, &page());
+    use_effect(move || {
+        let order = hands::order(shared, &page());
+        if let Some(Ok(loaded)) = &*loaded.read() {
+            let mut loaded = loaded.clone();
+            if let Some(order) = order {
+                loaded.sort(order);
+            }
+            shared.shown.set(loaded.items().cloned().collect());
+        }
     });
     let answer = loaded.read();
     let loaded = match &*answer {
@@ -489,7 +508,7 @@ fn Entry(here: Here, in_trash: bool, several_accounts: bool, tiles: bool) -> Ele
     };
     let below = match local() {
         Some(Local::Open) => "On this computer".to_owned(),
-        Some(Local::Coming(_, percent)) => format!("Downloading {percent}%"),
+        Some(Local::Coming(_, percent, word)) => format!("{word} {percent}%"),
         None => {
             let parts = [account.clone(), Some(day.clone()), Some(size.clone())];
             let parts = parts.into_iter().flatten().filter(|part| !part.is_empty());
@@ -500,14 +519,38 @@ fn Entry(here: Here, in_trash: bool, several_accounts: bool, tiles: bool) -> Ele
         .then(|| address(shared, &here))
         .flatten();
     let ticked = is_ticked(shared, &here);
+    let is_cut = shared
+        .clip
+        .read()
+        .as_ref()
+        .is_some_and(|clip| clip.moves && clip.items.iter().any(|one| one.key() == here.key()));
+    let to = (item.is_folder() && !in_trash).then(|| Target::of(&here));
     rsx! {
         li {
             class,
+            draggable: if in_trash || matches!(local(), Some(Local::Coming(..))) { "false" } else { "true" },
+            "data-cut": if is_cut { "true" },
+            "data-into": if to.is_some() { "{key}" },
+            "data-into-name": if to.is_some() { "{item.name}" },
+            ondragstart: {
+                let here = here.clone();
+                move |event| hands::drag(shared, &event, &here, platform)
+            },
+            ondragend: move |_| shared.dragging.set(Vec::new()),
+            ondrop: move |event| {
+                if let Some(to) = &to {
+                    hands::dropped_on(shared, &event, to.clone());
+                }
+            },
             "data-key": "{key}",
             "data-ticked": if ticked { "true" },
             onclick: {
                 let here = here.clone();
-                move |_| press(shared, &here, in_trash, platform)
+                move |event: MouseEvent| {
+                    if !hands::select(shared, event.modifiers(), &here) {
+                        press(shared, &here, in_trash, platform);
+                    }
+                }
             },
             oncontextmenu: {
                 let subject = subject.clone();
@@ -595,13 +638,13 @@ fn Sign(local: Local, name: String) -> Element {
                 "On this computer"
             }
         },
-        Local::Coming(id, percent) => rsx! {
+        Local::Coming(id, percent, word) => rsx! {
             span { class: "local",
                 Ring { percent }
-                "Downloading {percent}%"
+                "{word} {percent}%"
                 Button {
                     label: "Stop",
-                    about: "downloading {name}",
+                    about: "{word.to_lowercase()} {name}",
                     look: Look::Bare,
                     icon: Icon::Close,
                     icon_only: true,

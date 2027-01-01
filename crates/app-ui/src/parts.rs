@@ -723,9 +723,22 @@ pub fn SideEntry(
     /// Under the name of an account: which service it is.
     #[props(default)]
     service: Option<String>,
+    /// What the page's script knows it by, if something can be let go over it.
+    #[props(default)]
+    into: Option<String>,
+    /// Called when something is let go over it.
+    #[props(default)]
+    ondrop: Option<EventHandler<DragEvent>>,
 ) -> Element {
     rsx! {
         li {
+            "data-into-name": if into.is_some() { "{label}" },
+            "data-into": into,
+            ondrop: move |event| {
+                if let Some(ondrop) = &ondrop {
+                    ondrop.call(event);
+                }
+            },
             button {
                 r#type: "button",
                 "aria-current": if current { "page" },

@@ -94,6 +94,7 @@ async fn an_invitation_is_accepted_and_the_folder_read() {
             reader: &b"for you"[..],
             size: 7,
             modified: UNIX_EPOCH,
+            way: None,
         };
         let uploaded = drive.upload_file(folder, "a.txt", content).await;
         uploaded.expect("uploads");
