@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use app_core::Behind;
 use app_mcp::{Kind, Tool, Tools};
 use async_trait::async_trait;
 use calendar_data::{Answer, Scope};
@@ -282,12 +283,12 @@ fn optional<T: serde::de::DeserializeOwned>(
     name: &str,
 ) -> Result<Option<T>, Problem> {
     serde_json::from_value(arguments[name].clone())
-        .map_err(|error| Problem::Other(format!("{name}: {error}")))
+        .map_err(|error| Problem::other(format!("{name}: {error}")))
 }
 
 /// A required argument. The server has checked that it's there.
 fn argument<T: serde::de::DeserializeOwned>(arguments: &Value, name: &str) -> Result<T, Problem> {
-    optional(arguments, name)?.ok_or_else(|| Problem::Other(format!("{name}: is missing")))
+    optional(arguments, name)?.ok_or_else(|| Problem::other(format!("{name}: is missing")))
 }
 
 fn scope_argument(arguments: &Value) -> Result<Option<Scope>, Problem> {
@@ -301,7 +302,7 @@ fn scope_argument(arguments: &Value) -> Result<Option<Scope>, Problem> {
 }
 
 fn fields_argument(arguments: &Value) -> Result<Fields, Problem> {
-    serde_json::from_value(arguments.clone()).map_err(|error| Problem::Other(error.to_string()))
+    serde_json::from_value(arguments.clone()).map_err(|error| Problem::other(error.to_string()))
 }
 
 /// A full path on this computer.
@@ -310,7 +311,7 @@ fn local(arguments: &Value, name: &str) -> Result<PathBuf, Problem> {
     if path.is_absolute() {
         Ok(path)
     } else {
-        Err(Problem::Other(format!("{name}: must be a full path")))
+        Err(Problem::other(format!("{name}: must be a full path")))
     }
 }
 
@@ -365,7 +366,7 @@ impl CalendarTools {
                 let week = first + Duration::days(6);
                 let last = last.map_or(Ok(week), |day| read_day("last", &day))?;
                 if last < first || last - first > Duration::days(MOST_DAYS) {
-                    return Err(Problem::Other(format!(
+                    return Err(Problem::other(format!(
                         "last: must be from 0 to {MOST_DAYS} days after first"
                     )));
                 }
@@ -527,7 +528,7 @@ impl CalendarTools {
             "delete_calendar" => {
                 // The assistant never gets the password.
                 if service.needs_password(&calendar.id).await? {
-                    return Err(Problem::Other(
+                    return Err(Problem::other(
                         "This needs the user's password. Never ask for it: the user deletes the \
                          calendar in Calendar's settings, which asks for the password there."
                             .to_owned(),
@@ -536,7 +537,7 @@ impl CalendarTools {
                 service.delete_calendar(&calendar.id, None).await?;
                 Ok(json!({ "deleted": calendar.name }))
             }
-            other => Err(Problem::Other(format!("There is no tool {other}."))),
+            other => Err(Problem::other(format!("There is no tool {other}."))),
         }
     }
 }

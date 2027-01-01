@@ -12,34 +12,21 @@ mod common;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use app_testkit::{Page, Scheme, Site};
-use app_ui::Platform;
-use app_ui::web::{Options, Web};
+use app_testkit::{Alone, Page, Scheme, Site};
 use common::{event, live, soon, time};
 use connectivity::TestService;
 use connectivity_calendar::{Backend, ui};
 use tokio::process::Command;
 
-/// Names the folder for the window's own files, for a second run of this
-/// program that is the window.
-const VARIABLE: &str = "CONNECTIVITY_TEST_WINDOW";
+/// The window, in a second run of this program.
+const WINDOW: Alone = Alone {
+    test: "be_the_window",
+};
 
-/// Not a test: the others run it, in an environment of its own.
+/// Not a test: [`WINDOW`] runs it.
 #[tokio::test]
 async fn be_the_window() {
-    let Some(folder) = std::env::var_os(VARIABLE) else {
-        return;
-    };
-    let options = Options {
-        address: ([127, 0, 0, 1], 0).into(),
-        public: None,
-        key_file: Path::new(&folder).join("key"),
-    };
-    let window = ui::program(Backend::default()).with(Platform::Desktop);
-    let web = Web::bind(window, &options, axum::Router::new()).await;
-    let web = web.expect("listens");
-    println!("\n{}", web.link());
-    web.run().await.expect("serves");
+    WINDOW.run(|| ui::program(Backend::default())).await;
 }
 
 /// The window's environment. Downloads go to a folder of the test, and nothing
@@ -71,10 +58,8 @@ impl Window {
 
     fn command(&self) -> Command {
         let path = std::env::var("PATH").expect("a path");
-        let mut command = Command::new(std::env::current_exe().expect("this program"));
+        let mut command = WINDOW.command(&self.home);
         command
-            .args(["--exact", "be_the_window", "--nocapture"])
-            .env(VARIABLE, &self.home)
             .env("PATH", format!("{}:{path}", self.home.display()))
             .env("XDG_CONFIG_HOME", self.home.join("config"))
             .env("XDG_DATA_HOME", self.home.join("data"));

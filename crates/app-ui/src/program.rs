@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use dioxus::prelude::*;
 
-use crate::Platform;
+use crate::{Platform, theme};
 
 type Setup = Arc<dyn Fn(VirtualDom) -> VirtualDom + Send + Sync>;
 
@@ -13,6 +13,7 @@ type Setup = Arc<dyn Fn(VirtualDom) -> VirtualDom + Send + Sync>;
 pub struct Program {
     pub(crate) title: &'static str,
     pub(crate) id: &'static str,
+    pub(crate) css: &'static str,
     root: fn() -> Element,
     setup: Setup,
 }
@@ -25,9 +26,18 @@ impl Program {
         Self {
             title,
             id,
+            css: theme::CSS,
             root,
             setup: Arc::new(|dom| dom),
         }
+    }
+
+    /// Keeps the look before the one of today, for an app that has not moved to
+    /// it yet.
+    #[must_use]
+    pub fn in_the_look_before(mut self) -> Self {
+        self.css = theme::BEFORE;
+        self
     }
 
     /// Gives the root component something, as a context.

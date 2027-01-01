@@ -4,13 +4,13 @@ How repeated work is done, the same way each time. Why, and what always holds, i
 
 ## Who does what
 
-Work is divided by kind, not by app, and each kind has one owner:
+Each kind of work has an owner:
 
 | Kind | What |
 | --- | --- |
 | Shared code | The crates for every app, and this structure |
 | Sketch | The clickable sketches and the shared design |
-| Build | The apps' own code |
+| Build, one owner for each app | That app's own code |
 | Test | Live runs and their results |
 
 Only the owner changes the shared crates. Whoever needs something there asks for it.
@@ -34,7 +34,8 @@ Only these steps wait for each other, and only within one change. Something that
 Changes that don't need each other run at the same time, also when they have the same owner. Each one gets its own agent.
 
 - Two agents never change the same files. Each one that writes code has its own git worktree.
-- Different apps, services and sketches are separate changes.
+- Different apps, services and sketches are separate changes. **All apps are built at the same time**, each by its own owner. None waits for another.
+- A shared part is pushed as soon as it can be used, also unfinished, with a list of what will still change. The apps build on it from then on.
 - Tests that need no account run side by side. So do live runs on different accounts, but an account is in only one run at a time.
 - Before starting, list what there is to do, and start everything that waits for nothing.
 
@@ -59,7 +60,7 @@ Changes that don't need each other run at the same time, also when they have the
 
 1. Compare the copies. Where they differ, find out which one is right. A difference is often a fault that only one app had corrected.
 2. Move the best one to the shared crate, with its tests.
-3. Use it in one app first, and delete that app's copy. Once it is proven there, do the same in every other app that has one.
+3. Use it in every app that has a copy, and delete the copies. Each app's owner does that for their app, at the same time.
 4. Run the tests of all those apps. What the user sees stays the same, unless a fault is corrected: say so.
 
 ## Correct a fault

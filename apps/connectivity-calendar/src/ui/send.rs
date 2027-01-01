@@ -4,7 +4,9 @@ use app_ui::Platform;
 use dioxus::prelude::*;
 
 use super::Shared;
-use crate::{Problem, files, words};
+use app_core::files;
+
+use crate::{Problem, words};
 
 /// Copies a text. Says so once it worked.
 pub(super) fn copy(shared: Shared, text: &str, done: &'static str) {
@@ -42,7 +44,7 @@ pub(super) async fn save(
     text: &str,
     unreadable: usize,
 ) -> Result<String, Problem> {
-    let name = files::file_name(calendar);
+    let name = files::safe_name(calendar, "ics", "Calendar");
     if platform == Platform::Desktop {
         let folder = dirs::download_dir()
             .or_else(dirs::home_dir)
@@ -65,7 +67,7 @@ pub(super) async fn save(
     );
     match document::eval(&script).await {
         Ok(_) => Ok(words::exported(&name, unreadable)),
-        Err(error) => Err(Problem::Other(error.to_string())),
+        Err(error) => Err(Problem::other(error.to_string())),
     }
 }
 
@@ -82,9 +84,9 @@ pub(super) async fn chosen_file(id: &str) -> Result<Option<String>, Problem> {
         Ok(serde_json::Value::String(text)) => Ok(Some(text)),
         Ok(serde_json::Value::Null) => Ok(None),
         Ok(serde_json::Value::Bool(false)) => {
-            Err(Problem::Local("it is larger than 10 MB".to_owned()))
+            Err(Problem::local("it is larger than 10 MB".to_owned()))
         }
-        Ok(_) => Err(Problem::Other("The file can't be read.".to_owned())),
-        Err(error) => Err(Problem::Other(error.to_string())),
+        Ok(_) => Err(Problem::other("The file can't be read.".to_owned())),
+        Err(error) => Err(Problem::other(error.to_string())),
     }
 }

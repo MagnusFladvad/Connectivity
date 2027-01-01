@@ -8,14 +8,13 @@ use dioxus::prelude::*;
 
 use super::dialogs::Question;
 use super::grid::zones;
-use super::load::use_loaded;
-use super::stand_ins::{Section, TitleBar};
 use super::{Page, Shared};
 use crate::draft::WEEK;
 use crate::{
     Calendar, CalendarId, Draft, Ending, Event, Monthly, Problem, Rhythm, Shown, Usual,
     is_repeating, words,
 };
+use app_ui::parts::{Section, TitleBar};
 
 /// What the form was opened for.
 #[derive(Clone, Debug, PartialEq)]
@@ -178,7 +177,7 @@ pub(super) fn EditPage(editing: Editing) -> Element {
     // An address that was typed, but not added yet.
     let address = use_signal(String::new);
     let calendars = writable(shared);
-    let usual = use_loaded(move |hub| {
+    let usual = shared.use_loaded(move |hub| {
         let (account, calendar) = target();
         async move { hub.service(&account).await?.usual(&calendar).await }
     });
@@ -188,7 +187,7 @@ pub(super) fn EditPage(editing: Editing) -> Element {
     };
     // Apart from what is usual, which the service is asked for: the colors are
     // known at once.
-    let colors = use_loaded(move |hub| {
+    let colors = shared.use_loaded(move |hub| {
         let (account, _) = target();
         async move { Ok(hub.service(&account).await?.colors()) }
     });

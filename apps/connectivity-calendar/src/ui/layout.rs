@@ -6,8 +6,6 @@ use std::sync::Arc;
 
 use accounts_client::{Accounts, App};
 use app_testkit::{Page, Scheme};
-use app_ui::Platform;
-use app_ui::web::{Options, Web};
 use connectivity::TestService;
 
 use crate::testing::{INVITED, SAMPLE_DAY, Samples, time};
@@ -22,7 +20,7 @@ struct Setup {
 const ONE: &str = "LONGTESTACCOUNT@mail.example";
 const TWO: &str = "somebody.else.entirely@mail.example";
 
-async fn start(platform: Platform, is_new: bool) -> Setup {
+async fn start(is_new: bool) -> Setup {
     let folder = tempfile::tempdir().expect("a folder");
     let mut ids = Vec::new();
     for address in [ONE, TWO] {
@@ -34,17 +32,8 @@ async fn start(platform: Platform, is_new: bool) -> Setup {
     for id in &ids {
         hub.put(id, Arc::new(Samples { is_new }));
     }
-    let options = Options {
-        address: ([127, 0, 0, 1], 0).into(),
-        public: None,
-        key_file: folder.path().join("key"),
-    };
-    let backend = Backend::with(hub);
-    let program = super::program(backend).with(platform);
-    let web = Web::bind(program, &options, axum::Router::new()).await;
-    let web = web.expect("listens");
-    let link = web.link().to_owned();
-    tokio::spawn(web.run());
+    let program = super::program(Backend::with(hub));
+    let link = app_testkit::show(program, folder.path()).await;
     Setup {
         link,
         _service: service,
@@ -68,13 +57,13 @@ async fn look(page: &Page, name: &str) {
     page.check(name).await;
 }
 
-async fn walk(platform: Platform, scheme: Scheme) {
-    let setup = start(platform, false).await;
+async fn walk(scheme: Scheme) {
+    let setup = start(false).await;
     let page = Page::open(&setup.link, scheme).await;
-    let name = |name: &str| format!("{platform:?}-{name}").to_lowercase();
+    let name = |name: &str| format!("{scheme:?}-{name}").to_lowercase();
     let in_one = |calendar: &str| format!("{calendar}, in {ONE} (Proton)");
     // The app shows it in the time zone of whoever runs this.
-    let zone = Settings::read(&crate::files::data_folder()).zone();
+    let zone = Settings::read(&crate::data_folder()).zone();
     let event = Event::new(
         String::new(),
         time("2027-01-14 18:00"),
@@ -188,7 +177,7 @@ async fn deletes(page: &Page, calendar: &str, name: impl Fn(&str) -> String) {
 /// the first one.
 #[tokio::test(flavor = "multi_thread")]
 async fn accounts_without_a_calendar_lead_to_the_first_one() {
-    let setup = start(Platform::Desktop, true).await;
+    let setup = start(true).await;
     let page = Page::open(&setup.link, Scheme::Light).await;
     page.see("heading", "You have no calendar for your events yet")
         .await;
@@ -212,10 +201,10 @@ async fn accounts_without_a_calendar_lead_to_the_first_one() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn every_page_fits_its_window() {
-    walk(Platform::Web, Scheme::Light).await;
+    walk(Scheme::Light).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn every_page_of_the_window_fits_it() {
-    walk(Platform::Desktop, Scheme::Dark).await;
+async fn every_page_fits_its_window_in_the_dark() {
+    walk(Scheme::Dark).await;
 }

@@ -24,7 +24,7 @@ fn scope_of(place: &Place, scope: Option<Scope>) -> Result<Scope, Problem> {
         Some(scope) => Ok(scope),
         // An invitation goes as a whole.
         None if matches!(place.entry.role, Role::Guest(_)) => Ok(Scope::All),
-        None if is_repeating(&place.shown()) => Err(Problem::Other(
+        None if is_repeating(&place.shown()) => Err(Problem::other(
             "This event repeats. Say whether it is about this one, later ones or all.".to_owned(),
         )),
         None => Ok(Scope::All),
@@ -33,7 +33,7 @@ fn scope_of(place: &Place, scope: Option<Scope>) -> Result<Scope, Problem> {
 
 /// Reads a calendar file of the user.
 pub fn read_calendar_file(path: &Path) -> Result<String, Problem> {
-    let local = |why: &dyn std::fmt::Display| Problem::Local(format!("{}: {why}", path.display()));
+    let local = |why: &dyn std::fmt::Display| Problem::local(format!("{}: {why}", path.display()));
     let about = std::fs::metadata(path).map_err(|error| local(&error))?;
     if about.len() > LARGEST_FILE {
         return Err(local(&"it is larger than 10 MB"));
@@ -171,13 +171,13 @@ impl Hub {
         });
         match found.as_slice() {
             [one] => service.add_holidays(&one.id, color).await,
-            [] => Err(Problem::Other(format!(
+            [] => Err(Problem::other(format!(
                 "There are no holidays for {country}. See the list for how countries are written."
             ))),
             several => {
                 let languages: Vec<String> =
                     several.iter().map(|one| one.language.clone()).collect();
-                Err(Problem::Other(format!(
+                Err(Problem::other(format!(
                     "Which language? There is {}.",
                     crate::words::listed(&languages)
                 )))
@@ -223,7 +223,7 @@ impl Hub {
         let service = self.service(&account.id).await?;
         let zone = self.settings().zone();
         let (text, unreadable) = service.export(&calendar.id, zone).await?;
-        let name = crate::files::file_name(&calendar.name);
-        Ok((crate::files::save_new(folder, &name, &text)?, unreadable))
+        let name = app_core::files::safe_name(&calendar.name, "ics", "Calendar");
+        Ok((app_core::files::save_new(folder, &name, &text)?, unreadable))
     }
 }

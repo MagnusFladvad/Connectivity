@@ -1,6 +1,4 @@
 /* What only Calendar has, as in its sketch. The rest is app-ui's theme. */
-/* What fits depends on the room beside the menu, which the user can make wider. */
-.body { container: body / inline-size; }
 .calendars { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr); }
 .calendars.picked { grid-template-columns: minmax(0, 1fr) 19rem; }
 .calendars > .shown { min-height: 0; overflow: auto; display: flex; flex-direction: column; }
@@ -58,14 +56,8 @@
 /* Everything about one event. */
 .calendars > .about { overflow: auto; border-left: 1px solid var(--line); padding: 1rem 1.1rem; display: flex; flex-direction: column; gap: .9rem; }
 .about > * { flex: none; }
-.about .title { display: flex; align-items: start; gap: .5rem; }
-.about .title h2 { flex: 1; min-width: 0; font-size: 1.2rem; overflow-wrap: anywhere; }
 .about .ask { display: flex; flex-direction: column; gap: .5rem; }
 .about h3 { font-size: 1rem; }
-.facts > div { padding: .45rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
-.facts dt { color: var(--quiet); font-size: .9rem; }
-.facts dd { white-space: pre-wrap; }
-.warning { box-shadow: inset 4px 0 0 var(--danger); background: var(--card); padding: .5rem .8rem .5rem 1rem; overflow-wrap: anywhere; }
 
 /* Events in a list. */
 .found .in-calendar { flex: 0 0 7rem; color: var(--quiet); font-size: .92rem; overflow-wrap: anywhere; }
@@ -87,8 +79,6 @@
 .person { display: flex; align-items: center; gap: .5rem; }
 .person > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .weekdays { display: flex; flex-wrap: wrap; gap: 0 1rem; border: 0; padding: 0; margin: 0; min-width: 0; }
-.weekdays legend { font-weight: 600; padding: 0; }
-textarea.input { font: inherit; min-height: 5rem; resize: vertical; }
 
 /* No room for an event beside the calendar: it takes its place. */
 @container body (max-width: 62rem) {

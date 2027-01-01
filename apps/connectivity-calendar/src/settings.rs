@@ -118,25 +118,16 @@ impl Default for Settings {
     }
 }
 
-const FILE: &str = "settings.json";
-
 impl Settings {
     /// The choices stored in a folder. Without any: the usual.
     #[must_use]
     pub fn read(folder: &Path) -> Self {
-        let Ok(text) = std::fs::read_to_string(folder.join(FILE)) else {
-            return Self::default();
-        };
-        serde_json::from_str(&text).unwrap_or_else(|error| {
-            tracing::warn!(%error, "can't read the settings");
-            Self::default()
-        })
+        app_core::settings::read(folder)
     }
 
     /// Stores the choices in a folder.
     pub fn write(&self, folder: &Path) -> std::io::Result<()> {
-        let text = serde_json::to_vec_pretty(self)?;
-        crate::files::write_private(&folder.join(FILE), &text)
+        app_core::settings::write(self, folder)
     }
 
     /// The time zone everything is shown in.
@@ -225,7 +216,7 @@ mod tests {
         assert_eq!(Settings::read(folder.path()), chosen);
         assert_eq!(chosen.zone(), Tz::Asia__Tokyo);
         assert_eq!(chosen.second_zone(), Some(Tz::Europe__Oslo));
-        std::fs::write(folder.path().join(FILE), "{").expect("writes");
+        std::fs::write(folder.path().join("settings.json"), "{").expect("writes");
         assert_eq!(Settings::read(folder.path()), Settings::default());
     }
 }

@@ -252,7 +252,7 @@ impl CalendarService for Samples {
         Ok(true)
     }
     async fn delete_calendar(&self, _: &CalendarId, _: Option<Typed>) -> Result<(), Problem> {
-        Err(Problem::Other("That password is not right.".to_owned()))
+        Err(Problem::other("That password is not right.".to_owned()))
     }
     async fn set_default(&self, _: &CalendarId) -> Result<(), Problem> {
         Err(NOT_HERE)

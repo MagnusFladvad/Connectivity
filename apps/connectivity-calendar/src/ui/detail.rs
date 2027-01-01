@@ -46,7 +46,7 @@ pub(super) fn Detail(shown: Shown) -> Element {
     let title = words::title(event).to_owned();
     rsx! {
         aside { class: "about", "aria-label": "Event",
-            div { class: "title",
+            div { class: "heading",
                 h2 { "{title}" }
                 Button {
                     label: "Close event",

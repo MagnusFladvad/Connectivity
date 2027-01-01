@@ -1,7 +1,7 @@
 //! Settings of the app, and the calendars of each account.
 
 use accounts_client::AccountInfo;
-use app_ui::parts::{Button, Card, Choice, Icon, Line, Look, Switch};
+use app_ui::parts::{Button, Choice, Folding, Icon, Line, Look, Section, Switch, TitleBar};
 use app_ui::use_platform;
 use calendar_data::Alert;
 use chrono::Weekday;
@@ -9,8 +9,7 @@ use dioxus::prelude::*;
 
 use super::dialogs::Question;
 use super::edit::{ZoneChoice, alert_times};
-use super::load::use_loaded;
-use super::{ManageAccounts, Shared, keys, send};
+use super::{Shared, Swatch, keys, send};
 use crate::{Calendar, Kind, Settings, UsualChange, View, words};
 
 impl Shared {
@@ -18,7 +17,7 @@ impl Shared {
     pub(super) fn set(mut self, change: impl FnOnce(&mut Settings)) {
         let mut settings = self.settings.peek().clone();
         change(&mut settings);
-        if let Err(error) = settings.write(&crate::files::data_folder()) {
+        if let Err(error) = settings.write(&crate::data_folder()) {
             self.problem
                 .set(Some(format!("Can't store the settings: {error}")));
         }
@@ -41,32 +40,23 @@ pub(super) fn SettingsPage() -> Element {
         }
     };
     rsx! {
-        div { class: "page",
-            h2 { "Settings" }
-            div { class: "cards",
-                AppCard {}
-                Card { title: "Accounts",
-                    p { "Sign in, and choose the order of the accounts and which of them appear in views of all accounts." }
-                    ManageAccounts {}
-                }
-            }
+        div {
+            TitleBar { title: "Settings" }
+            {shared.every_app()}
+            AppSection {}
             for account in accounts {
-                section { key: "{account.id}", class: "stack", "aria-label": "Calendars of {account.title()}",
-                    div {
-                        h2 { "{account.name}" }
-                        p { class: "quiet", "{words::service(&account)}" }
-                    }
-                    div { class: "cards",
-                        for (_ , calendar) in calendars.iter().filter(|(of, _)| of.id == account.id).cloned() {
-                            CalendarCard {
-                                key: "{calendar.id.0}",
-                                called: called(&account, &calendar),
-                                account: account.clone(),
-                                calendar,
-                            }
+                Section {
+                    key: "{account.id}",
+                    title: "Calendars of {account.title()}",
+                    for (_ , calendar) in calendars.iter().filter(|(of, _)| of.id == account.id).cloned() {
+                        CalendarSettings {
+                            key: "{calendar.id.0}",
+                            called: called(&account, &calendar),
+                            account: account.clone(),
+                            calendar,
                         }
-                        AddCard { account: account.clone() }
                     }
+                    MoreCalendars { account: account.clone() }
                 }
             }
         }
@@ -75,7 +65,7 @@ pub(super) fn SettingsPage() -> Element {
 
 /// How the app itself shows the calendars, on this computer.
 #[component]
-fn AppCard() -> Element {
+fn AppSection() -> Element {
     let shared = Shared::use_it();
     let settings = shared.settings.read().clone();
     let views = View::ALL.map(|view| (view.name().to_owned(), view.name().to_owned()));
@@ -83,7 +73,7 @@ fn AppCard() -> Element {
     let days = days.map(|day| (day.to_string(), words::weekday(day).to_owned()));
     let local = crate::settings::local_zone();
     rsx! {
-        Card { title: "In this app",
+        Section { title: "Only in this app",
             Choice {
                 label: "Opens in",
                 options: views.to_vec(),
@@ -132,13 +122,14 @@ fn AppCard() -> Element {
                 on: settings.shortcuts,
                 onchange: move |on| shared.set(|settings| settings.shortcuts = on),
             }
-            div { class: "buttons",
+            Line {
+                label: "Refresh",
+                hint: "Changes from elsewhere appear within a minute by themselves.",
                 Button {
                     label: "Refresh",
                     icon: Icon::Refresh,
-                    hint: "Changes from elsewhere appear within a minute by themselves.",
                     onclick: move |()| {
-                        shared.act("Refreshed.", |hub| async move { hub.refresh().await.map(drop) });
+                        shared.act("Refreshed.", |hub| async move { app_core::Behind::refresh(&*hub).await.map(drop) });
                     },
                 }
             }
@@ -148,28 +139,27 @@ fn AppCard() -> Element {
 
 /// What an account can get more of.
 #[component]
-fn AddCard(account: AccountInfo) -> Element {
+fn MoreCalendars(account: AccountInfo) -> Element {
     let shared = Shared::use_it();
     let ask = |question: fn(AccountInfo) -> Question| {
         let account = account.clone();
         move |()| shared.ask(question(account.clone()))
     };
-    let name = &account.name;
+    let in_account = format!("in {}", account.title());
     rsx! {
-        Card { title: "More for {name}",
-            div { class: "buttons",
-                Button { label: "New calendar", onclick: ask(|account| Question::NewCalendar(Some(account))) }
-                Button { label: "Public holidays", onclick: ask(Question::Holidays) }
-                Button { label: "Subscribe from a link", onclick: ask(Question::Follow) }
-            }
+        div { class: "buttons",
+            Button { label: "New calendar", about: in_account.clone(), onclick: ask(|account| Question::NewCalendar(Some(account))) }
+            Button { label: "Public holidays", about: in_account.clone(), onclick: ask(Question::Holidays) }
+            Button { label: "Subscribe from a link", about: in_account, onclick: ask(Question::Follow) }
         }
     }
 }
 
 /// A calendar and what can be done with it. Its controls name it as `called`.
 #[component]
-fn CalendarCard(account: AccountInfo, calendar: Calendar, called: String) -> Element {
+fn CalendarSettings(account: AccountInfo, calendar: Calendar, called: String) -> Element {
     let shared = Shared::use_it();
+    let mut open = use_signal(|| false);
     let platform = use_platform();
     let is_own = calendar.kind == Kind::Own;
     let ask = |question: fn(AccountInfo, Calendar) -> Question| {
@@ -202,7 +192,7 @@ fn CalendarCard(account: AccountInfo, calendar: Calendar, called: String) -> Ele
     };
     // Its name, if the service has one for it.
     let (of, value) = (account.id.clone(), calendar.color.clone());
-    let color = use_loaded(move |hub| {
+    let color = shared.use_loaded(move |hub| {
         let (of, value) = (of.clone(), value.clone());
         async move {
             let colors = hub.service(&of).await?.colors();
@@ -214,9 +204,20 @@ fn CalendarCard(account: AccountInfo, calendar: Calendar, called: String) -> Ele
         Some(Ok(Some(name))) => name.clone(),
         _ => calendar.color.clone(),
     };
+    let kind = words::kind(&calendar);
+    let about = if calendar.is_default {
+        format!("{kind}, for new events")
+    } else {
+        kind
+    };
     rsx! {
-        Card { title: calendar.name.clone(),
-            Line { label: words::kind(&calendar), value: color }
+        Folding {
+            name: calendar.name.clone(),
+            about,
+            mark: rsx! { Swatch { color: calendar.color.clone() } },
+            open: open(),
+            ontoggle: move |()| open.set(!open()),
+            Line { label: "Color", value: color }
             if !calendar.about.is_empty() {
                 Line { label: "Description", value: calendar.about.clone() }
             }
@@ -224,7 +225,7 @@ fn CalendarCard(account: AccountInfo, calendar: Calendar, called: String) -> Ele
                 Line { label: "Invitation address", value: calendar.address.clone() }
             }
             if !calendar.usable {
-                p { role: "note", class: "warning", "It can't be opened here. Open it in the browser to repair it." }
+                p { role: "note", class: "warning", "Its keys are missing, so it can't be opened." }
             }
             if calendar.writable && calendar.usable {
                 Switch {
@@ -259,7 +260,7 @@ fn CalendarCard(account: AccountInfo, calendar: Calendar, called: String) -> Ele
 fn UsualChoices(account: AccountInfo, calendar: Calendar, called: String) -> Element {
     let shared = Shared::use_it();
     let (of, id) = (account.id.clone(), calendar.id.clone());
-    let usual = use_loaded(move |hub| {
+    let usual = shared.use_loaded(move |hub| {
         let (of, id) = (of.clone(), id.clone());
         async move { hub.service(&of).await?.usual(&id).await }
     });
