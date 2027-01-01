@@ -1,3 +1,7 @@
+## Before any work
+- Read `docs/architecture.md` ("The same in every app") and follow
+  `docs/steps.md`. Give both to every subagent that writes or tests code.
+
 ## Delegation
 - Do small tasks yourself. Spawn a subagent only for broad searches, noisy
   output, or independent work touching separate files.

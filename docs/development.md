@@ -1,6 +1,9 @@
 # Development practices
 
+Repeated work, such as writing code and testing, has [fixed steps](steps.md).
+
 - Build only what is asked for.
+- Write what more than one app needs only once, in a [shared crate](architecture.md#the-same-in-every-app).
 - Test each assumption before building on it.
 - Sketch GUI changes first, in light and dark, and show the sketches early.
 - Ask few questions, in plain words, and clear them once they are answered.

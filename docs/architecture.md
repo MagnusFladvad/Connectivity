@@ -14,7 +14,7 @@ Each crate says at the top of its `lib.rs` what it is for. In short:
 | Part | Crates |
 | --- | --- |
 | For every service | `account-guard`, `accounts-client` |
-| For every app | `app-ui`, `app-mcp`, `app-testkit` |
+| For every app | `app-ui`, `app-mcp`, `app-testkit`. Planned: `app-core`, `app-run` |
 | Proton | `proton-api` (calls), `proton-crypto` (keys), `proton-auth` (sign-in), `proton-drive`, `proton-calendar` |
 | Calendars of any service | `calendar-data` (events, repeats, calendar files) |
 | Tests against the real Proton | `proton-testkit` |
@@ -22,7 +22,76 @@ Each crate says at the top of its `lib.rs` what it is for. In short:
 
 **Apps are written for any service.** Code that only fits one service goes in that service's crates, or behind a `match` on `Service`, which the compiler then shows for every new service. For Connectivity that is: its facts in `Service` (`accounts-client`), its sentences in `services.rs`, and its sign-in in the hub. Drive's code for one service is in a folder of its own, its `services.rs` lists them, and a test fails if any other file names a service.
 
+**[What is the same in every app is written once](#the-same-in-every-app).** How to work with this structure, step by step, is in [Steps](steps.md).
+
 A service's crates know nothing about the apps, the desktop or how accounts are stored, so they work on any platform. The Proton crates started as [pdsync](https://github.com/MagnusFladvad/pdsync)'s.
+
+## The same in every app
+
+Every app shows things (files, events, mails, photos) in places (folders, calendars, albums), in accounts, at services. The user finds, opens, makes, changes, moves, shares and deletes them. An app's own code says only what is special about its things.
+
+| The same everywhere | Where it belongs | Today |
+| --- | --- | --- |
+| Colors, parts, light and dark | `app-ui` | There, in the old design |
+| The window: top bar, side menu with accounts, pages and going back, messages, "No accounts yet", "Try again", reading again after a change | `app-ui` | Parts are there. The rest is copied in each app |
+| The settings page, and its settings for every app | `app-ui` | Separate in each app |
+| The web page: key, lock, live updates | `app-ui` | There |
+| Opening each account once, asking all of them at once, going on when one fails | `app-core` (new) | Copied. Differs without a reason |
+| Finding an account by name, address or ID | `app-core` | Copied. Drive can't tell one address at two services apart, Calendar can |
+| Errors every app can have: offline, paused, sign in again, a file on this computer | `app-core` | Copied. Calendar explains more of them than Drive |
+| The app's settings and private files, and safe file names | `app-core` | Copied |
+| Starting: window, log, `mcp`, `web`, `package-files` | `app-run` (new) | Copied |
+| Commands: `--json`, "are you sure?", text that can't control the terminal | `app-run` | Copied |
+| The MCP protocol | `app-mcp` | There |
+| Reading a tool's input, cutting long lists, the sentences about safety and paused accounts | `app-mcp` | Copied |
+| Sign-ins, limits, pauses | `accounts-client`, `account-guard` | There |
+| Driving a browser, accessibility, page sizes | `app-testkit` | There |
+| The tests that nothing is forgotten, that the window opens, and that every page fits | `app-testkit` | Copied |
+| Package, launcher, icons, updates | `app-ui` and [the recipe](packaging.md#the-packages) | There |
+
+"Copied" code moves to its place before anything is added to it. No app is built further in the new design until the window is in `app-ui`, so that the design is built once.
+
+### Only in an app
+
+- What its things are, and the trait that says what it needs from a service (`service.rs`)
+- Its own views, forms and dialogs, such as Calendar's week or Drive's transfers
+- Its actions, and the words for them
+- Its name, icon and launcher text
+
+Two apps may have similar traits, such as "move" and "delete" in both. They stay two traits: a file and a repeating event need different answers, and one trait for both would fit neither. What both get is the same name, the same kind of question and the same button.
+
+### Only in a service
+
+| Part | Crate | Proton's |
+| --- | --- | --- |
+| Its calls, and what its errors mean | `<service>-api` | `proton-api` |
+| Sign-in and keys | `<service>-auth` | `proton-auth` |
+| Encryption, with existing libraries | `<service>-crypto`, if it has any | `proton-crypto` |
+| One kind of thing | `<service>-<kind>` | `proton-drive`, `proton-calendar`, `proton-mail` |
+| Help for its live tests | `<service>-testkit` | `proton-testkit` |
+
+Its errors become the user's words once, for all apps, in `app-core`. Today Drive and Calendar each do that for Proton. Which features it has is said in the app's `services.rs`, and the app shows only those.
+
+What a second service needs as well, such as sending and pacing calls, moves out of the first one's crate then, not before.
+
+### One action, described once
+
+Most of what an app can do is a command and also an MCP tool, and each is described by itself today. One description can give both: its name, its sentence, its inputs, whether it reads, changes or destroys, and the function that does it. The window calls the same function.
+
+This is tried in Connectivity first, which has the fewest. The other apps follow if it gets simpler there.
+
+### What was tried
+
+On 2027-01-01, in a small program that was not kept: one way of opening accounts for two different service traits, shared commands beside an app's own, one action as both a command and an MCP tool, and one window state for any app's pages. All four compiled and ran. Not tried: a whole app on them.
+
+### In this order
+
+1. `app-core`, then Drive and Calendar use it.
+2. The window and the settings page in `app-ui`, in the new design. Then Connectivity, Calendar and Drive move to it, one at a time.
+3. `app-run`, and the shared parts of `app-mcp` and `app-testkit`.
+4. One action described once, in Connectivity.
+
+Mail and every later app start on the finished parts.
 
 ## The service
 
