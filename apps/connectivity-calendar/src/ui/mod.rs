@@ -22,6 +22,7 @@ mod load;
 mod manage;
 mod place_in_day;
 mod send;
+mod stand_ins;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -96,6 +97,8 @@ struct Shared {
     /// The accounts, kept current.
     accounts: Signal<Vec<AccountInfo>>,
     calendars: Signal<Calendars>,
+    /// The accounts were asked for their calendars, so that none means none.
+    asked: Signal<bool>,
     settings: Signal<Settings>,
     page: Signal<Page>,
     /// The page before, to go back to.
@@ -131,6 +134,7 @@ impl Shared {
             hub: signal(None),
             accounts: signal(Vec::new()),
             calendars: signal(Together::default()),
+            asked: signal(false),
             view: signal(settings.opens_in),
             settings: signal(settings),
             page: signal(Page::Calendar),
@@ -275,6 +279,7 @@ impl Shared {
             };
             match opened.await {
                 Ok(editing) => self.go(Page::Edit(Box::new(editing))),
+                Err(Problem::NoCalendar) => self.ask(Question::FirstCalendar),
                 Err(why) => problem.set(Some(why.to_string())),
             }
         });
@@ -354,10 +359,13 @@ fn Root() -> Element {
     });
     let calendars = use_loaded(move |hub| async move { hub.calendars(None).await });
     use_effect(move || {
-        if let Some(Ok(found)) = &*calendars.read()
-            && *shared.calendars.peek() != *found
-        {
-            shared.calendars.set(found.clone());
+        if let Some(Ok(found)) = &*calendars.read() {
+            if *shared.calendars.peek() != *found {
+                shared.calendars.set(found.clone());
+            }
+            if !*shared.asked.peek() {
+                shared.asked.set(true);
+            }
         }
     });
     let invitations = use_loaded(move |hub| {
@@ -381,6 +389,7 @@ fn Root() -> Element {
         _ => String::new(),
     };
     rsx! {
+        style { {include_str!("stand_ins.css")} }
         style { {include_str!("calendar.css")} }
         Frame {
             title: "Calendar",
@@ -593,12 +602,37 @@ fn Side() -> Element {
                     move |()| fold(shared, &id)
                 },
                 badge: (account.state != State::Active).then(|| "Stopped".to_owned()),
+                if has_none(shared, &account) {
+                    div { class: "calendar none",
+                        span { class: "quiet", "No calendar yet" }
+                        Button {
+                            label: "New calendar",
+                            about: "in {account.name}",
+                            onclick: {
+                                let account = account.clone();
+                                move |()| shared.ask(Question::NewCalendar(Some(account.clone())))
+                            },
+                        }
+                    }
+                }
                 for (_ , calendar) in calendars.iter().filter(|(of, _)| of.id == account.id).cloned() {
                     CalendarCheck { key: "{calendar.id.0}", account: account.id.clone(), calendar }
                 }
             }
         }
     }
+}
+
+/// Whether an account answered, and has no calendar at all.
+fn has_none(shared: Shared, account: &AccountInfo) -> bool {
+    let calendars = shared.calendars.read();
+    let has_one = calendars.found.iter().any(|(of, _)| of.id == account.id);
+    let failed = calendars
+        .failed
+        .iter()
+        .any(|(name, _)| *name == account.title());
+    // One that isn't in combined views wasn't asked.
+    (shared.asked)() && account.in_combined && !has_one && !failed
 }
 
 /// A calendar at the side, with its color.

@@ -1,6 +1,6 @@
 //! The questions the app asks, one at a time.
 
-use accounts_client::{AccountInfo, Typed};
+use accounts_client::{AccountId, AccountInfo, Typed};
 use app_ui::parts::{Button, Check, Choice, Dialog, Look, TextField};
 use calendar_data::{Role, Scope, Told};
 use dioxus::prelude::*;
@@ -22,7 +22,10 @@ pub(super) enum Question {
     Delete(Shown),
     /// Copy or move this somewhere.
     Send(Shown),
-    NewCalendar(AccountInfo),
+    /// In this account, or in one that the user picks.
+    NewCalendar(Option<AccountInfo>),
+    /// The same, because an event needs one.
+    FirstCalendar,
     Follow(AccountInfo),
     Holidays(AccountInfo),
     EditCalendar(AccountInfo, Calendar),
@@ -41,7 +44,8 @@ pub(super) fn Dialogs(question: Question) -> Element {
         Question::Delete(shown) => rsx! { Delete { shown } },
         Question::Send(shown) => rsx! { SendTo { shown } },
         Question::NewCalendar(account) => rsx! { Make { account, follows: false } },
-        Question::Follow(account) => rsx! { Make { account, follows: true } },
+        Question::FirstCalendar => rsx! { Make { follows: false, is_first: true } },
+        Question::Follow(account) => rsx! { Make { account: Some(account), follows: true } },
         Question::Holidays(account) => rsx! { AddHolidays { account } },
         Question::EditCalendar(account, calendar) => rsx! { EditCalendar { account, calendar } },
         Question::DeleteCalendar(account, calendar) => {
@@ -325,13 +329,22 @@ fn ColorChoice(
     }
 }
 
-/// Makes a calendar, or follows a link.
+/// Makes a calendar, or follows a link. Without an account, the user picks one.
 #[component]
-fn Make(account: AccountInfo, follows: bool) -> Element {
+fn Make(
+    #[props(default)] account: Option<AccountInfo>,
+    follows: bool,
+    #[props(default)] is_first: bool,
+) -> Element {
     let shared = Shared::use_it();
-    let id = account.id.clone();
+    let is_given = account.is_some();
+    let accounts = shared.accounts.read().clone();
+    let mut chosen = use_signal(|| {
+        let first = account.as_ref().or(accounts.first());
+        first.map_or_else(|| AccountId(String::new()), |one| one.id.clone())
+    });
     let known = use_loaded(move |hub| {
-        let id = id.clone();
+        let id = chosen();
         async move {
             let service = hub.service(&id).await?;
             Ok((service.colors(), service.addresses()))
@@ -377,7 +390,7 @@ fn Make(account: AccountInfo, follows: bool) -> Element {
                 link: follows.then_some(link),
             };
             close(shared);
-            let account = account.id.clone();
+            let account = chosen.peek().clone();
             shared.act("The calendar is there.", move |hub| async move {
                 let service = hub.service(&account).await?;
                 service.create_calendar(&new).await.map(drop)
@@ -397,6 +410,22 @@ fn Make(account: AccountInfo, follows: bool) -> Element {
                     onclick: make,
                 }
             },
+            if is_first {
+                p { "An event needs a calendar. Make one first." }
+            }
+            if !is_given && accounts.len() > 1 {
+                Choice {
+                    label: "Account",
+                    options: accounts.iter().map(|one| (one.id.0.clone(), one.title())).collect::<Vec<_>>(),
+                    chosen: chosen().0,
+                    onchange: move |id| {
+                        chosen.set(AccountId(id));
+                        // Another account may have other ones.
+                        color.set(String::new());
+                        address.set(String::new());
+                    },
+                }
+            }
             if follows {
                 TextField {
                     label: "Link",

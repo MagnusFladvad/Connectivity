@@ -7,6 +7,7 @@
 ## What it does
 
 - **See:** a month, a week, the work week, three days or one, with the calendars of all accounts together. Hide a calendar, or fold an account's calendars away. When one account fails, the others go on.
+- **A new account** has no calendar at first. Calendar says so, and makes one with you, also when you start with an event.
 - **Time zones:** see your day as it is somewhere else (in Settings), put a second clock beside the hours, and give an event a time zone of its own.
 - **Events:** add, change, duplicate and delete them, also repeating ones: this one, this and later ones, or all. A press on an empty day or half hour starts a new event there. The form shows which account and calendar it goes to, and you can choose another: at first it is the first account in your list.
 - **Several accounts:** search in all of them, and copy or move events to another calendar or account.

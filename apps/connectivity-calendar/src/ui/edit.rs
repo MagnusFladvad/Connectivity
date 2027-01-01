@@ -1,7 +1,7 @@
 //! The form for a new event, or to change one.
 
 use accounts_client::{AccountId, AccountInfo};
-use app_ui::parts::{Button, Card, Check, Choice, Icon, Line, Look, Switch, TextField, Weight};
+use app_ui::parts::{Button, Check, Choice, Icon, Line, Look, TextField};
 use calendar_data::{Alert, By, Scope, Told, Tz};
 use chrono::{Datelike, NaiveDate};
 use dioxus::prelude::*;
@@ -9,6 +9,7 @@ use dioxus::prelude::*;
 use super::dialogs::Question;
 use super::grid::zones;
 use super::load::use_loaded;
+use super::stand_ins::{Section, TitleBar};
 use super::{Page, Shared};
 use crate::draft::WEEK;
 use crate::{
@@ -57,9 +58,7 @@ impl Editing {
 /// The calendars that take events.
 pub(super) fn writable(shared: Shared) -> Vec<(AccountInfo, Calendar)> {
     let calendars = shared.calendars.read().found.clone().into_iter();
-    calendars
-        .filter(|(_, one)| one.writable && one.usable)
-        .collect()
+    calendars.filter(|(_, one)| one.takes_events()).collect()
 }
 
 /// A calendar's value in a choice.
@@ -91,8 +90,7 @@ impl Shared {
             let editing = Editing::new(account.id.clone(), calendar.id.clone(), draft);
             self.go(Page::Edit(Box::new(editing)));
         } else {
-            let mut problem = self.problem;
-            problem.set(Some("No calendar takes new events.".to_owned()));
+            self.ask(Question::FirstCalendar);
         }
     }
 
@@ -232,96 +230,95 @@ pub(super) fn EditPage(editing: Editing) -> Element {
             .map(|(name, value)| ((*value).to_owned(), (*name).to_owned())),
     );
     rsx! {
-        div { class: "page",
-            div { class: "editing",
-                Card {
-                    title: if is_new { "New event" } else { "Edit event" },
-                    weight: Weight::Strong,
-                    if is_new {
-                        Choice {
-                            label: "Calendar",
-                            options: calendar_options(&calendars),
-                            chosen: value_of(&account, &calendar),
-                            onchange: move |value: String| {
-                                let chosen = calendars.iter().find(|(of, one)| value_of(&of.id, &one.id) == value);
-                                if let Some((of, one)) = chosen {
-                                    target.set((of.id.clone(), one.id.clone()));
-                                }
-                            },
-                        }
-                        // The choice may be too narrow for all of it.
-                        p { class: "quiet", "In {in_account}" }
-                    } else {
-                        Line { label: "Calendar", value: named }
-                    }
-                    TextField {
-                        label: "Title",
-                        value: now.title.clone(),
-                        focus: true,
-                        oninput: move |text| draft.write().title = text,
-                    }
-                    TextField {
-                        label: "Where",
-                        value: now.place.clone(),
-                        oninput: move |text| draft.write().place = text,
-                    }
-                    Switch {
-                        label: "All day",
-                        on: now.all_day,
-                        onchange: move |on| {
-                            let mut draft = draft.write();
-                            draft.all_day = on;
-                            // Alerts of whole days are at other times.
-                            draft.alerts = None;
+        TitleBar { title: if is_new { "New event" } else { "Edit event" },
+            span { class: "push" }
+            Button { label: "Cancel", onclick: move |()| shared.go(Page::Calendar) }
+            Button {
+                label: if (shared.saving)() { "Saving…" } else { "Save" },
+                look: Look::Primary,
+                disabled: (shared.saving)(),
+                onclick: save,
+            }
+        }
+        if let Some(wrong) = wrong() {
+            p { role: "alert", class: "warning", "{wrong}" }
+        }
+        div { class: "editing",
+            div { class: "fields",
+                TextField {
+                    label: "Title",
+                    value: now.title.clone(),
+                    focus: true,
+                    oninput: move |text| draft.write().title = text,
+                }
+                if is_new {
+                    Choice {
+                        label: "Calendar",
+                        options: calendar_options(&calendars),
+                        chosen: value_of(&account, &calendar),
+                        onchange: move |value: String| {
+                            let chosen = calendars.iter().find(|(of, one)| value_of(&of.id, &one.id) == value);
+                            if let Some((of, one)) = chosen {
+                                target.set((of.id.clone(), one.id.clone()));
+                            }
                         },
                     }
-                    Times { draft }
-                    if !now.all_day {
-                        ZoneChoice {
-                            label: "Time zone of the event",
-                            chosen: now.zone.clone(),
-                            onchange: move |zone| draft.write().zone = zone,
-                        }
-                    }
-                    Choice {
-                        label: "Color",
-                        options: color_options,
-                        chosen: now.color.clone().unwrap_or_default(),
-                        onchange: move |color: String| draft.write().color = Some(color).filter(|color| !color.is_empty()),
-                    }
-                    div { class: "field",
-                        label { r#for: "event-note", "Note" }
-                        textarea {
-                            class: "input",
-                            id: "event-note",
-                            value: "{now.note}",
-                            oninput: move |event| draft.write().note = event.value(),
-                        }
-                    }
-                    if let Some(wrong) = wrong() {
-                        p { role: "alert", class: "warning", "{wrong}" }
-                    }
-                    div { class: "buttons",
-                        Button {
-                            label: if (shared.saving)() { "Saving…" } else { "Save" },
-                            look: Look::Primary,
-                            disabled: (shared.saving)(),
-                            onclick: save,
-                        }
-                        Button { label: "Cancel", onclick: move |()| shared.go(Page::Calendar) }
+                    // The choice may be too narrow for all of it.
+                    p { class: "quiet", "In {in_account}" }
+                } else {
+                    Line { label: "Calendar", value: named }
+                }
+                Check {
+                    label: "All day",
+                    checked: now.all_day,
+                    onchange: move |on| {
+                        let mut draft = draft.write();
+                        draft.all_day = on;
+                        // Alerts of whole days are at other times.
+                        draft.alerts = None;
+                    },
+                }
+                Times { draft }
+                if !now.all_day {
+                    ZoneChoice {
+                        label: "Time zone of the event",
+                        chosen: now.zone.clone(),
+                        onchange: move |zone| draft.write().zone = zone,
                     }
                 }
-                div { class: "stack",
-                    if is_single {
-                        Card { title: "Repeat",
+                TextField {
+                    label: "Where",
+                    value: now.place.clone(),
+                    oninput: move |text| draft.write().place = text,
+                }
+                Choice {
+                    label: "Color",
+                    options: color_options,
+                    chosen: now.color.clone().unwrap_or_default(),
+                    onchange: move |color: String| draft.write().color = Some(color).filter(|color| !color.is_empty()),
+                }
+                div { class: "field",
+                    label { r#for: "event-note", "Note" }
+                    textarea {
+                        class: "input",
+                        id: "event-note",
+                        value: "{now.note}",
+                        oninput: move |event| draft.write().note = event.value(),
+                    }
+                }
+            }
+            div { class: "rest",
+                if is_single {
+                    Section { title: "Repeat",
+                        div { class: "fields",
                             p { class: "quiet", "This one of a series was changed by itself. To change how the series repeats, edit another one of it." }
                         }
-                    } else {
-                        RepeatCard { draft }
                     }
-                    AlertsCard { draft, usual }
-                    PeopleCard { draft, address }
+                } else {
+                    Repeat { draft }
                 }
+                Alerts { draft, usual }
+                People { draft, address }
             }
         }
     }
@@ -339,7 +336,7 @@ fn with_address(mut draft: Signal<Draft>, mut address: Signal<String>) -> Result
 
 /// Who is invited.
 #[component]
-fn PeopleCard(draft: Signal<Draft>, address: Signal<String>) -> Element {
+fn People(draft: Signal<Draft>, address: Signal<String>) -> Element {
     let (mut draft, mut address) = (draft, address);
     let mut wrong = use_signal(|| None::<String>);
     let people = draft().people;
@@ -354,40 +351,42 @@ fn PeopleCard(draft: Signal<Draft>, address: Signal<String>) -> Element {
         }
     };
     rsx! {
-        Card { title: "People",
-            for person in people {
-                div { key: "{person.email}", class: "person",
-                    span {
-                        "{person.email}"
-                        br {}
-                        span { class: "quiet", "{words::answer(person.answer)}" }
-                    }
-                    Button {
-                        label: "Remove {person.email}",
-                        look: Look::Bare,
-                        icon: Icon::Close,
-                        icon_only: true,
-                        onclick: move |()| {
-                            draft.write().people.retain(|one| one.email != person.email);
-                        },
+        Section { title: "People",
+            div { class: "fields",
+                for person in people {
+                    div { key: "{person.email}", class: "person",
+                        span {
+                            "{person.email}"
+                            br {}
+                            span { class: "quiet", "{words::answer(person.answer)}" }
+                        }
+                        Button {
+                            label: "Remove {person.email}",
+                            look: Look::Bare,
+                            icon: Icon::Close,
+                            icon_only: true,
+                            onclick: move |()| {
+                                draft.write().people.retain(|one| one.email != person.email);
+                            },
+                        }
                     }
                 }
+                TextField {
+                    label: "Email address",
+                    kind: "email",
+                    value: address(),
+                    error: wrong(),
+                    oninput: move |text| {
+                        address.set(text);
+                        wrong.set(None);
+                    },
+                    onenter: move |()| add(),
+                }
+                div { class: "buttons",
+                    Button { label: "Add person", icon: Icon::Add, onclick: move |()| add() }
+                }
+                p { class: "quiet", "They get an invitation by email when you save." }
             }
-            TextField {
-                label: "Email address",
-                kind: "email",
-                value: address(),
-                error: wrong(),
-                oninput: move |text| {
-                    address.set(text);
-                    wrong.set(None);
-                },
-                onenter: move |()| add(),
-            }
-            div { class: "buttons",
-                Button { label: "Add person", icon: Icon::Add, onclick: move |()| add() }
-            }
-            p { class: "quiet", "They get an invitation by email when you save." }
         }
     }
 }
@@ -464,7 +463,7 @@ fn monthly_options(day: NaiveDate) -> Vec<(String, String)> {
 
 /// How it repeats.
 #[component]
-fn RepeatCard(draft: Signal<Draft>) -> Element {
+fn Repeat(draft: Signal<Draft>) -> Element {
     let mut draft = draft;
     let now = draft();
     let repeats = now.repeats.clone();
@@ -505,82 +504,84 @@ fn RepeatCard(draft: Signal<Draft>) -> Element {
         Ending::After => "after",
     };
     rsx! {
-        Card { title: "Repeat",
-            Choice {
-                label: "Repeats",
-                options,
-                chosen: every,
-                onchange: move |every: String| {
-                    draft.write().repeats.every = match every.as_str() {
-                        "day" => Rhythm::Day,
-                        "week" => Rhythm::Week,
-                        "month" => Rhythm::Month,
-                        "year" => Rhythm::Year,
-                        "kept" => Rhythm::Kept,
-                        _ => Rhythm::Never,
-                    };
-                },
-            }
-            if let Some(unit) = unit {
-                TextField {
-                    label: "Every how many {unit}",
-                    kind: "number",
-                    value: repeats.interval.clone(),
-                    oninput: move |interval| draft.write().repeats.interval = interval,
-                }
-                if let (Rhythm::Week, Some(first)) = (repeats.every, first) {
-                    fieldset { class: "weekdays",
-                        legend { "On {words::weekday(first.weekday())}, and also on" }
-                        for (at , day) in WEEK.into_iter().enumerate().filter(|(_, day)| *day != first.weekday()) {
-                            Check {
-                                key: "{at}",
-                                label: words::weekday(day),
-                                checked: repeats.weekdays[at],
-                                onchange: move |ticked| draft.write().repeats.weekdays[at] = ticked,
-                            }
-                        }
-                    }
-                }
-                if let (Rhythm::Month, Some(first)) = (repeats.every, first) {
-                    Choice {
-                        label: "On",
-                        options: monthly_options(first),
-                        chosen: monthly,
-                        onchange: move |on: String| {
-                            draft.write().repeats.monthly = match on.as_str() {
-                                "weekday" => Monthly::Weekday,
-                                "last" => Monthly::LastWeekday,
-                                _ => Monthly::Date,
-                            };
-                        },
-                    }
-                }
+        Section { title: "Repeat",
+            div { class: "fields",
                 Choice {
-                    label: "Stops",
-                    options: vec![option("never", "Never"), option("on", "On a day"), option("after", "After some times")],
-                    chosen: ends,
-                    onchange: move |ends: String| {
-                        draft.write().repeats.ends = match ends.as_str() {
-                            "on" => Ending::On,
-                            "after" => Ending::After,
-                            _ => Ending::Never,
+                    label: "Repeats",
+                    options,
+                    chosen: every,
+                    onchange: move |every: String| {
+                        draft.write().repeats.every = match every.as_str() {
+                            "day" => Rhythm::Day,
+                            "week" => Rhythm::Week,
+                            "month" => Rhythm::Month,
+                            "year" => Rhythm::Year,
+                            "kept" => Rhythm::Kept,
+                            _ => Rhythm::Never,
                         };
                     },
                 }
-                if repeats.ends == Ending::On {
+                if let Some(unit) = unit {
                     TextField {
-                        label: "The last day it can repeat",
-                        kind: "date",
-                        value: repeats.until.clone(),
-                        oninput: move |day| draft.write().repeats.until = day,
-                    }
-                }
-                if repeats.ends == Ending::After {
-                    TextField {
-                        label: "How many times",
+                        label: "Every how many {unit}",
                         kind: "number",
-                        value: repeats.times.clone(),
-                        oninput: move |times| draft.write().repeats.times = times,
+                        value: repeats.interval.clone(),
+                        oninput: move |interval| draft.write().repeats.interval = interval,
+                    }
+                    if let (Rhythm::Week, Some(first)) = (repeats.every, first) {
+                        fieldset { class: "weekdays",
+                            legend { "On {words::weekday(first.weekday())}, and also on" }
+                            for (at , day) in WEEK.into_iter().enumerate().filter(|(_, day)| *day != first.weekday()) {
+                                Check {
+                                    key: "{at}",
+                                    label: words::weekday(day),
+                                    checked: repeats.weekdays[at],
+                                    onchange: move |ticked| draft.write().repeats.weekdays[at] = ticked,
+                                }
+                            }
+                        }
+                    }
+                    if let (Rhythm::Month, Some(first)) = (repeats.every, first) {
+                        Choice {
+                            label: "On",
+                            options: monthly_options(first),
+                            chosen: monthly,
+                            onchange: move |on: String| {
+                                draft.write().repeats.monthly = match on.as_str() {
+                                    "weekday" => Monthly::Weekday,
+                                    "last" => Monthly::LastWeekday,
+                                    _ => Monthly::Date,
+                                };
+                            },
+                        }
+                    }
+                    Choice {
+                        label: "Stops",
+                        options: vec![option("never", "Never"), option("on", "On a day"), option("after", "After some times")],
+                        chosen: ends,
+                        onchange: move |ends: String| {
+                            draft.write().repeats.ends = match ends.as_str() {
+                                "on" => Ending::On,
+                                "after" => Ending::After,
+                                _ => Ending::Never,
+                            };
+                        },
+                    }
+                    if repeats.ends == Ending::On {
+                        TextField {
+                            label: "The last day it can repeat",
+                            kind: "date",
+                            value: repeats.until.clone(),
+                            oninput: move |day| draft.write().repeats.until = day,
+                        }
+                    }
+                    if repeats.ends == Ending::After {
+                        TextField {
+                            label: "How many times",
+                            kind: "number",
+                            value: repeats.times.clone(),
+                            oninput: move |times| draft.write().repeats.times = times,
+                        }
                     }
                 }
             }
@@ -601,7 +602,7 @@ pub(super) fn alert_times(all_day: bool) -> &'static [i64] {
 
 /// When the user is told about it.
 #[component]
-fn AlertsCard(draft: Signal<Draft>, usual: Option<Usual>) -> Element {
+fn Alerts(draft: Signal<Draft>, usual: Option<Usual>) -> Element {
     /// More than this, some services don't take.
     const MOST: usize = 10;
     let mut draft = draft;
@@ -633,60 +634,62 @@ fn AlertsCard(draft: Signal<Draft>, usual: Option<Usual>) -> Element {
         (before.to_string(), words)
     });
     rsx! {
-        Card { title: "Alerts",
-            Choice {
-                label: "Alerts",
-                options: vec![option("usual", usual_words), option("own", "Only for this event")],
-                chosen: if now.alerts.is_some() { "own" } else { "usual" },
-                onchange: move |kind: String| {
-                    draft.write().alerts = (kind == "own").then(Vec::new);
-                },
-            }
-            if let Some(alerts) = now.alerts.clone() {
-                if alerts.is_empty() {
-                    p { class: "quiet", "No alert." }
+        Section { title: "Alerts",
+            div { class: "fields",
+                Choice {
+                    label: "Alerts",
+                    options: vec![option("usual", usual_words), option("own", "Only for this event")],
+                    chosen: if now.alerts.is_some() { "own" } else { "usual" },
+                    onchange: move |kind: String| {
+                        draft.write().alerts = (kind == "own").then(Vec::new);
+                    },
                 }
-                for (at , alert) in alerts.iter().enumerate() {
-                    Line { key: "{at}", label: words::alert(*alert, all_day),
-                        Button {
-                            label: "Remove alert: {words::alert(*alert, all_day)}",
-                            look: Look::Bare,
-                            icon: Icon::Trash,
-                            icon_only: true,
-                            onclick: move |()| {
-                                if let Some(alerts) = draft.write().alerts.as_mut() {
-                                    alerts.remove(at);
-                                }
-                            },
+                if let Some(alerts) = now.alerts.clone() {
+                    if alerts.is_empty() {
+                        p { class: "quiet", "No alert." }
+                    }
+                    for (at , alert) in alerts.iter().enumerate() {
+                        Line { key: "{at}", label: words::alert(*alert, all_day),
+                            Button {
+                                label: "Remove alert: {words::alert(*alert, all_day)}",
+                                look: Look::Bare,
+                                icon: Icon::Trash,
+                                icon_only: true,
+                                onclick: move |()| {
+                                    if let Some(alerts) = draft.write().alerts.as_mut() {
+                                        alerts.remove(at);
+                                    }
+                                },
+                            }
                         }
                     }
-                }
-                if alerts.len() < MOST {
-                    Choice {
-                        label: "Another alert",
-                        options: options.collect::<Vec<_>>(),
-                        chosen: chosen.to_string(),
-                        onchange: move |before: String| when.set(before.parse().unwrap_or(0)),
-                    }
-                    Choice {
-                        label: "Tell me by",
-                        options: vec![option("notice", "Notification"), option("email", "Email")],
-                        chosen: if by_email() { "email" } else { "notice" },
-                        onchange: move |by: String| by_email.set(by == "email"),
-                    }
-                    div { class: "buttons",
-                        Button {
-                            label: "Add alert",
-                            icon: Icon::Add,
-                            onclick: move |()| {
-                                let by = if by_email() { By::Email } else { By::Notification };
-                                let alert = Alert { by, before: chosen };
-                                if let Some(alerts) = draft.write().alerts.as_mut()
-                                    && !alerts.contains(&alert)
-                                {
-                                    alerts.push(alert);
-                                }
-                            },
+                    if alerts.len() < MOST {
+                        Choice {
+                            label: "Another alert",
+                            options: options.collect::<Vec<_>>(),
+                            chosen: chosen.to_string(),
+                            onchange: move |before: String| when.set(before.parse().unwrap_or(0)),
+                        }
+                        Choice {
+                            label: "Tell me by",
+                            options: vec![option("notice", "Notification"), option("email", "Email")],
+                            chosen: if by_email() { "email" } else { "notice" },
+                            onchange: move |by: String| by_email.set(by == "email"),
+                        }
+                        div { class: "buttons",
+                            Button {
+                                label: "Add alert",
+                                icon: Icon::Add,
+                                onclick: move |()| {
+                                    let by = if by_email() { By::Email } else { By::Notification };
+                                    let alert = Alert { by, before: chosen };
+                                    if let Some(alerts) = draft.write().alerts.as_mut()
+                                        && !alerts.contains(&alert)
+                                    {
+                                        alerts.push(alert);
+                                    }
+                                },
+                            }
                         }
                     }
                 }
