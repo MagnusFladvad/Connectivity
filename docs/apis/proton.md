@@ -91,7 +91,7 @@ The same sign-in in the app was tested that day too: one captcha again, both cal
 
 The scope `locked` doesn't last. Later that day, DELETE on a calendar worked 45 seconds into a run and was refused at 83 seconds: `403`, code `9101`, missing scope `locked`. On 2027-01-01 it still worked about three minutes after a sign-in, and was refused after 29 minutes, when GET `core/v4/auth/scopes` didn't list `locked` any more. So Calendar asks for that list, not for the time.
 
-Proton's web page asks for the password again then (WebClients, `packages/shared/lib/api`). **Not tested yet:** POST `auth/v4/info` as before, then PUT `core/v4/users/unlock` with `ClientEphemeral`, `ClientProof` and `SRPSession` gives `locked` back to the same session. PUT `core/v4/users/lock` gives it up. GET `core/v4/auth/scopes` lists what a session may do.
+Proton's web page asks for the password again then (WebClients, `packages/shared/lib/api`), and so does Calendar: POST `auth/v4/info` as before, then PUT `core/v4/users/unlock` with `ClientEphemeral`, `ClientProof` and `SRPSession` gives `locked` back to the same session. PUT `core/v4/users/lock` gives it up. GET `core/v4/auth/scopes` lists what a session may do. Tested 2027-01-01, by deleting a calendar.
 
 ### A smaller session from this one
 

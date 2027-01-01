@@ -92,7 +92,7 @@ The receiver may be someone's real account. It only answers these invitations an
 cargo test -p proton-testkit --test password a_password_sign_in -- --ignored --nocapture
 ```
 
-It asks for the test account's password at a hidden prompt, and does not keep, print or send it. `the_password_again_unlocks_for_a_while` in the same file proves the password again on Calendar's session, which is thought to allow deleting a calendar. That one has not run yet. If Proton wants to know that you are a person, it shows the address of Proton's page for that, and waits. Run one of the two by name: each proves the password once per run, at most three times a day together, and tries nothing again. The sign-in signs out at the end.
+It asks for the test account's password at a hidden prompt, and does not keep, print or send it. `the_password_again_unlocks_for_a_while` in the same file proves the password again on Calendar's session, as Calendar does before it deletes a calendar. That one has not run yet. If Proton wants to know that you are a person, it shows the address of Proton's page for that, and waits. Run one of the two by name: each proves the password once per run, at most three times a day together, and tries nothing again. The sign-in signs out at the end.
 
 Never use another account, and never cause a block on purpose ([account protection](apis/account-protection.md)).
 
@@ -116,7 +116,7 @@ CI never runs these tests, because it has no account to sign in with. They run o
 - **"Show more" in long folders.** It needs hundreds of files.
 - **Events with people in Calendar:** events with more than one page of answers, and moving an event that has people.
 - **Shared calendars.** They need a paid plan.
-- **The password for deleting a calendar.** Following a calendar on the page is tested, and that the question asks for the password is a live test. Typing it takes a person, and that has not been done yet. What the app says to a wrong password or a human check is only tested offline.
+- **The password for a followed calendar.** A person typed it to delete an own one, which worked, and both use the same call. What the app says to a wrong password or a human check is only tested offline.
 - **Calendar's alerts as notices on the desktop.** When they are due is tested, but not that they appear.
 - **The desktop's own window for choosing files.**
 - **A screen reader**, by a person.
