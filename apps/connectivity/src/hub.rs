@@ -19,6 +19,7 @@ use proton_api::{Address, ApiClient, ApiError, Session, SessionSaver, User};
 use proton_auth::{BrowserLogin, KeyPassphrases, SIGN_IN_TIMEOUT};
 use tokio::sync::{mpsc, watch};
 
+use crate::icloud::{Browsers, Shown, ThisComputer};
 use crate::notices;
 use crate::proton::{self, PasswordUser};
 use crate::registry::{Record, Registry};
@@ -55,8 +56,8 @@ struct Ready {
 }
 
 /// An account while the service runs.
-struct Live {
-    keeper: Arc<Keeper>,
+pub(crate) struct Live {
+    pub(crate) keeper: Arc<Keeper>,
     /// Held while its secret is read or stored, so that no session is lost.
     ready: tokio::sync::Mutex<Option<Ready>>,
     /// When a smaller session was last asked for. Held meanwhile, so that
@@ -88,9 +89,13 @@ impl Drop for End {
 
 /// The service's state.
 pub struct Hub {
-    config: Config,
+    pub(crate) config: Config,
+    /// The browsers whose logins can be imported, and iCloud.
+    pub(crate) browsers: Arc<dyn Browsers>,
+    /// The browsers' logins that the user was last shown.
+    pub(crate) shown: Mutex<HashMap<String, Shown>>,
     itself: Weak<Self>,
-    registry: Mutex<Registry>,
+    pub(crate) registry: Mutex<Registry>,
     live: Mutex<HashMap<AccountId, Arc<Live>>>,
     sign_ins: Mutex<HashMap<String, Pending>>,
     /// Sign-ins have limits too, before there is an account to hold them.
@@ -98,18 +103,18 @@ pub struct Hub {
     changed: watch::Sender<u64>,
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn now() -> u64 {
+pub(crate) fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs()
 }
 
-fn storage(error: impl std::fmt::Display) -> Failure {
+pub(crate) fn storage(error: impl std::fmt::Display) -> Failure {
     Failure::Storage(error.to_string())
 }
 
@@ -122,7 +127,7 @@ pub(crate) fn from_api(error: ApiError) -> Failure {
 }
 
 /// A random ID.
-fn new_id() -> String {
+pub(crate) fn new_id() -> String {
     format!("{:032x}", rand::random::<u128>())
 }
 
@@ -136,10 +141,20 @@ fn limits(service: Service) -> Limits {
 impl Hub {
     /// Opens the list of accounts.
     pub fn open(config: Config) -> Result<Arc<Self>, Failure> {
+        Self::open_with(config, Arc::new(ThisComputer))
+    }
+
+    /// The same, with other browsers than this computer's.
+    pub(crate) fn open_with(
+        config: Config,
+        browsers: Arc<dyn Browsers>,
+    ) -> Result<Arc<Self>, Failure> {
         let registry = Registry::load(&config.folder).map_err(storage)?;
         let hub = Arc::new_cyclic(|itself| Self {
             config,
             itself: itself.clone(),
+            browsers,
+            shown: Mutex::default(),
             registry: Mutex::new(registry),
             live: Mutex::default(),
             sign_ins: Mutex::default(),
@@ -167,7 +182,7 @@ impl Hub {
             .any(|pending| !pending.state.is_over())
     }
 
-    fn bring_up(&self, record: &Record) -> Arc<Live> {
+    pub(crate) fn bring_up(&self, record: &Record) -> Arc<Live> {
         let id = record.id.clone();
         let hub = self.itself.clone();
         let listener = Box::new(move |guard: &Guard, event: &Event| {
@@ -211,7 +226,7 @@ impl Hub {
     }
 
     /// Changes the list and stores it. If it can't be stored, nothing changes.
-    fn change<T>(
+    pub(crate) fn change<T>(
         &self,
         change: impl FnOnce(&mut Registry) -> Result<T, Failure>,
     ) -> Result<T, Failure> {
@@ -227,7 +242,7 @@ impl Hub {
         Ok(done)
     }
 
-    fn live(&self, id: &AccountId) -> Result<Arc<Live>, Failure> {
+    pub(crate) fn live(&self, id: &AccountId) -> Result<Arc<Live>, Failure> {
         lock(&self.live).get(id).cloned().ok_or(Failure::Gone)
     }
 
@@ -373,6 +388,27 @@ impl Hub {
             api.ok_or(Failure::Stopped(Refusal::SignIn))
         })
         .await
+    }
+
+    /// The gate for a look before there is an account.
+    pub(crate) fn sign_in_gate(&self, service: Service) -> Arc<dyn Gate> {
+        Arc::new(HubGate {
+            hub: self.itself.clone(),
+            service,
+            keeper: self.sign_in_keeper(service),
+            session: None,
+        })
+    }
+
+    /// The gate for the service's own calls on an account with a browser's
+    /// login.
+    pub(crate) fn account_gate(&self, id: &AccountId) -> Result<Arc<dyn Gate>, Failure> {
+        Ok(Arc::new(HubGate {
+            hub: self.itself.clone(),
+            service: self.service_of(id)?,
+            keeper: Arc::clone(&self.live(id)?.keeper),
+            session: Some((id.clone(), Way::Browser)),
+        }))
     }
 
     /// Keeps a renewed session.
@@ -866,6 +902,9 @@ impl Hub {
 
     /// Checks with one call whether a paused account works again.
     pub async fn resume(&self, id: &AccountId) -> Result<(), Failure> {
+        if self.service_of(id)? == Service::ICloud {
+            return self.resume_login(id).await;
+        }
         let live = self.live(id)?;
         let api = self.api(id).await?;
         if live.keeper.begin_resume() {
@@ -879,6 +918,9 @@ impl Hub {
 
     /// Reads an account's profile again.
     pub async fn refresh(&self, id: &AccountId) -> Result<(), Failure> {
+        if self.service_of(id)? == Service::ICloud {
+            return self.look_again(id).await;
+        }
         let user = self.api(id).await?.user().await.map_err(from_api)?;
         self.edit(id, |record| {
             record.profile = profile(&user, record.profile.display_name.clone());
@@ -896,7 +938,9 @@ impl Hub {
     /// the service confirmed it: a paused or offline account is forgotten here,
     /// but its session stays open there until the user ends it.
     pub async fn sign_out(&self, id: &AccountId) -> Result<bool, Failure> {
-        self.live(id)?;
+        if self.service_of(id)? == Service::ICloud {
+            return self.forget_login(id).await;
+        }
         let apis = self
             .ready(id, |ready| {
                 Ok(ready.clients.values().cloned().collect::<Vec<_>>())
@@ -907,13 +951,19 @@ impl Hub {
         for api in apis {
             ended &= api.logout().await.is_ok();
         }
+        self.forget(id).await?;
+        Ok(ended)
+    }
+
+    /// Removes an account and its secret from this computer.
+    pub(crate) async fn forget(&self, id: &AccountId) -> Result<(), Failure> {
         self.config.secrets.remove(id).await.map_err(storage)?;
         self.change(|registry| {
             registry.accounts.retain(|record| &record.id != id);
             Ok(())
         })?;
         lock(&self.live).remove(id);
-        Ok(ended)
+        Ok(())
     }
 }
 

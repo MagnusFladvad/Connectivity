@@ -6,11 +6,12 @@ use std::time::Duration;
 use accounts_client::{
     AccountId, AccountInfo, Accounts, App, Failure, Service, SignInState, Way, names,
 };
-use app_ui::parts::{Button, Card, Check, LinkButton, Look, Weight};
+use app_ui::parts::{Button, Check, Line, LinkButton, Look, Notice, Section, TitleBar};
 use app_ui::{Platform, use_platform};
 use dioxus::prelude::*;
 
 use super::home::{picture, used_in};
+use super::import::ImportPage;
 use super::password::PasswordPage;
 use super::{Page, Shared};
 use crate::{services, words};
@@ -33,41 +34,84 @@ enum Step {
     Failed(String),
 }
 
-/// The sign-in, with the services beside it when an account is added.
+/// Choosing the service of a new account.
 #[component]
-pub fn SignIn(again: Option<AccountId>, service: Service, way: Way) -> Element {
+pub fn AddAccount() -> Element {
     let shared = Shared::use_it();
-    let adds = again.is_none();
-    let page = match way {
-        Way::Password => rsx! { PasswordPage { again, service } },
-        Way::ServicePage => rsx! { OnItsPage { again, service } },
-        // The page for importing it is not built yet.
-        Way::Browser => rsx! { p { "{services::sign_in_page(service)}" } },
-    };
-    if !adds {
-        return page;
-    }
     rsx! {
-        div { class: "split",
-            section { class: "list", "aria-label": "Services",
-                div { class: "bar", h2 { "Add account" } }
-                ul {
-                    for &other in Service::ALL {
-                        li { key: "{other:?}",
-                            button {
-                                class: "row",
-                                r#type: "button",
-                                "aria-current": if other == service { "true" },
-                                onclick: move |_| shared.go(Page::add(other)),
-                                strong { "{other.name()}" }
-                                span {}
-                                span { class: "quiet", "{names(other.apps(Way::Password))}" }
-                            }
+        TitleBar { title: "Add an account" }
+        Section { title: "Choose a service",
+            ul {
+                for &service in Service::ALL {
+                    li { key: "{service:?}", class: "thing",
+                        button {
+                            class: "open",
+                            r#type: "button",
+                            onclick: move |_| shared.go(Page::at(service)),
+                            "{service.name()} "
+                            small { "{apps_of(service)}" }
                         }
+                        span { class: "way quiet", "{sentence(service.ways()[0])}" }
                     }
                 }
             }
-            div { class: "detail", {page} }
+            p { class: "quiet", "You sign in once, and every app that the service has something for can use it." }
+        }
+    }
+}
+
+/// What apps can use a service.
+fn apps_of(service: Service) -> String {
+    let apps = names(service.apps(service.ways()[0]));
+    if apps.is_empty() {
+        "No app can use it yet".to_owned()
+    } else {
+        apps
+    }
+}
+
+/// How the user signs in, as a sentence of its own.
+fn sentence(way: Way) -> &'static str {
+    match way {
+        Way::Password => "With your password",
+        Way::ServicePage => "On the service's own page",
+        Way::Browser => "Import from your browser",
+    }
+}
+
+/// The sign-in.
+#[component]
+pub fn SignIn(again: Option<AccountId>, service: Service, way: Way) -> Element {
+    match way {
+        Way::Password => rsx! { PasswordPage { again, service } },
+        Way::ServicePage => rsx! { OnItsPage { again, service } },
+        Way::Browser => rsx! { ImportPage { again, service } },
+    }
+}
+
+/// What is above every sign-in: its title, and the service with a way to
+/// another one.
+#[component]
+pub(super) fn Above(title: String, service: Service, again: bool) -> Element {
+    let shared = Shared::use_it();
+    rsx! {
+        TitleBar { title }
+        if !again {
+            Section { title: "Service",
+                Line { label: service.name(),
+                    Button { label: "Change", about: "the service", onclick: move |()| shared.go(Page::Add) }
+                }
+            }
+        }
+    }
+}
+
+/// A part of the sign-in: a heading, and text that isn't too wide to read.
+#[component]
+pub(super) fn Part(title: String, children: Element) -> Element {
+    rsx! {
+        Section { title,
+            div { class: "text narrow", {children} }
         }
     }
 }
@@ -81,7 +125,7 @@ fn OnItsPage(again: Option<AccountId>, service: Service) -> Element {
     let mut understood = use_signal(|| false);
     let mut step = use_signal(|| Step::Read);
     let start = move |()| {
-        let Some(client) = shared.client.peek().clone() else {
+        let Some(client) = shared.client() else {
             return;
         };
         step.set(Step::Asking);
@@ -96,9 +140,7 @@ fn OnItsPage(again: Option<AccountId>, service: Service) -> Element {
         });
     };
     let cancel = move |()| {
-        if let (Step::Waiting(sign_in), Some(client)) =
-            (step.peek().clone(), shared.client.peek().clone())
-        {
+        if let (Step::Waiting(sign_in), Some(client)) = (step.peek().clone(), shared.client()) {
             spawn(async move {
                 let _ = client.cancel_sign_in(&sign_in.id).await;
             });
@@ -111,13 +153,11 @@ fn OnItsPage(again: Option<AccountId>, service: Service) -> Element {
     let now = step();
     let at_rest = matches!(now, Step::Read | Step::Failed(_));
     rsx! {
-        div { class: "page",
-            h2 { "{title}" }
-            div { class: "cards",
-                div { class: "stack", "aria-live": "polite",
+            Above { title, service, again: account.is_some() }
+                div { "aria-live": "polite",
                     match now {
                         Step::Read | Step::Asking => rsx! {
-                            Card { title: "Sign in on the {name} page", weight: Weight::Strong,
+                            Part { title: "Sign in on the {name} page",
                                 p { "This is for {names(service.apps(Way::ServicePage))}. Your browser opens the {name} sign-in page. Sign in there and allow the app. Then come back here." }
                                 if let Some(account) = &account {
                                     p { "Sign in as {account.email}. Another account is added as a new one." }
@@ -143,7 +183,7 @@ fn OnItsPage(again: Option<AccountId>, service: Service) -> Element {
                             }
                         },
                         Step::Waiting(sign_in) => rsx! {
-                            Card { title: "Waiting for {name}", weight: Weight::Strong,
+                            Part { title: "Waiting for {name}",
                                 if platform == Platform::Desktop {
                                     p { "Finish signing in in your browser. This page updates by itself." }
                                 } else {
@@ -172,7 +212,7 @@ fn OnItsPage(again: Option<AccountId>, service: Service) -> Element {
                             }
                         }
                         Step::Failed(reason) => rsx! {
-                            Card { title: "Sign-in did not finish", weight: Weight::Danger,
+                            Notice { title: "Sign-in did not finish", danger: true,
                                 p { "{reason}" }
                                 p { "Nothing was saved." }
                                 div { class: "buttons",
@@ -182,19 +222,17 @@ fn OnItsPage(again: Option<AccountId>, service: Service) -> Element {
                         },
                     }
                 }
-                div { class: "stack",
+                div {
                     if at_rest {
                         OtherWay { again: again_id, service, way: Way::Password }
                     }
-                    Card { title: "What the {name} page handles",
+                    Part { title: "What the {name} page handles",
                         p { "{services::sign_in_page(service)}" }
                     }
-                    Card { title: "Several {name} accounts",
+                    Part { title: "Several {name} accounts",
                         p { "Add them one at a time. Check the address on the {name} page before you allow it." }
                     }
                 }
-            }
-        }
     }
 }
 
@@ -240,7 +278,7 @@ pub(super) fn OtherWay(again: Option<AccountId>, service: Service, way: Way) -> 
         ),
     };
     rsx! {
-        Card { title: "Sign in another way",
+        Part { title: "Sign in another way",
             p { "{text}" }
             div { class: "buttons",
                 Button { label, onclick: move |()| shared.go(Page::SignIn(again.clone(), service, way)) }
@@ -263,8 +301,12 @@ pub(super) fn Ready(id: AccountId, onagain: EventHandler<()>) -> Element {
         .collect();
     let covered = names(used_in(&account));
     rsx! {
-        Card { title: "{account.name} is ready", weight: Weight::Strong,
-            p { "{account.email} is signed in for {covered}." }
+        Notice { title: "{account.name} is ready",
+            if covered.is_empty() {
+                p { "It is added. No app can use {account.service.name()} yet." }
+            } else {
+                p { "{account.email} is signed in for {covered}." }
+            }
             if !apps.is_empty() {
                 div { class: "buttons",
                     for (at , app) in apps.into_iter().enumerate() {
@@ -279,7 +321,10 @@ pub(super) fn Ready(id: AccountId, onagain: EventHandler<()>) -> Element {
                 }
             }
             div { class: "buttons",
-                Button { label: "Choose apps", onclick: move |()| shared.go(Page::Account(id.clone())) }
+                Button {
+                    label: if covered.is_empty() { "Show the account" } else { "Choose apps" },
+                    onclick: move |()| shared.go(Page::Account(id.clone())),
+                }
                 Button { label: "Add another account", onclick: move |()| onagain.call(()) }
             }
         }

@@ -131,11 +131,23 @@ END
       readlink "${process%/environ}/exe" | grep '^/usr/bin/connectivity' || true
     done
   }
-  # The app was called connectivity-accounts before it opened the others.
-  program=/usr/bin/connectivity
-  [ -e $program ] || program=/usr/bin/connectivity-accounts
-  $program list --json >/tmp/before.json
-  [ "$(service)" = $program ] || { echo "No service runs: $(service)"; exit 1; }
+  # What an assistant is told about the accounts. It starts the service.
+  listed() {
+    (
+      echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}'
+      echo '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+      echo '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_accounts","arguments":{}}}'
+      sleep 5
+    ) | timeout 20 connectivity mcp | python -c '
+import json, sys
+for line in sys.stdin:
+    answer = json.loads(line)
+    if answer.get("id") == 2:
+        print(json.dumps(json.loads(answer["result"]["content"][0]["text"])["accounts"]))
+'
+  }
+  listed >/tmp/before.json
+  [ "$(service)" = /usr/bin/connectivity ] || { echo "No service runs: $(service)"; exit 1; }
 
   use "$site"
   pacman -Syu --noconfirm </dev/null
@@ -153,16 +165,15 @@ END
   done
 
   # The new service has taken over, and the account is as it was.
-  connectivity list --json >/tmp/after.json
+  listed >/tmp/after.json
   [ "$(service)" = /usr/bin/connectivity ] || { echo "The old service runs: $(service)"; exit 1; }
   python - <<'END'
 import json
 before, after = (json.load(open(f"/tmp/{name}.json")) for name in ("before", "after"))
-# Default accounts were removed on purpose. The version before that still have them.
-for account in before:
-    account.pop("default_for", None)
-kept = [{key: new.get(key) for key in old} for old, new in zip(before, after)]
-assert len(before) == len(after) == 1 and kept == before, f"{before} became {after}"
+# An update may say more or less about an account, but not something else.
+kept = [{key: new[key] for key in old.keys() & new.keys()} for old, new in zip(before, after)]
+assert len(before) == len(after) == 1 and kept[0]["id"] == "made-up", f"{before} became {after}"
+assert all(old[key] == new[key] for old, new in zip(before, kept) for key in new), f"{before} became {after}"
 END
 fi
 echo 'Everything works.'

@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 
 use accounts_client::{AccountId, Way};
+use browser_login::Cookie;
 use proton_api::Session;
 use proton_auth::KeyPassphrases;
 use serde::{Deserialize, Serialize};
@@ -11,7 +12,7 @@ use zeroize::Zeroizing;
 
 use crate::files;
 
-/// What a Proton account needs between runs. Never the password.
+/// What an account needs between runs. Never a password.
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Secret {
     /// The session from its page, with its refresh token.
@@ -22,6 +23,21 @@ pub struct Secret {
     password_session: Option<Session>,
     /// What opens the account's keys.
     pub key_passphrases: KeyPassphrases,
+    /// The cookies of a login that was imported from a browser.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    login: Vec<Kept>,
+}
+
+/// One cookie, as stored.
+#[derive(Clone, Serialize, Deserialize)]
+struct Kept {
+    name: String,
+    value: Zeroizing<String>,
+    domain: String,
+    path: String,
+    secure: bool,
+    http_only: bool,
+    expires: Option<u64>,
 }
 
 impl Secret {
@@ -35,12 +51,48 @@ impl Secret {
         secret
     }
 
+    /// What an imported login gives.
+    pub fn of_login(cookies: &[Cookie]) -> Self {
+        let login = cookies
+            .iter()
+            .map(|cookie| Kept {
+                name: cookie.name.clone(),
+                value: Zeroizing::new(cookie.value().to_owned()),
+                domain: cookie.domain.clone(),
+                path: cookie.path.clone(),
+                secure: cookie.secure,
+                http_only: cookie.http_only,
+                expires: cookie.expires,
+            })
+            .collect();
+        Self {
+            login,
+            ..Self::default()
+        }
+    }
+
+    /// The imported login's cookies.
+    pub fn login(&self) -> Vec<Cookie> {
+        self.login
+            .iter()
+            .map(|kept| {
+                let value = kept.value.to_string();
+                let mut cookie = Cookie::new(kept.name.clone(), value, kept.domain.clone());
+                cookie.path.clone_from(&kept.path);
+                cookie.secure = kept.secure;
+                cookie.http_only = kept.http_only;
+                cookie.expires = kept.expires;
+                cookie
+            })
+            .collect()
+    }
+
     /// The session made in one way.
     pub fn session(&self, way: Way) -> Option<&Session> {
         match way {
             Way::ServicePage => self.session.as_ref(),
             Way::Password => self.password_session.as_ref(),
-            // A browser's login is not kept yet.
+            // A browser's login is no Proton session: see `login`.
             Way::Browser => None,
         }
     }
@@ -131,7 +183,7 @@ impl Secrets {
                 .await
                 .map_err(failed),
             Self::Files(folder) => {
-                files::write_private(&file(folder, account), &bytes).map_err(failed)
+                app_core::files::write_private(&file(folder, account), &bytes).map_err(failed)
             }
         }
     }

@@ -210,7 +210,7 @@ fn History(id: AccountId) -> Element {
     let events = use_resource(move || {
         let id = id.clone();
         async move {
-            let client = (shared.client)()?;
+            let client = shared.client()?;
             Some(client.history(&id).await)
         }
     });
@@ -225,9 +225,9 @@ fn History(id: AccountId) -> Element {
         },
         Some(Some(Ok(events))) => rsx! {
             p { class: "quiet", "There are no addresses or file names in this list, so you can show it to others." }
-            ul {
+            ul { class: "events",
                 for event in events.iter().rev() {
-                    li { class: "line", "{words::event(account.service, event)}" }
+                    li { "{words::event(account.service, event)}" }
                 }
             }
         },
