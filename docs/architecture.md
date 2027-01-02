@@ -41,10 +41,10 @@ Every app shows things (files, events, mails, photos) in places (folders, calend
 | The app's settings and private files, and safe file names | `app-core` | Copied |
 | Starting: the window, the MCP server, the log, the files of a package | `app-ui` | Copied |
 | The MCP protocol | `app-mcp` | There |
-| Reading a tool's input, cutting long lists, the sentences about safety and paused accounts | `app-mcp` | Copied |
+| Reading a tool's input, cutting long lists, the sentences about safety and paused accounts | `app-mcp` | There: `arguments` and `instructions!` |
 | Sign-ins, limits, pauses | `accounts-client`, `account-guard` | There |
 | Driving a browser, accessibility, page sizes | `app-testkit` | There |
-| The tests that nothing is forgotten, that the window opens, and that every page fits | `app-testkit` | Copied |
+| The tests that nothing is forgotten, that the window opens, and that every page fits | `app-testkit` | There: `coverage`, `show` and `Alone`, `Page::check` |
 | Package, launcher, icons, updates | `app-ui` and [the recipe](packaging.md#the-packages) | There |
 
 "Copied" code moves to its place before anything is added to it. No app is built further in the new design until the window is in `app-ui`, so that the design is built once.
