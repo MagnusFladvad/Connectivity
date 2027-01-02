@@ -9,9 +9,10 @@ use app_mcp::Tools;
 use app_testkit::{Alone, Desk, Page, Scheme, Site, asks};
 use connectivity::TestService;
 use connectivity_drive::mcp::DriveTools;
-use connectivity_drive::{Backend, Hub, View, ui};
+use connectivity_drive::{Backend, Drive, Hub, View, ui};
 use drops::take_drops;
-use serde_json::json;
+use serde_json::{Value, json};
+use std::sync::Arc;
 use tokio::process::Command;
 
 struct Setup {
@@ -165,6 +166,60 @@ async fn what_belonged_to_an_account_goes_with_it() {
     assert!(named.contains("There is no account Nobody."), "{named}");
 }
 
+#[tokio::test]
+async fn an_assistant_chooses_what_is_on_this_computer() {
+    let setup = Setup::new(&["one@example.org"]).await;
+    let accounts =
+        accounts_client::Accounts::at(setup.service.socket(), accounts_client::App::Drive);
+    let folder = setup.folder.path().join("drive");
+    // Nothing here runs the keeper or shows mounts: only the choices change.
+    let hub = Hub::new(accounts, folder);
+    let tools = DriveTools::new(Drive::new(Arc::new(hub)));
+    let call = async |tool: &str, given: Value| tools.call(tool, &given).await;
+    let done = Ok(json!({ "done": true }));
+
+    for what in ["everything", "/"] {
+        let rule = json!({ "what": what, "rule": "always-keep" });
+        assert_eq!(call("set_download_rule", rule).await, done);
+    }
+    let rules = call("list_download_rules", json!({})).await.expect("lists");
+    assert_eq!(
+        rules["rules"],
+        json!([
+            { "what": "everything", "rule": "always-keep" },
+            { "what": "one@example.org:/", "rule": "always-keep" },
+        ])
+    );
+    let account = json!({ "what": "one@example.org:/" });
+    assert_eq!(call("remove_download_rule", account.clone()).await, done);
+    let again = call("remove_download_rule", account.clone()).await;
+    assert!(again.expect_err("refused").contains("no rule of its own"));
+
+    let at = setup.folder.path().join("here");
+    let there = setup.folder.path().join("there");
+    let early = call("unmount", account).await;
+    assert!(early.expect_err("refused").contains("is not mounted"));
+    let mounted = json!({ "what": "everything", "at": at });
+    assert_eq!(call("mount", mounted.clone()).await, done);
+    let twice = call("mount", mounted).await;
+    assert!(twice.expect_err("refused").contains("mounted already"));
+    let inside = json!({ "what": "/", "at": at.join("x") });
+    let inside = call("mount", inside).await;
+    assert!(inside.expect_err("refused").contains("is inside"));
+    let moved = json!({ "what": "everything", "at": there });
+    assert_eq!(call("change_mount_place", moved).await, done);
+    let mounts = call("list_mounts", json!({})).await.expect("lists");
+    assert_eq!(
+        mounts["mounts"],
+        json!([{ "what": "everything", "at": there, "state": "on its way" }])
+    );
+    let everything = json!({ "what": "everything" });
+    assert_eq!(call("unmount", everything).await, done);
+    let mounts = call("list_mounts", json!({})).await.expect("lists");
+    assert_eq!(mounts["mounts"], json!([]));
+    assert!(!at.exists() && !there.exists());
+}
+
 /// What can't be taken back is marked, so that assistants ask first.
 #[test]
 fn every_tool_says_what_it_does() {
@@ -173,7 +228,7 @@ fn every_tool_says_what_it_does() {
     let all = names.len();
     names.sort();
     names.dedup();
-    assert_eq!((names.len(), all), (34, 34));
+    assert_eq!((names.len(), all), (41, 41));
     for name in ["delete_forever", "invite", "set_link", "stop_sharing"] {
         let tool = names
             .iter()
