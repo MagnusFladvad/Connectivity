@@ -116,7 +116,7 @@ button { cursor: pointer; }
 .line > .what > span > .icon { display: inline-block; margin-right: .7rem; vertical-align: -.3em; }
 .line > :is(.value, .buttons):last-child { grid-column: 2 / -1; }
 .line > .value { overflow-wrap: anywhere; }
-.line > .input { width: auto; max-width: 100%; justify-self: start; }
+.line > .input { width: auto; min-width: 0; max-width: 100%; justify-self: start; }
 .line > .switch { flex-direction: row-reverse; justify-self: start; }
 .notice { display: flex; flex-direction: column; align-items: flex-start; gap: .55rem; padding: .9rem 1.2rem; border-bottom: 1px solid var(--line); box-shadow: inset 4px 0 0 var(--accent); overflow-wrap: anywhere; }
 .notice.danger { box-shadow: inset 4px 0 0 var(--danger); }
@@ -259,12 +259,12 @@ progress::-webkit-progress-value { background: var(--accent); }
 }
 /* No room for three columns: what a setting is for goes under it. */
 @media (max-width: 46rem) {
-  .line { grid-template-columns: minmax(min(8rem, 50%), 1fr) auto; }
+  .line { grid-template-columns: minmax(min(8rem, 50%), 1fr) minmax(0, auto); }
   .line > .what > .hint { grid-area: 2 / 1 / auto / -1; }
   .line > :is(.value, .buttons):last-child { grid-column: auto; text-align: end; justify-content: flex-end; }
   .line > :is(.input, .switch) { justify-self: end; }
 }
-.dialog .line { grid-template-columns: minmax(min(8rem, 50%), 1fr) auto; }
+.dialog .line { grid-template-columns: minmax(min(8rem, 50%), 1fr) minmax(0, auto); }
 .dialog .line > .what > .hint { grid-area: 2 / 1 / auto / -1; }
 .dialog .line > :is(.input, .switch) { justify-self: end; }
 @media (forced-colors: active) {

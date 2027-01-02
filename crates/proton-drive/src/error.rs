@@ -55,6 +55,10 @@ pub enum DriveError {
     /// Proton left the link out of its answer: it doesn't exist (any more).
     #[error("{0} doesn't exist on Proton")]
     NotFound(LinkId),
+    /// The account has no drive. Proton makes it when its own Drive is opened
+    /// for the first time.
+    #[error("the account has no drive yet")]
+    NoDrive,
     /// A link type Connectivity doesn't handle (photo albums, unknown types).
     #[error("an item type Connectivity doesn't handle")]
     Unsupported,
@@ -89,6 +93,15 @@ impl DriveError {
         }
     }
 
+    /// Maps the answer to opening "My files".
+    pub(crate) fn from_opening(error: ApiError) -> Self {
+        if error.is_not_found() {
+            Self::NoDrive
+        } else {
+            Self::Api(error)
+        }
+    }
+
     /// Maps name collisions and stale hashes to their own variants.
     pub(crate) fn from_api(error: ApiError) -> Self {
         if error.revision_draft_conflict().is_some() {
@@ -107,5 +120,26 @@ impl DriveError {
             return Self::OutOfSync { message };
         }
         Self::Api(error)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What Proton answers for an account whose Drive was never opened
+    /// (`docs/test-results.md`), and another refusal.
+    #[test]
+    fn an_account_without_a_drive_is_told_from_other_refusals() {
+        let refused = |status, code| ApiError::Api {
+            status,
+            code,
+            message: "Volume not found".to_owned(),
+            details: None,
+        };
+        let of = |error| DriveError::from_opening(error);
+        assert!(matches!(of(refused(422, 2501)), DriveError::NoDrive));
+        assert!(matches!(of(refused(422, 2000)), DriveError::Api(_)));
+        assert!(matches!(of(ApiError::Timeout), DriveError::Api(_)));
     }
 }

@@ -239,7 +239,27 @@ An event is split into `SharedEventContent` and `CalendarEventContent`, each a l
 | POST `drive/v2/shares/invitations/{id}/reject` | Decline. The owner still sees the invitation afterwards, as if it were open. Proton's own code says that the owner should not be aware of it |
 | GET `drive/devices` | Computers |
 | GET `drive/volumes/{id}/photos`, `drive/photos/albums/shared-with-me` | Photo timeline and shared albums |
-| GET `drive/volumes/{id}/events/latest`, `drive/v2/volumes/{id}/events/{id}` | Change feed per volume |
+| GET `drive/volumes/{id}/events/latest`, `drive/v2/volumes/{id}/events/{id}` | [Change feed](#the-change-feed) per volume |
+
+### The change feed
+
+Tested 2027-01-01. Each change was there about half a second after the call that made it, with the item's ID, its folder's ID and whether it is in the trash.
+
+| What happened | `EventType` |
+| --- | --- |
+| Deleted for good | 0 |
+| A file or folder made | 1 |
+| New content | 2 |
+| A new name, another folder, into the trash or out of it | 3 |
+
+- 80 changes came in one answer. How many fit, and when Proton asks to list everything again (`Refresh`), is not known.
+- A made-up place in the feed is refused with code 2061, "Invalid ID".
+- New content also shows in the listing, as another revision ID. A new name keeps the ID.
+- Whether the feed covers what others share with the user is not tested.
+
+### Reading a part, and many files
+
+Tested 2027-01-01. Each file takes one call for the list of its blocks and one per block of 4 MB. The list can start at any block (`FromBlockIndex`, `PageSize`), so one block from the middle takes two calls: 4.1 s for a full block, 0.5 s for one of 1 kB. 30 files of 20 kB, one after the other, took 24 s and 60 calls.
 
 Changing data (Observed):
 
