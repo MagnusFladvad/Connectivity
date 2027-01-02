@@ -275,11 +275,11 @@ mod tests {
 
     #[test]
     fn columns_change_places() {
+        use Column::{Account, Changed, Rule, Size};
         let mut columns = Columns::from(vec![(Size, false)]);
         let names = |columns: &Columns| -> Vec<Column> {
             columns.all().iter().map(|(column, _)| *column).collect()
         };
-        use Column::{Account, Changed, Rule, Size};
         assert_eq!(names(&columns), [Size, Account, Rule, Changed]);
         columns.shift(Size, false);
         columns.shift(Size, true);

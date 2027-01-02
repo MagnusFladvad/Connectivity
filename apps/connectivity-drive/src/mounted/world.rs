@@ -130,7 +130,9 @@ impl World {
     ) -> Result<T, Problem> {
         tokio::time::timeout(self.ways.patience, answer)
             .await
-            .unwrap_or(Err(Problem::Offline("the service")))
+            .unwrap_or(Err(Problem::from(app_core::Problem::Offline(
+                "the service",
+            ))))
     }
 
     pub(super) async fn files(
@@ -200,7 +202,7 @@ impl World {
                     return Ok(listing);
                 }
                 Err(problem) => {
-                    let is_gone = matches!(problem, Problem::Gone | Problem::NoDrive);
+                    let is_gone = matches!(problem, Problem::GONE | Problem::NoDrive);
                     let old = now.listing.take().filter(|_| !is_gone);
                     let Some(old) = old else {
                         return Err(problem);

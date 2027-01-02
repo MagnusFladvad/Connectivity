@@ -19,8 +19,8 @@ use serde::{Deserialize, Serialize};
 
 use super::lock;
 use super::world::{Folder, World};
-use crate::files::write_private;
 use crate::{IfTaken, Item, ItemId, Job, Status};
+use app_core::files::write_private;
 
 /// How long to wait before the service is asked again whether it has a file.
 const AGAIN: Duration = Duration::from_secs(1);

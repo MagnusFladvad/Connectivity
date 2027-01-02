@@ -31,7 +31,9 @@ use self::nodes::{Shown, What};
 pub use self::place::check_place;
 use self::tree::Tree;
 use self::world::{Ways, World};
-use crate::files::{local_name, write_private};
+use app_core::files::write_private;
+
+use crate::files::local_name;
 use crate::{Choices, Hub, Item, Kept, Kind, Mount, Problem, Spot, Transfers};
 
 /// How long to wait for another process that shows the mounts.
@@ -118,7 +120,7 @@ impl Mounts {
             }
             self.tell(read(&told).mounts.into_iter().map(|(mount, problem)| {
                 let state = problem.map_or(MountState::Shown, |problem| {
-                    MountState::Problem(Problem::Other(problem))
+                    MountState::Problem(Problem::other(problem))
                 });
                 (mount, state)
             }));
@@ -317,7 +319,7 @@ impl All {
             }
             Err(error) => {
                 self.unmade(&mount.at);
-                Err(Problem::Other(format!(
+                Err(Problem::other(format!(
                     "Drive can't be shown there. It needs the system's FUSE (the package fuse3) \
                      for it. ({error})"
                 )))

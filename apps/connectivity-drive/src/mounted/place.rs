@@ -18,7 +18,7 @@ use crate::{Mount, Problem};
 /// `mounts` are the other ones. A place must be free, or an empty folder (or an
 /// empty file) of the user's own.
 pub fn check_place(what_is_folder: bool, at: &Path, mounts: &[Mount]) -> Result<(), Problem> {
-    let no = |why: String| Err(Problem::Other(why));
+    let no = |why: String| Err(Problem::other(why));
     let is_plain = |part| matches!(part, Component::RootDir | Component::Normal(_));
     let (Some(parent), true) = (at.parent(), at.is_absolute()) else {
         return no("The place must be a full path, such as /home/me/Drive.".to_owned());
@@ -91,18 +91,18 @@ fn not_taken(at: &Path, mounts: &[Mount]) -> Result<(), Problem> {
     for mount in mounts {
         let other = mount.at.display();
         if mount.at == at {
-            return Err(Problem::Other(format!(
+            return Err(Problem::other(format!(
                 "Something of Drive is at {other} already."
             )));
         }
         if at.starts_with(&mount.at) {
-            return Err(Problem::Other(format!(
+            return Err(Problem::other(format!(
                 "{} is inside {other}, where Drive shows something already.",
                 at.display()
             )));
         }
         if mount.at.starts_with(at) {
-            return Err(Problem::Other(format!(
+            return Err(Problem::other(format!(
                 "Drive shows something at {other} already, which is inside {}.",
                 at.display()
             )));

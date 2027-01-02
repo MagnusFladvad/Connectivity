@@ -100,7 +100,7 @@ impl Samples {
         let mut asked = self.asked.lock().unwrap_or_else(PoisonError::into_inner);
         asked.push((what, id.clone()));
         if self.is_offline.load(std::sync::atomic::Ordering::SeqCst) {
-            return Err(Problem::Offline("Samples"));
+            return Err(Problem::from(app_core::Problem::Offline("Samples")));
         }
         Ok(())
     }
@@ -220,7 +220,7 @@ impl DriveService for Samples {
         self.ask("changes", &self.top())?;
         let once = std::sync::atomic::Ordering::SeqCst;
         if since.is_some() && self.is_lost.swap(false, once) {
-            return Err(Problem::Other("There is no such place.".to_owned()));
+            return Err(Problem::other("There is no such place.".to_owned()));
         }
         let changes = self.changes.lock().unwrap_or_else(PoisonError::into_inner);
         let from = since.map_or(Ok(changes.len()), str::parse);

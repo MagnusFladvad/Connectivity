@@ -220,7 +220,7 @@ impl World {
             };
             let result = tokio::select! {
                 result = world.fetch(&account, &item, &tell) => result,
-                () = stalled => Err(Problem::Offline("the service")),
+                () = stalled => Err(Problem::from(app_core::Problem::Offline("the service"))),
             };
             if let Err(problem) = &result {
                 tracing::warn!(%problem, "can't read a file for another program");

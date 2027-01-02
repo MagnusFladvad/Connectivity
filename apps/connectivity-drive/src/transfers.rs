@@ -1290,7 +1290,7 @@ impl Work {
             return Err(Problem::NotAFile);
         }
         if !self.kept.has_room(size) {
-            return Err(Problem::Other(format!(
+            return Err(Problem::other(format!(
                 "There is not enough room on this computer to keep {}.",
                 item.name
             )));

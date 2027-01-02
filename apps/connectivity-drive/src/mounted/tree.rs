@@ -29,13 +29,13 @@ pub(super) struct Tree {
 /// What a program is told. The log tells the reason, without names.
 pub(super) fn refusal(problem: &Problem) -> Errno {
     match problem {
-        Problem::Gone => Errno::ENOENT,
+        Problem::Common(app_core::Problem::Gone) => Errno::ENOENT,
         Problem::NotAFolder => Errno::ENOTDIR,
         Problem::NotAFile => Errno::EISDIR,
         Problem::NameTaken { .. } => Errno::EEXIST,
         Problem::BadName => Errno::EINVAL,
-        Problem::Full => Errno::ENOSPC,
-        Problem::Offline(_) => Errno::EHOSTUNREACH,
+        Problem::Common(app_core::Problem::Full) => Errno::ENOSPC,
+        Problem::Common(app_core::Problem::Offline(_)) => Errno::EHOSTUNREACH,
         _ => {
             tracing::warn!(%problem, "can't answer a program");
             Errno::EIO

@@ -69,7 +69,8 @@ fn roots(rules: &Rules, account: &AccountId) -> Vec<Step> {
 fn stops(problem: &Problem) -> bool {
     matches!(
         problem,
-        Problem::Offline(_) | Problem::Account(_) | Problem::NoDrive
+        Problem::Common(app_core::Problem::Offline(_) | app_core::Problem::Account(_))
+            | Problem::NoDrive
     )
 }
 
@@ -614,7 +615,7 @@ impl Keeper {
     async fn advance(&mut self, id: &AccountId, step: Step) {
         let done = match self.step(id, step.clone()).await {
             // What went while it was looked at is told as a change.
-            Err(Problem::Gone) if step != Step::Feed => Ok(()),
+            Err(Problem::GONE) if step != Step::Feed => Ok(()),
             done => done,
         };
         let pace = self.pace;
@@ -745,7 +746,7 @@ impl Keeper {
                 }
                 Ok(_) => return Ok(false),
                 // Of a folder above, this doesn't say that the file is gone.
-                Err(Problem::Gone) if next == *id => return Ok(false),
+                Err(Problem::GONE) if next == *id => return Ok(false),
                 Err(problem) => return Err(problem),
             }
         }
@@ -762,7 +763,7 @@ impl Keeper {
     ) -> Result<(), Problem> {
         let item = match files.item(what).await {
             Ok(item) if item.deleted.is_none() => item,
-            Ok(_) | Err(Problem::Gone) => {
+            Ok(_) | Err(Problem::GONE) => {
                 self.gone(id, what);
                 return Ok(());
             }
@@ -1119,7 +1120,10 @@ mod tests {
         setup.files.is_offline.store(true, Ordering::SeqCst);
         let id = setup.transfers.start(setup.job(&file));
         let over = setup.transfers.wait(id).await.expect("stays");
-        assert!(matches!(over.status, Status::Failed(Problem::Offline(_))));
+        assert!(matches!(
+            over.status,
+            Status::Failed(Problem::Common(app_core::Problem::Offline(_)))
+        ));
         assert!(setup.kept().all().is_empty());
         let left = std::fs::read_dir(setup.hub.folder().join("kept"));
         assert_eq!(left.expect("lists").count(), 0);

@@ -491,7 +491,10 @@ async fn a_refused_file_stays_here_and_goes_up_later() {
             }
         };
         let transfer = failed(place.transfers.clone()).await;
-        assert_eq!(transfer.status, Status::Failed(Problem::Full));
+        assert_eq!(
+            transfer.status,
+            Status::Failed(Problem::from(app_core::Problem::Full))
+        );
         assert_eq!(
             sh(&at, "cat refused.txt; ls").await,
             "minea.txt\nrefused.txt\n"
