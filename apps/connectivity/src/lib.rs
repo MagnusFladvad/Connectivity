@@ -9,6 +9,7 @@ mod backend;
 pub mod claude;
 mod files;
 mod hub;
+mod icloud;
 pub mod mcp;
 mod notices;
 mod proton;
@@ -51,6 +52,56 @@ pub const ENTRY: app_ui::package::Entry = app_ui::package::Entry {
 
 /// An address of this computer where nothing listens.
 const NOWHERE: &str = "http://127.0.0.1:9/";
+
+/// For tests: no browser is read, and iCloud is not asked. The logins are the
+/// made-up ones of [`TestService::add_browser_login`].
+#[derive(Debug)]
+struct MadeUpBrowsers(PathBuf);
+
+#[async_trait::async_trait]
+impl icloud::Browsers for MadeUpBrowsers {
+    async fn logins(&self) -> Vec<browser_login::Login> {
+        let text = std::fs::read_to_string(&self.0).unwrap_or_default();
+        text.lines()
+            .map(|address| browser_login::Login {
+                browser: browser_login::Browser::Firefox,
+                profile: None,
+                cookies: vec![browser_login::Cookie::new(
+                    icloud_auth::SIGNED_IN,
+                    address.to_owned(),
+                    "icloud.com",
+                )],
+            })
+            .collect()
+    }
+
+    /// An address that starts with `ended` or `off` is such a login.
+    async fn check(
+        &self,
+        cookies: &[browser_login::Cookie],
+        _: std::sync::Arc<dyn account_guard::Gate>,
+    ) -> Result<icloud::Looked, icloud_auth::Error> {
+        let address = cookies.first().map_or("", |cookie| cookie.value());
+        if address.starts_with("ended") {
+            return Ok(icloud::Looked::Ended);
+        }
+        let signed = icloud::Signed {
+            user: address.to_owned(),
+            address: Some(address.to_owned()),
+            name: None,
+            used: 2_000_000_000,
+            total: 5_000_000_000,
+        };
+        Ok(if address.starts_with("off") {
+            icloud::Looked::WebAccessOff(signed)
+        } else {
+            icloud::Looked::Works(signed)
+        })
+    }
+}
+
+/// Where a test's made-up logins are.
+const LOGINS: &str = "browser-logins";
 
 /// The service in this process, for tests of any app that uses accounts. It
 /// can't reach Proton: calls fail as they do offline.
@@ -121,6 +172,20 @@ impl TestService {
         id
     }
 
+    /// Makes up an iCloud login that a browser has, for the service in
+    /// `folder` to find.
+    ///
+    /// # Panics
+    ///
+    /// If the folder can't be written to.
+    pub fn add_browser_login(folder: &Path, address: &str) {
+        let file = folder.join(LOGINS);
+        let mut text = std::fs::read_to_string(&file).unwrap_or_default();
+        text.push_str(address);
+        text.push('\n');
+        std::fs::write(file, text).expect("writes");
+    }
+
     /// How a service with its files in `folder` is set up.
     pub(crate) fn config(folder: &Path) -> Config {
         Config {
@@ -141,7 +206,8 @@ impl TestService {
     #[must_use]
     pub fn start(folder: &Path) -> Self {
         let socket = folder.join("accounts.sock");
-        let hub = Hub::open(Self::config(folder)).expect("the service opens");
+        let browsers = std::sync::Arc::new(MadeUpBrowsers(folder.join(LOGINS)));
+        let hub = Hub::open_with(Self::config(folder), browsers).expect("the service opens");
         let server = Server::bind(&socket)
             .expect("the socket can be made")
             .expect("no other service uses the folder");

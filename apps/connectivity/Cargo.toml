@@ -16,7 +16,9 @@ app-core.workspace = true
 app-mcp.workspace = true
 app-ui.workspace = true
 async-trait.workspace = true
+browser-login.workspace = true
 dioxus.workspace = true
+icloud-auth.workspace = true
 nix.workspace = true
 oo7.workspace = true
 proton-api.workspace = true
@@ -28,7 +30,7 @@ thiserror.workspace = true
 tokio = { workspace = true, features = ["signal"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
-zeroize.workspace = true
+zeroize = { workspace = true, features = ["serde"] }
 
 [dev-dependencies]
 app-testkit.workspace = true

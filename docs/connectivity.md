@@ -1,6 +1,6 @@
 # Connectivity
 
-`connectivity` opens the other apps, and is the one place to sign in. It works the same for every service. So far there is one, Proton, for Mail, Calendar and Drive. The pages follow the [sketches](sketches/README.md#connectivity).
+`connectivity` opens the other apps, and is the one place to sign in. It works the same for every service. So far there are two: Proton, for Mail, Calendar and Drive, and iCloud, which no app can use yet. The pages follow the [sketches](sketches/README.md#connectivity).
 
 The side menu is as wide as its names need. Drag its edge to change that, or use the arrow keys on it. A double-click makes it narrow, or lets it fit its names again.
 
@@ -16,11 +16,11 @@ The side menu is as wide as its names need. Drag its edge to change that, or use
 
 Password, recovery, plan and other settings of the account itself stay on the service's page, which Connectivity opens for you.
 
-Not built yet: other services, the browser's existing login, and showing a service's own settings here.
+Not built yet: more services, apps for iCloud, and showing a service's own settings here.
 
 ## Signing in
 
-Choose **Add account**, pick the service, and type the address and the password. That one sign-in is for every app. Accounts are shown with their service under the name, because one address can be at several.
+Choose **Add account** and pick the service. For Proton you type the address and the password; for iCloud the login in your browser is imported. One sign-in is for every app. Accounts are shown with their service under the name, because one address can be at several.
 
 ### Proton
 
@@ -34,6 +34,15 @@ Choose **Add account**, pick the service, and type the address and the password.
 A security key works only on Proton's own page. **Use the Proton page** opens it in your browser, and only that page sees your password. Proton lets this sign-in into Drive only.
 
 An account that is signed in there can be signed in with the password later. Its page then says which apps need it. When Proton ends one of an account's two sessions, only its apps stop. A block still stops the whole account.
+
+### iCloud
+
+Sign in to iCloud in your browser, with "Keep me signed in" ticked: without it the login ends when the browser closes. Then choose **Add account**, **iCloud**, and import the login. Firefox, Brave, Chrome, Chromium, Edge, Vivaldi and Opera are read, and only when you ask.
+
+- The login's cookies are kept like the other secrets ([below](#where-things-are-kept)). No password is typed, and nothing is written back to the browser.
+- Looking costs one call to Apple for each login found, and one for its storage.
+- **Sign out** forgets the account here. You stay signed in in your browser.
+- Apple lets no one see an account whose web access is switched off. Connectivity says so.
 
 ## Window and assistant
 

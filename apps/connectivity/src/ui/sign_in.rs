@@ -11,6 +11,7 @@ use app_ui::{Platform, use_platform};
 use dioxus::prelude::*;
 
 use super::home::{picture, used_in};
+use super::import::ImportPage;
 use super::password::PasswordPage;
 use super::{Page, Shared};
 use crate::{services, words};
@@ -48,7 +49,7 @@ pub fn AddAccount() -> Element {
                             r#type: "button",
                             onclick: move |_| shared.go(Page::at(service)),
                             "{service.name()} "
-                            small { "{names(service.apps(Way::Password))}" }
+                            small { "{apps_of(service)}" }
                         }
                         span { class: "way quiet", "{sentence(service.ways()[0])}" }
                     }
@@ -56,6 +57,16 @@ pub fn AddAccount() -> Element {
             }
             p { class: "quiet", "You sign in once, and every app that the service has something for can use it." }
         }
+    }
+}
+
+/// What apps can use a service.
+fn apps_of(service: Service) -> String {
+    let apps = names(service.apps(service.ways()[0]));
+    if apps.is_empty() {
+        "No app can use it yet".to_owned()
+    } else {
+        apps
     }
 }
 
@@ -74,8 +85,7 @@ pub fn SignIn(again: Option<AccountId>, service: Service, way: Way) -> Element {
     match way {
         Way::Password => rsx! { PasswordPage { again, service } },
         Way::ServicePage => rsx! { OnItsPage { again, service } },
-        // The page for importing it is not built yet.
-        Way::Browser => rsx! { p { class: "quiet", "{services::sign_in_page(service)}" } },
+        Way::Browser => rsx! { ImportPage { again, service } },
     }
 }
 
@@ -292,7 +302,11 @@ pub(super) fn Ready(id: AccountId, onagain: EventHandler<()>) -> Element {
     let covered = names(used_in(&account));
     rsx! {
         Notice { title: "{account.name} is ready",
-            p { "{account.email} is signed in for {covered}." }
+            if covered.is_empty() {
+                p { "It is added. No app can use {account.service.name()} yet." }
+            } else {
+                p { "{account.email} is signed in for {covered}." }
+            }
             if !apps.is_empty() {
                 div { class: "buttons",
                     for (at , app) in apps.into_iter().enumerate() {
@@ -307,7 +321,10 @@ pub(super) fn Ready(id: AccountId, onagain: EventHandler<()>) -> Element {
                 }
             }
             div { class: "buttons",
-                Button { label: "Choose apps", onclick: move |()| shared.go(Page::Account(id.clone())) }
+                Button {
+                    label: if covered.is_empty() { "Show the account" } else { "Choose apps" },
+                    onclick: move |()| shared.go(Page::Account(id.clone())),
+                }
                 Button { label: "Add another account", onclick: move |()| onagain.call(()) }
             }
         }

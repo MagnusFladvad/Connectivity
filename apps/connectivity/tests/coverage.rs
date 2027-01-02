@@ -51,6 +51,7 @@ fn every_control_is_used() {
     let pages = concat!(
         include_str!("../src/ui/account.rs"),
         include_str!("../src/ui/home.rs"),
+        include_str!("../src/ui/import.rs"),
         include_str!("../src/ui/mod.rs"),
         include_str!("../src/ui/password.rs"),
         include_str!("../src/ui/questions.rs"),

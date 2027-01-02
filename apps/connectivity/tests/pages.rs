@@ -391,3 +391,69 @@ async fn every_page_starts_at_its_top() {
     )
     .await;
 }
+
+#[tokio::test]
+async fn the_browsers_icloud_login_is_imported_with_consent() {
+    let folder = tempfile::tempdir().expect("a folder");
+    TestService::add_browser_login(folder.path(), "someone@example.org");
+    TestService::add_browser_login(folder.path(), "other@example.org");
+    TestService::add_browser_login(folder.path(), "ended@example.org");
+    let setup = Setup::over(folder).await;
+    let page = setup.open(Scheme::Light).await;
+    page.click("button", "Add account").await;
+    page.click("button", "iCloud No app can use it yet").await;
+    page.see("heading", "Import from your browser").await;
+    page.check("the logins that were found").await;
+    page.click_while_off("button", "Import these logins").await;
+    page.click("checkbox", "someone@example.org in Firefox")
+        .await;
+    page.click("checkbox", "I understand that this gives full access")
+        .await;
+    page.click("button", "Import these logins").await;
+    page.read("It is added. No app can use iCloud yet.").await;
+    page.check("an imported account").await;
+    page.click("button", "Show the account").await;
+    page.read("Imported from your browser").await;
+    page.check("the account of an imported login").await;
+    page.click("button", "Sign out").await;
+    page.see("dialog", "Sign out of someone@example.org?").await;
+    page.see("button", "Cancel").await;
+    page.click("button", "Sign out").await;
+    page.see("heading", "Sign in once, for every app").await;
+}
+
+#[tokio::test]
+async fn a_browser_without_a_login_that_works_is_said_so() {
+    for (address, heading) in [
+        (None, "No login was found"),
+        (
+            Some("ended@example.org"),
+            "The login in the browser has ended",
+        ),
+        (Some("off@example.org"), "Web access is off"),
+    ] {
+        let folder = tempfile::tempdir().expect("a folder");
+        if let Some(address) = address {
+            TestService::add_browser_login(folder.path(), address);
+        }
+        let setup = Setup::over(folder).await;
+        let page = setup.open(Scheme::Dark).await;
+        page.click("button", "Add account").await;
+        page.click("button", "iCloud No app can use it yet").await;
+        page.see("heading", heading).await;
+        page.check(heading).await;
+        page.click("button", "Look again").await;
+        page.see("heading", heading).await;
+    }
+}
+
+#[tokio::test]
+async fn one_login_is_asked_for_as_one() {
+    let folder = tempfile::tempdir().expect("a folder");
+    TestService::add_browser_login(folder.path(), "someone@example.org");
+    let setup = Setup::over(folder).await;
+    let page = setup.open(Scheme::Light).await;
+    page.click("button", "Add account").await;
+    page.click("button", "iCloud No app can use it yet").await;
+    page.click_while_off("button", "Import this login").await;
+}

@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use account_guard::{Answer, CallKind};
-use accounts_client::{App, Ask, BrowserLogin, Failure, Request, read_line, write_line};
+use accounts_client::{App, Ask, Failure, Request, read_line, write_line};
 use serde::Serialize;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
@@ -241,9 +241,8 @@ async fn manage(hub: &Arc<Hub>, mut client: Client, request: Request) -> io::Res
         Request::History(account) => reply(client, hub.history(&account)).await,
         Request::Refresh(account) => reply(client, hub.refresh(&account).await).await,
         Request::SignOut(account) => reply(client, hub.sign_out(&account).await).await,
-        // Stand-ins: browsers are not read yet.
-        Request::BrowserLogins(_) => reply(client, Ok(Vec::<BrowserLogin>::new())).await,
-        Request::ImportLogins(_) => reply::<()>(client, Err(Failure::Gone)).await,
+        Request::BrowserLogins(service) => reply(client, hub.browser_logins(service).await).await,
+        Request::ImportLogins(ids) => reply(client, hub.import_logins(&ids).await).await,
         // Answered in `serve`.
         Request::List
         | Request::Watch

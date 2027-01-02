@@ -8,6 +8,7 @@
 
 mod account;
 mod home;
+mod import;
 mod password;
 mod questions;
 mod settings;

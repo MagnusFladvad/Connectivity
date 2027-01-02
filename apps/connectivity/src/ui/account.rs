@@ -96,12 +96,15 @@ pub fn AccountPage(id: AccountId) -> Element {
             }
         }
         Section { title: "Profile",
-            Line { label: "Address", value: account.email.clone() }
+            if !account.email.is_empty() {
+                Line { label: "Address", value: account.email.clone() }
+            }
             if !account.profile.display_name.is_empty() {
                 Line { label: "Display name", value: account.profile.display_name.clone() }
             }
-            Line { label: "Storage",
-                div { class: "storage",
+            if account.profile.max_space > 0 {
+                Line { label: "Storage",
+                    div { class: "storage",
                     "{storage(&account)}"
                     Progress {
                         label: "Storage used",
@@ -109,6 +112,7 @@ pub fn AccountPage(id: AccountId) -> Element {
                         all: account.profile.max_space,
                     }
                 }
+            }
             }
         }
         Section { title: "Changed at {service}",
@@ -132,7 +136,9 @@ fn ThisSignIn(account: AccountInfo) -> Element {
         format!("Sign in for {missing}")
     };
     let page = Page::again(&account);
-    let (what, how) = if account.ways.contains(&Way::Password) {
+    let (what, how) = if account.ways.contains(&Way::Browser) {
+        ("Way", "Imported from your browser".to_owned())
+    } else if account.ways.contains(&Way::Password) {
         ("Password", "Not saved".to_owned())
     } else {
         ("Way", format!("On the {} page", account.service.name()))
@@ -234,7 +240,11 @@ fn AppsPart(account: AccountInfo) -> Element {
                     },
                 }
             }
-            p { class: "quiet", "Turning an app off does not sign you out." }
+            if account.service.apps(Way::Password).next().is_none() {
+                p { class: "quiet", "No app can use {account.service.name()} yet." }
+            } else {
+                p { class: "quiet", "Turning an app off does not sign you out." }
+            }
         }
     }
 }
