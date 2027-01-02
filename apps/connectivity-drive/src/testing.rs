@@ -70,6 +70,12 @@ pub(crate) struct Samples {
     pub(crate) changes: Mutex<Vec<Change>>,
     /// While every name is read.
     pub(crate) reading: std::sync::atomic::AtomicBool,
+    /// Nothing can be reached.
+    pub(crate) is_offline: std::sync::atomic::AtomicBool,
+    /// The place where the feed of changes was left is unknown, once.
+    pub(crate) is_lost: std::sync::atomic::AtomicBool,
+    /// What was asked for: the lists and the downloads.
+    pub(crate) asked: Mutex<Vec<(&'static str, ItemId)>>,
     /// Its drive was never opened.
     pub(crate) is_unopened: bool,
 }
@@ -87,6 +93,23 @@ impl Samples {
         let changes = &self.changes;
         let mut changes = changes.lock().unwrap_or_else(PoisonError::into_inner);
         changes.push(change);
+    }
+
+    /// Notes a question, and fails while nothing can be reached.
+    fn ask(&self, what: &'static str, id: &ItemId) -> Result<(), Problem> {
+        let mut asked = self.asked.lock().unwrap_or_else(PoisonError::into_inner);
+        asked.push((what, id.clone()));
+        if self.is_offline.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(Problem::Offline("Samples"));
+        }
+        Ok(())
+    }
+
+    /// How often this was asked about an item.
+    pub(crate) fn times(&self, what: &str, id: &ItemId) -> usize {
+        let asked = self.asked.lock().unwrap_or_else(PoisonError::into_inner);
+        let same = asked.iter().filter(|one| one.0 == what && one.1 == *id);
+        same.count()
     }
 
     fn left_trash(&self) -> MutexGuard<'_, Vec<ItemId>> {
@@ -170,6 +193,7 @@ impl DriveService for Samples {
         ItemId::new("my", "top")
     }
     async fn item(&self, id: &ItemId) -> Result<Item, Problem> {
+        self.ask("item", id)?;
         if *id == self.top() {
             let mut top = item("top", Kind::Folder);
             top.parent = None;
@@ -182,6 +206,7 @@ impl DriveService for Samples {
         if self.is_unopened {
             return Err(Problem::NoDrive);
         }
+        self.ask("list", folder)?;
         let top = self.top();
         let mut items = self.all();
         // Every folder that was not added has the same in it.
@@ -192,6 +217,11 @@ impl DriveService for Samples {
         Ok(items)
     }
     async fn changes(&self, since: Option<&str>) -> Result<Changes, Problem> {
+        self.ask("changes", &self.top())?;
+        let once = std::sync::atomic::Ordering::SeqCst;
+        if since.is_some() && self.is_lost.swap(false, once) {
+            return Err(Problem::Other("There is no such place.".to_owned()));
+        }
         let changes = self.changes.lock().unwrap_or_else(PoisonError::into_inner);
         let from = since.map_or(Ok(changes.len()), str::parse);
         Ok(Changes {
@@ -317,10 +347,22 @@ impl DriveService for Samples {
         out: &mut (dyn AsyncWrite + Send + Unpin),
     ) -> Result<(), Problem> {
         let added = self.added().iter().find(|(one, _)| one.id == *id).cloned();
-        if let Some((_, content)) = added {
-            out.write_all(&content).await?;
+        // What began arrives in part, also when nothing can be reached.
+        let asked = self.ask("download", id);
+        if let Some((one, content)) = added {
+            let (start, rest) = content.split_at(content.len() / 2);
+            out.write_all(start).await?;
+            asked?;
+            if one.name.starts_with("endless") {
+                std::future::pending::<()>().await;
+            }
+            if one.name.starts_with("slow") {
+                tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            }
+            out.write_all(rest).await?;
             return Ok(());
         }
+        asked?;
         let text = "A line of text that is long enough to need several lines. ".repeat(20);
         out.write_all(text.as_bytes()).await?;
         // One that never ends, to see how far it is.

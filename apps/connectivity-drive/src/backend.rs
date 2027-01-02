@@ -10,7 +10,7 @@ use tokio::sync::OnceCell;
 use crate::files::data_folder;
 use crate::handed::Handed;
 use crate::opened::Opener;
-use crate::{Hub, Item, Problem, Transfers};
+use crate::{Choices, Hub, Item, Kept, Problem, Transfers};
 
 /// The accounts' files and the transfers, ready to use.
 #[derive(Clone)]
@@ -34,6 +34,12 @@ struct Inner {
     received: Mutex<HashMap<String, Arc<TempDir>>>,
 }
 
+/// The transfers, with the choices and the copies in the app's folder.
+fn transfers(hub: &Arc<Hub>, opener: Opener) -> Transfers {
+    let (choices, kept) = (Choices::of(hub.folder()), Kept::of(hub.folder()));
+    Transfers::with(Arc::clone(hub), opener, choices, kept)
+}
+
 impl Backend {
     /// One that is connected already.
     #[cfg(test)]
@@ -41,7 +47,7 @@ impl Backend {
         let hub = Arc::new(hub);
         let ready = Ready {
             handed: Handed::new(Arc::clone(&hub), opener.under()),
-            transfers: Transfers::with(Arc::clone(&hub), opener),
+            transfers: transfers(&hub, opener),
             hub,
         };
         Self(Arc::new(Inner {
@@ -59,7 +65,7 @@ impl Backend {
             let opener = Opener::of_user();
             Ok::<_, Problem>(Ready {
                 handed: Handed::new(Arc::clone(&hub), opener.under()),
-                transfers: Transfers::with(Arc::clone(&hub), opener),
+                transfers: transfers(&hub, opener),
                 hub,
             })
         });

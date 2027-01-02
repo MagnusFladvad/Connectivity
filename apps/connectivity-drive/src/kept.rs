@@ -21,11 +21,16 @@ use tokio::sync::watch;
 use crate::rules::Spot;
 use crate::{Item, ItemId, Problem};
 
+/// How many bytes the computer keeps free for everything else.
+const FREE: u64 = 1_000_000_000;
+
 /// The copies in one folder. Several processes may use it.
 #[derive(Clone)]
 pub struct Kept {
     folder: PathBuf,
     changed: Arc<watch::Sender<u64>>,
+    /// How many bytes stay free.
+    free: u64,
 }
 
 /// A copy that is being written.
@@ -60,7 +65,32 @@ impl Kept {
         Self {
             folder: folder.join("kept"),
             changed: Arc::default(),
+            free: FREE,
         }
+    }
+
+    /// The same copies, on a computer that is full.
+    #[cfg(test)]
+    pub(crate) fn when_full(mut self) -> Self {
+        self.free = u64::MAX / 2;
+        self
+    }
+
+    /// Whether the computer has room for this many bytes more, and for
+    /// everything else. If it can't tell, writing will.
+    #[must_use]
+    pub fn has_room(&self, bytes: u64) -> bool {
+        let there = self.folder.ancestors().find(|folder| folder.exists());
+        let about = there.and_then(|folder| nix::sys::statvfs::statvfs(folder).ok());
+        about.is_none_or(|about| {
+            // How wide these are differs between systems.
+            #[allow(clippy::useless_conversion)]
+            let (blocks, size) = (
+                u64::from(about.blocks_available()),
+                u64::from(about.fragment_size()),
+            );
+            blocks.saturating_mul(size) >= self.free.saturating_add(bytes)
+        })
     }
 
     /// Counts up when a copy comes or goes in this process.
