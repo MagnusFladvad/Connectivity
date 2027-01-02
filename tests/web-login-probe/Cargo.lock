@@ -1190,15 +1190,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "icloud-probe"
-version = "0.1.0"
-dependencies = [
- "reqwest",
- "rookie",
- "serde_json",
-]
-
-[[package]]
 name = "icu_collections"
 version = "2.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2850,6 +2841,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c9813275f14911f6a1794500ec1287dae4bfc2943f50e85aa6b1e9db1af7ed60"
 dependencies = [
  "unicode-ident",
+]
+
+[[package]]
+name = "web-login-probe"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "reqwest",
+ "rookie",
+ "serde_json",
 ]
 
 [[package]]

@@ -1,6 +1,6 @@
 # Gmail
 
-Marks are explained in the [README](README.md). Observed on 2026-12-24 in the Gmail web app with a personal account, only looking. Other Google services have not been looked at.
+Marks are explained in the [README](README.md). Observed on 2026-12-24 in the Gmail web app with a personal account, only looking. Calendar and Drive are in [Google Calendar and Drive](google.md).
 
 ## Two ways in
 

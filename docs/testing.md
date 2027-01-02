@@ -59,6 +59,7 @@ cargo test --workspace -- --ignored --test-threads=1
 | Session renewal, one sign-in with the password for every app, the profile, a sign-in that waits and is given up, pausing and resuming from the library, the terminal and the page | `apps/connectivity/tests/live.rs` |
 | Folders, files of every size, resumed downloads, renaming, moving, copying, versions, the trash, thumbnails, computers, public links, saved links, search | `crates/proton-drive/tests/live.rs` |
 | Account, keys, space, the change feed, free names, odd names, folders in every order, more items than fit in one call | `crates/proton-drive/tests/live_calls.rs` |
+| The change feed of a file, one block of a large file, many small files | `crates/proton-drive/tests/live_offline.rs` |
 | A key dated after Proton's own time, which Proton refuses | `crates/proton-drive/tests/live_clock.rs` |
 | Taken names, changes from elsewhere, deleted items, broken-off uploads, unfinished drafts, wrong use | `crates/proton-drive/tests/live_refusals.rs` |
 | Drive's commands, MCP tools and pages, and the window's own version of the pages in a browser | `apps/connectivity-drive/tests/live*.rs` |
@@ -110,7 +111,7 @@ CI never runs these tests, because it has no account to sign in with. They run o
 - **Copying between two accounts.** It needs a second account to write to.
 - **Taking back an invitation that was declined.** The test is written but has not run, because each run sends an email.
 - **Letting in someone who made an account after the invitation.** It needs a new person each time.
-- **Dragging and pasting between the real window and a file manager** is not part of the tests. It was tried with made-up files and a script that moves the pointer, on 2027-01-01: [what each one did](test-results.md). Plasma 6's own Dolphin has not been tried.
+- **Dragging and pasting between the real window and a file manager** is not part of the tests. It was tried with made-up files and a script that moves the pointer, on 2027-01-01: [what each one did](test-results.md).
 - **Real programs that open files** are not part of the tests either. By hand, Kate, Okular, Gwenview and LibreOffice opened a copy, and it was gone a few seconds after they quit.
 - **Online documents.** Only Proton's own page makes them.
 - **"Show more" in long folders.** It needs hundreds of files.
@@ -121,12 +122,15 @@ CI never runs these tests, because it has no account to sign in with. They run o
 - **The desktop's own window for choosing files.**
 - **A screen reader**, by a person.
 
-## Against the real iCloud
+## Against iCloud, OneDrive and Google
 
-`tests/icloud-probe` only reads. It prints statuses, key names and counts, never values, and stops at the first sign of a block. It uses the iCloud login in Brave:
+`tests/web-login-probe` finds out what our own code can read with the login in Brave. It only reads. It prints statuses, key names and counts, never values, and stops at the first sign of a block:
 
 ```bash
-cd tests/icloud-probe && cargo run -- read brave
+cd tests/web-login-probe
+cargo run -- icloud
+cargo run -- onedrive
+cargo run -- google 0
 ```
 
-What it found is in the [iCloud notes](apis/icloud.md).
+The number is the one in Google's address, `/u/0/`, for the account. What was found is in the [iCloud](apis/icloud.md), [Microsoft](apis/microsoft.md) and [Google](apis/google.md) notes.
