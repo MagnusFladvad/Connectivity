@@ -244,6 +244,7 @@ name = "app-mcp"
 version = "0.1.0-alpha"
 dependencies = [
  "async-trait",
+ "serde",
  "serde_json",
  "tokio",
 ]
@@ -252,11 +253,13 @@ dependencies = [
 name = "app-testkit"
 version = "0.1.0-alpha"
 dependencies = [
+ "app-mcp",
  "app-ui",
  "axum",
  "chromiumoxide",
  "dioxus",
  "futures-util",
+ "serde_json",
  "tempfile",
  "tokio",
 ]

@@ -9,6 +9,7 @@
 //! The browser is Chromium or Chrome. `CONNECTIVITY_BROWSER` names another
 //! program file.
 
+pub mod coverage;
 mod show;
 
 use std::fmt::Write as _;
@@ -105,6 +106,8 @@ impl Site {
         })
         .await
         .expect("a link in time");
+        // What it says later is read too: a program ends when nobody listens.
+        tokio::spawn(async move { while let Ok(Some(_)) = lines.next_line().await {} });
         Self {
             link,
             _program: program,
