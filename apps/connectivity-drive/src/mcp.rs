@@ -3,7 +3,12 @@
 //!
 //! What sends an email or lets others in is marked like deleting, so that
 //! assistants ask the user first: neither can be taken back once it is seen.
+//!
+//! Download rules and mounts can be undone, so they are marked as changes, as
+//! saving to this computer is. The columns of the lists are looks, and have no
+//! tool.
 
+use std::path::Path;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
@@ -14,8 +19,9 @@ use serde_json::{Value, json};
 use tokio::io::AsyncWrite;
 
 use crate::{
-    Backend, Drive, Each, Hub, IfTaken, Invite, Item, ItemId, Job, LinkSettings, Person, Place,
-    Problem, Role, Status, Transfer, View, described,
+    Backend, Drive, Each, Hub, IfTaken, Invite, Item, ItemId, Job, LinkSettings, Mount, MountState,
+    Person, Place, Problem, Role, Rule, Spot, Status, Transfer, View, check_place, described,
+    written,
 };
 
 /// The most text an assistant gets from one file.
@@ -59,6 +65,14 @@ fn if_taken() -> Value {
         "type": "string",
         "enum": ["stop", "keep_both", "new_version", "skip"],
         "description": "What to do if the name is taken. Without it, it stops."
+    })
+}
+
+fn what() -> Value {
+    json!({
+        "type": "string",
+        "description": "\"everything\" (all accounts), an account's files (/ or Work:/), or a \
+            folder or file as a path or id"
     })
 }
 
@@ -146,6 +160,18 @@ fn reading() -> Vec<Tool> {
             &["account"],
         ),
         tool("get_storage", "How full each account is.", json!({}), &[]),
+        tool(
+            "list_download_rules",
+            "Which files stay on this computer. The rule nearest to a file counts.",
+            json!({}),
+            &[],
+        ),
+        tool(
+            "list_mounts",
+            "What of Drive is shown as folders and files on this computer, where, and how it is doing.",
+            json!({}),
+            &[],
+        ),
     ]
 }
 
@@ -222,6 +248,47 @@ fn changing() -> Vec<Tool> {
             json!({ "account": text("The account's name or address"), "computer": text("Its name"),
                 "name": text("The new name") }),
             &["account", "computer", "name"],
+        ),
+    ]
+}
+
+/// The download rules and what is mounted.
+fn choosing() -> Vec<Tool> {
+    let tool = |name, description, properties, required| {
+        Tool::new(name, Kind::Changes, description, properties, required)
+    };
+    vec![
+        tool(
+            "set_download_rule",
+            "Sets whether copies stay on this computer. always-keep downloads all of it now.",
+            json!({ "what": what(), "rule": { "type": "string",
+                "enum": ["always-keep", "keep-after-use", "free-up-after-use"] } }),
+            &["what", "rule"],
+        ),
+        tool(
+            "remove_download_rule",
+            "Removes a rule, so that the one above counts. For everything: back to free-up-after-use.",
+            json!({ "what": what() }),
+            &["what"],
+        ),
+        tool(
+            "mount",
+            "Shows part of Drive on this computer while Drive runs. Programs there can change \
+             and delete the files in the account. Only when the user asked.",
+            json!({ "what": what(), "at": text("A full path: nothing there yet, or empty") }),
+            &["what", "at"],
+        ),
+        tool(
+            "change_mount_place",
+            "Shows something that is mounted at another place.",
+            json!({ "what": what(), "at": text("A full path: nothing there yet, or empty") }),
+            &["what", "at"],
+        ),
+        tool(
+            "unmount",
+            "Stops showing something on this computer. The files stay in the account.",
+            json!({ "what": what() }),
+            &["what"],
         ),
     ]
 }
@@ -441,6 +508,178 @@ async fn move_items(hub: &Hub, arguments: &Value) -> Result<Value, Problem> {
     Ok(described::each(&folder.account, &done))
 }
 
+/// What a rule or a mount is for, as written in [`what`]. It asks the service
+/// only for a path, so that a mount or rule can be removed without it.
+async fn spot(hub: &Hub, given: &str) -> Result<Spot, Problem> {
+    if given == "everything" {
+        return Ok(Spot::Everything);
+    }
+    if given == "/" {
+        let accounts = hub.accounts().await?;
+        let first = accounts
+            .first()
+            .map_or("/", |account| account.name.as_str());
+        return Ok(Spot::Account(hub.find_account(first).await?.id));
+    }
+    if let Some(name) = given.strip_suffix(":/").filter(|name| !name.contains('/')) {
+        return Ok(Spot::Account(hub.find_account(name).await?.id));
+    }
+    let id = given.strip_prefix("id:").and_then(|id| id.split_once('/'));
+    let (account, item) = if let Some((account, item)) = id {
+        (hub.find_account(account).await?.id, item.parse()?)
+    } else {
+        let place = hub.place(given).await?;
+        (place.account.id, place.item.id)
+    };
+    Ok(match hub.files(&account).await {
+        Ok(files) if files.top() == item => Spot::Account(account),
+        _ => Spot::Item(account, item),
+    })
+}
+
+/// Whether it is a folder. Fails if it isn't there or can't be mounted.
+async fn is_folder(hub: &Hub, spot: &Spot) -> Result<bool, Problem> {
+    let Spot::Item(account, item) = spot else {
+        return Ok(true);
+    };
+    match hub.place(&written(account, item)).await?.item.kind {
+        crate::Kind::Folder => Ok(true),
+        crate::Kind::File => Ok(false),
+        crate::Kind::Document | crate::Kind::Spreadsheet => Err(Problem::OnlyInBrowser),
+    }
+}
+
+/// A spot as an assistant can give it back, and an item's name.
+async fn shown(hub: &Hub, spot: &Spot) -> Value {
+    match spot {
+        Spot::Everything => json!({ "what": "everything" }),
+        Spot::Account(account) => match hub.find_account(&account.0).await {
+            Ok(found) => json!({ "what": format!("{}:/", found.name) }),
+            Err(_) => json!({ "what": spot.to_string() }),
+        },
+        Spot::Item(account, item) => {
+            let what = written(account, item);
+            let name = hub.place(&what).await.ok().map(|place| place.item.name);
+            json!({ "what": what, "name": name })
+        }
+    }
+}
+
+/// The download rules and what is mounted.
+async fn chosen_tool(drive: &Drive, tool: &str, given: &Value) -> Result<Value, Problem> {
+    let hub = &*drive.hub;
+    let choices = &drive.choices;
+    match tool {
+        "list_download_rules" => {
+            let mut rules = Vec::new();
+            for (spot, rule) in choices.now().rules.all() {
+                let mut one = shown(hub, &spot).await;
+                one["rule"] = json!(rule);
+                rules.push(one);
+            }
+            return Ok(json!({ "rules": rules }));
+        }
+        "list_mounts" => {
+            let states = drive.mounts.states().borrow().clone();
+            let mut mounts = Vec::new();
+            for mount in choices.now().mounts {
+                let mut one = shown(hub, &mount.what).await;
+                one["at"] = json!(mount.at);
+                one["state"] = json!("on its way");
+                match states.iter().find(|(there, _)| *there == mount) {
+                    Some((_, MountState::Shown)) => one["state"] = json!("mounted"),
+                    Some((_, MountState::Problem(problem))) => {
+                        one["state"] = json!("failed");
+                        one["problem"] = json!(problem.to_string());
+                    }
+                    None => {}
+                }
+                mounts.push(one);
+            }
+            return Ok(json!({ "mounts": mounts }));
+        }
+        _ => {}
+    }
+    let what: String = argument(given, "what")?;
+    let spot = spot(hub, &what).await?;
+    match tool {
+        "set_download_rule" => {
+            let rule: Rule = argument(given, "rule")?;
+            is_there(hub, &spot).await?;
+            choices.change(|chosen| {
+                chosen.rules.set(spot, Some(rule));
+                Ok(())
+            })?;
+        }
+        "remove_download_rule" => choices.change(|chosen| {
+            if chosen.rules.own(&spot).is_none() {
+                return Err(Problem::other(format!("{what} has no rule of its own.")));
+            }
+            chosen.rules.set(spot, None);
+            Ok(())
+        })?,
+        "unmount" => choices.change(|chosen| {
+            let at = mounted(&chosen.mounts, &spot, &what)?;
+            chosen.mounts.remove(at);
+            Ok(())
+        })?,
+        _ => {
+            let at = arguments::full_path(given, "at").map_err(Problem::other)?;
+            let is_folder = is_folder(hub, &spot).await?;
+            choices
+                .change(|chosen| place(&mut chosen.mounts, tool, spot, &what, is_folder, &at))?;
+        }
+    }
+    Ok(json!({ "done": true }))
+}
+
+/// Fails for an item that isn't there. A document may have a rule.
+async fn is_there(hub: &Hub, spot: &Spot) -> Result<(), Problem> {
+    if let Spot::Item(account, item) = spot {
+        hub.place(&written(account, item)).await?;
+    }
+    Ok(())
+}
+
+/// Which mount is of this.
+fn mounted(mounts: &[Mount], spot: &Spot, what: &str) -> Result<usize, Problem> {
+    let found = mounts.iter().position(|mount| mount.what == *spot);
+    found.ok_or_else(|| Problem::other(format!("{what} is not mounted.")))
+}
+
+/// Mounts something, or changes where.
+fn place(
+    mounts: &mut Vec<Mount>,
+    tool: &str,
+    spot: Spot,
+    what: &str,
+    is_folder: bool,
+    at: &Path,
+) -> Result<(), Problem> {
+    let old = if tool == "mount" {
+        if mounts.iter().any(|mount| mount.what == spot) {
+            return Err(Problem::other(format!("{what} is mounted already.")));
+        }
+        None
+    } else {
+        Some(mounted(mounts, &spot, what)?)
+    };
+    let mut others = mounts.clone();
+    if let Some(old) = old {
+        others.remove(old);
+    }
+    check_place(is_folder, at, &others)?;
+    let mount = Mount {
+        what: spot,
+        at: at.to_owned(),
+    };
+    match old {
+        Some(old) => mounts[old] = mount,
+        None => mounts.push(mount),
+    }
+    Ok(())
+}
+
 fn shortened(answer: Value) -> Value {
     arguments::shortened(answer, "items", MOST_ITEMS)
 }
@@ -475,6 +714,13 @@ impl DriveTools {
                 let all: Vec<Value> = all.into_iter().map(|(_, one)| one).collect();
                 Ok(json!({ "accounts": all }))
             }
+            "list_download_rules"
+            | "set_download_rule"
+            | "remove_download_rule"
+            | "list_mounts"
+            | "mount"
+            | "change_mount_place"
+            | "unmount" => chosen_tool(&drive, tool, arguments).await,
             "download" | "upload" | "copy" => transfer_tool(&drive, tool, arguments).await,
             "trash" => act(hub, arguments, Action::Trash).await,
             "restore" => act(hub, arguments, Action::Restore).await,
@@ -566,7 +812,7 @@ async fn account_tool(hub: &Hub, tool: &str, arguments: &Value) -> Result<Value,
                 .map(|computer| {
                     json!({
                         "name": computer.name,
-                        "folder": crate::written(&account.id, &computer.folder),
+                        "folder": written(&account.id, &computer.folder),
                     })
                 })
                 .collect();
@@ -691,7 +937,7 @@ impl Tools for DriveTools {
     }
 
     fn list(&self) -> Vec<Tool> {
-        [reading(), changing(), lasting()].concat()
+        [reading(), changing(), choosing(), lasting()].concat()
     }
 
     async fn call(&self, tool: &str, arguments: &Value) -> Result<Value, String> {
