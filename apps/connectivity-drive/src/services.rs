@@ -26,9 +26,6 @@ impl Drives {
             folder,
             naming: Mutex::default(),
         }
-        Service::ICloud => Err(Problem::Other(
-            "Drive can't use iCloud accounts yet.".to_owned(),
-        )),
     }
 
     /// Names this install to the service, so that uploads it left behind can
@@ -65,6 +62,7 @@ impl Open for Drives {
                 let files = Proton::open(api, &keys, &self.client_uid()?, Some(index)).await?;
                 Ok(Arc::new(files))
             }
+            Service::ICloud => Err(Problem::other("Drive can't use iCloud accounts yet.")),
         }
     }
 }
