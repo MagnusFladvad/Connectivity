@@ -3,27 +3,33 @@
 //! The crate knows no service by name: the caller says which cookie domains and
 //! which cookie names mean "signed in" ([`Wanted`]). Browsers are read only
 //! when [`find`] or [`find_blocking`] is called, only for those domains, and
-//! nothing is ever written to them. Reading is done by the `rookie` crate.
+//! nothing is ever written to them.
 //!
-//! Limits, for Linux and macOS (nothing is found on Windows):
+//! Limits:
 //!
-//! - Databases are opened as unchanging files, so a running browser's lock does
-//!   not matter, but changes that Firefox still keeps in its write-ahead log are
-//!   not seen.
+//! - Only Linux. Nothing is found on macOS or Windows.
+//! - A database is read from a private copy, made in the temporary folder and
+//!   removed afterwards, so a running browser's lock does not matter.
 //! - The cookies of Firefox containers are not told apart.
-//! - `rookie` logs database paths at `info` level through the `log` crate.
+//! - A Chromium browser may keep its key in the keyring. It is read from the
+//!   Secret Service or `KWallet`, only when a cookie needs it.
+//!
+//! The places where browsers keep their files, and the names of their keyring
+//! entries, are those that `rookie` lists (MIT license,
+//! <https://github.com/thewh1teagle/rookie>).
+
+mod database;
+mod keyring;
+mod session;
 
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::fs;
 use std::io::ErrorKind;
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rookie::config::get_browser_config;
-use rookie::enums::Cookie as Raw;
-use zeroize::{Zeroize, Zeroizing};
+use zeroize::Zeroizing;
 
 /// What to look for.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -130,19 +136,88 @@ impl Browser {
         }
     }
 
-    /// The name of its entry in `rookie`'s list of browsers.
-    fn key(self) -> &'static str {
+    /// Where it keeps the cookie databases of its profiles, or, for Firefox,
+    /// its list of profiles. `{channel}` stands for each of [`CHANNELS`].
+    fn paths(self) -> &'static [&'static str] {
         match self {
-            Self::Firefox => "firefox",
-            Self::Brave => "brave",
-            Self::Chrome => "chrome",
-            Self::Chromium => "chromium",
-            Self::Edge => "edge",
-            Self::Vivaldi => "vivaldi",
-            Self::Opera => "opera",
+            Self::Firefox => &[
+                "~/snap/firefox/common/.mozilla/firefox",
+                "~/.mozilla/firefox",
+                "~/.var/app/org.mozilla.firefox/.mozilla/firefox",
+                // Where Firefox 147 and later put new profiles.
+                "~/.config/mozilla/firefox",
+            ],
+            Self::Brave => &[
+                "~/snap/brave/*/.config/BraveSoftware/Brave-Browser/Default/Cookies",
+                "~/.config/BraveSoftware/Brave-Browser{channel}/Default/Cookies",
+                "~/.config/BraveSoftware/Brave-Browser{channel}/Profile */Cookies",
+                "~/.var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser{channel}/Default/Cookies",
+                "~/.var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser{channel}/Profile */Cookies",
+            ],
+            Self::Chrome => &[
+                "~/.config/google-chrome{channel}/Default/Cookies",
+                "~/.config/google-chrome{channel}/Profile */Cookies",
+                "~/.var/app/com.google.Chrome/config/google-chrome{channel}/Default/Cookies",
+                "~/.var/app/com.google.Chrome/config/google-chrome{channel}/Profile */Cookies",
+            ],
+            Self::Chromium => &[
+                "~/snap/chromium/common/chromium/Default/Cookies",
+                "~/.config/chromium/Default/Cookies",
+                "~/.config/chromium/Profile */Cookies",
+                "~/.var/app/org.chromium.Chromium/config/chromium/Default/Cookies",
+                "~/.var/app/org.chromium.Chromium/config/chromium/Profile */Cookies",
+            ],
+            Self::Edge => &[
+                "~/.config/microsoft-edge{channel}/Default/Cookies",
+                "~/.config/microsoft-edge{channel}/Profile */Cookies",
+                "~/.var/app/com.microsoft.Edge/config/microsoft-edge{channel}/Default/Cookies",
+                "~/.var/app/com.microsoft.Edge/config/microsoft-edge{channel}/Profile */Cookies",
+            ],
+            Self::Vivaldi => &[
+                "~/.config/vivaldi/Default/Cookies",
+                "~/.config/vivaldi/Profile */Cookies",
+                "~/.config/vivaldi-snapshot/Default/Cookies",
+                "~/.config/vivaldi-snapshot/Profile */Cookies",
+                "~/.var/app/com.vivaldi.Vivaldi/config/vivaldi/Default/Cookies",
+                "~/.var/app/com.vivaldi.Vivaldi/config/vivaldi/Profile */Cookies",
+            ],
+            Self::Opera => &[
+                "~/snap/opera/*/.config/opera/Default/Cookies",
+                "~/snap/opera/*/.config/opera/Cookies",
+                "~/.config/opera/Default/Cookies",
+                "~/.config/opera/Cookies",
+                "~/.var/app/com.opera.Opera/config/opera/Default/Cookies",
+                "~/.var/app/com.opera.Opera/config/opera/Cookies",
+                "~/snap/opera-beta/*/.config/opera/Default/Cookies",
+                "~/snap/opera-beta/*/.config/opera/Cookies",
+                "~/.config/opera-beta/Default/Cookies",
+                "~/.config/opera-beta/Cookies",
+                "~/.var/app/com.opera.Opera/config/opera-beta/Default/Cookies",
+                "~/.var/app/com.opera.Opera/config/opera-beta/Cookies",
+                "~/snap/opera-developer/*/.config/opera/Default/Cookies",
+                "~/snap/opera-developer/*/.config/opera/Cookies",
+                "~/.config/opera-developer/Default/Cookies",
+                "~/.config/opera-developer/Cookies",
+                "~/.var/app/com.opera.Opera/config/opera-developer/Default/Cookies",
+                "~/.var/app/com.opera.Opera/config/opera-developer/Cookies",
+            ],
+        }
+    }
+
+    /// What its key is filed under in the keyring, for Chromium's family.
+    fn safe_storage(self) -> Option<keyring::SafeStorage> {
+        use keyring::{BRAVE, CHROME, CHROMIUM};
+        match self {
+            Self::Firefox => None,
+            Self::Brave => Some(BRAVE),
+            Self::Chrome | Self::Vivaldi => Some(CHROME),
+            Self::Chromium | Self::Edge | Self::Opera => Some(CHROMIUM),
         }
     }
 }
+
+/// The release channels that some browsers have a folder each for.
+const CHANNELS: [&str; 4] = ["", "-beta", "-dev", "-nightly"];
 
 /// A browser profile that is signed in to the service.
 #[derive(Clone)]
@@ -207,7 +282,9 @@ pub async fn find(wanted: Wanted) -> Found {
 #[must_use]
 pub fn find_blocking(wanted: &Wanted) -> Found {
     match std::env::var_os("HOME") {
-        Some(home) if cfg!(unix) => search(Path::new(&home), wanted),
+        Some(home) if cfg!(target_os = "linux") => {
+            search(Path::new(&home), wanted, &mut keyring::passwords)
+        }
         _ => Found::default(),
     }
 }
@@ -218,10 +295,13 @@ struct Profile {
     name: String,
 }
 
-fn search(home: &Path, wanted: &Wanted) -> Found {
+/// The passwords that the keyring has for a browser, or `Err` if it is locked
+/// or refuses.
+type Keyring<'a> = dyn FnMut(keyring::SafeStorage) -> Result<keyring::Passwords, ()> + 'a;
+
+fn search(home: &Path, wanted: &Wanted, keyring: &mut Keyring) -> Found {
     let mut found = Found::default();
-    // Without a domain `rookie` would read every cookie, and it puts the
-    // domains into its SQL as they are.
+    // Without a domain every cookie would be read.
     let domains: Vec<String> = wanted
         .domains
         .iter()
@@ -231,6 +311,8 @@ fn search(home: &Path, wanted: &Wanted) -> Found {
     if domains.is_empty() || wanted.signed_in.is_empty() {
         return found;
     }
+    // Each entry is asked for once, so that a refusal is not asked again.
+    let mut answers = BTreeMap::new();
     for browser in Browser::ALL {
         let (profiles, failed) = profiles(browser, home);
         if failed {
@@ -242,9 +324,23 @@ fn search(home: &Path, wanted: &Wanted) -> Found {
         let several = profiles.len() > 1;
         for Profile { database, name } in profiles {
             let profile = several.then_some(name);
-            // `rookie` panics on some damaged files.
-            let read = catch_unwind(AssertUnwindSafe(|| read(browser, database, &domains)));
-            let Ok(Ok(cookies)) = read else {
+            // The errors can hold a path or a value, so they are dropped.
+            let read = match browser.safe_storage() {
+                None => database::firefox(&database, &domains).map(|mut cookies| {
+                    // After the database, so that they win.
+                    if let Some(folder) = database.parent() {
+                        cookies.extend(session::cookies(folder));
+                    }
+                    cookies
+                }),
+                Some(entry) => database::chromium(&database, &domains, &mut || {
+                    answers
+                        .entry(entry.application)
+                        .or_insert_with(|| keyring(entry))
+                        .clone()
+                }),
+            };
+            let Ok(cookies) = read else {
                 found.unreadable.push(Unreadable { browser, profile });
                 continue;
             };
@@ -263,7 +359,7 @@ fn search(home: &Path, wanted: &Wanted) -> Found {
                     cookies,
                 });
             } else {
-                // `rookie` answers an empty value where decrypting went wrong.
+                // Encrypted in a way that is not known here.
                 found.unreadable.push(Unreadable { browser, profile });
             }
         }
@@ -271,39 +367,25 @@ fn search(home: &Path, wanted: &Wanted) -> Found {
     found
 }
 
-fn read(browser: Browser, database: PathBuf, domains: &[String]) -> Result<Vec<Raw>, ()> {
-    // The error can hold a path with the user's name, so it is dropped.
-    let domains = Some(domains.to_vec());
-    if browser == Browser::Firefox {
-        return rookie::firefox_based(database, domains).map_err(drop);
-    }
-    #[cfg(unix)]
-    return rookie::chromium_based(get_browser_config(browser.key()), database, domains)
-        .map_err(drop);
-    #[cfg(not(unix))]
-    {
-        let _ = (database, domains);
-        Err(())
-    }
+/// Whether a cookie's host is one of the domains or below one.
+fn wanted_host(host: &str, domains: &[String]) -> bool {
+    let host = host.trim_start_matches('.').to_ascii_lowercase();
+    domains.iter().any(|domain| {
+        host.strip_suffix(domain.as_str())
+            .is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
+    })
 }
 
-/// Drops other domains (`rookie` matches any part of a host) and expired
-/// cookies, and keeps the last of those that share a domain, path and name
-/// (Firefox's session files come after its database).
-fn keep(cookies: Vec<Raw>, domains: &[String], now: u64) -> Vec<Cookie> {
+/// Drops other domains and expired cookies, and keeps the last of those that
+/// share a domain, path and name.
+fn keep(cookies: Vec<Cookie>, domains: &[String], now: u64) -> Vec<Cookie> {
     let mut kept = BTreeMap::new();
     for mut cookie in cookies {
-        let host = cookie.domain.trim_start_matches('.').to_ascii_lowercase();
-        let ours = domains.iter().any(|domain| {
-            host.strip_suffix(domain.as_str())
-                .is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
-        });
         // Newer Firefox counts in milliseconds.
-        let expires = cookie
+        cookie.expires = cookie
             .expires
             .map(|at| if at > 100_000_000_000 { at / 1000 } else { at });
-        if !ours || expires.is_some_and(|at| at <= now) {
-            cookie.value.zeroize();
+        if !wanted_host(&cookie.domain, domains) || cookie.expires.is_some_and(|at| at <= now) {
             continue;
         }
         let key = (
@@ -311,18 +393,7 @@ fn keep(cookies: Vec<Raw>, domains: &[String], now: u64) -> Vec<Cookie> {
             cookie.path.clone(),
             cookie.name.clone(),
         );
-        kept.insert(
-            key,
-            Cookie {
-                name: cookie.name,
-                domain: cookie.domain,
-                path: cookie.path,
-                secure: cookie.secure,
-                http_only: cookie.http_only,
-                expires,
-                value: Zeroizing::new(cookie.value),
-            },
-        );
+        kept.insert(key, cookie);
     }
     kept.into_values().collect()
 }
@@ -343,21 +414,11 @@ fn now() -> u64 {
 /// The profiles with a cookie database, and whether some place could not be
 /// looked into.
 fn profiles(browser: Browser, home: &Path) -> (Vec<Profile>, bool) {
-    let config = get_browser_config(browser.key());
-    let channels = config
-        .channels
-        .clone()
-        .unwrap_or_else(|| vec![String::new()]);
-    let mut paths = config.paths.clone();
-    if browser == Browser::Firefox {
-        // Where Firefox 147 and later put new profiles; `rookie` lacks it.
-        paths.push("~/.config/mozilla/firefox".to_owned());
-    }
     let mut profiles = Vec::new();
     let mut seen = HashSet::new();
     let mut failed = false;
-    for path in &paths {
-        for channel in &channels {
+    for path in browser.paths() {
+        for channel in CHANNELS {
             let path = path.replace("{channel}", channel);
             for place in expand(home, &path, &mut failed) {
                 let in_place = if browser == Browser::Firefox {
@@ -396,8 +457,8 @@ fn variant(path: &str) -> Option<&'static str> {
     .find_map(|(part, name)| path.contains(part).then_some(name))
 }
 
-/// The places that a path of `rookie`'s list stands for, whether they exist or
-/// not. A part with a `*` stands for the folders that fit.
+/// The places that a path of a browser stands for, whether they exist or not.
+/// A part with a `*` stands for the folders that fit.
 fn expand(home: &Path, path: &str, failed: &mut bool) -> Vec<PathBuf> {
     let Some(path) = path.strip_prefix("~/") else {
         return Vec::new();

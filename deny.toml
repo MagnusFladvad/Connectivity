@@ -69,10 +69,3 @@ allow = [
   "Unlicense",
   "Zlib",
 ]
-# Free licenses the GPLv3 can take too, each for one crate that comes with `rookie`.
-exceptions = [
-  { crate = "tiny-keccak", allow = ["CC0-1.0"] },
-  # Only in builds for Windows.
-  { crate = "libesedb", allow = ["LGPL-3.0-or-later"] },
-  { crate = "libesedb-sys", allow = ["LGPL-3.0-or-later"] },
-]
