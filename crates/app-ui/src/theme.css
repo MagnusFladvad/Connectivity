@@ -21,7 +21,8 @@
 
 * { box-sizing: border-box; min-width: 0; }
 html, body, #main { height: 100%; margin: 0; }
-/* What is narrow goes by the window, as `@container app`. */
+/* What is narrow goes by the window, as `@media`: `@container app` is not
+   worked out again behind an open dialog (`inert`), so don't use it. */
 #main { container: app / inline-size; }
 body {
   background: var(--page); color: var(--text); overflow: hidden;
@@ -223,15 +224,16 @@ progress::-webkit-progress-value { background: var(--accent); }
 .message:empty { display: none; }
 
 /* Smaller windows. */
-@container app (max-width: 46rem) {
+/* A name goes above what is about it before they squeeze each other. */
+@container body (max-width: 62rem) {
   .item > .name { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; }
 }
-@container app (max-width: 40rem) {
+@media (max-width: 40rem) {
   .top .actions .button { width: 2.5rem; padding: 0; }
   /* Out of sight, but still the button's name. */
-  .top .actions .button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .top .actions .button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
-@container app (max-width: 33rem) {
+@media (max-width: 33rem) {
   .app { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
   .top { display: flex; flex-wrap: wrap; gap: .2rem .5rem; padding-bottom: .5rem; }
   .brand { min-height: 3.3rem; gap: .5rem; padding: 0 0 0 .5rem; }
@@ -253,7 +255,7 @@ progress::-webkit-progress-value { background: var(--accent); }
   .section > h3, .section > :is(p, .buttons, .field, .check, fieldset), .page, .notice, .unfolded > p { padding-inline: .9rem; }
 }
 /* No room for three columns: what a setting is for goes under it. */
-@container app (max-width: 46rem) {
+@media (max-width: 46rem) {
   .line { grid-template-columns: minmax(min(8rem, 50%), 1fr) auto; }
   .line > .what > .hint { grid-area: 2 / 1 / auto / -1; }
   .line > :is(.value, .buttons):last-child { grid-column: auto; text-align: end; justify-content: flex-end; }
