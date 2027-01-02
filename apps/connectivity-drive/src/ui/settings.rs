@@ -6,6 +6,7 @@ use dioxus::prelude::*;
 
 use super::Shared;
 use super::accounts::{about, used};
+use super::choosing::ChosenSettings;
 
 #[component]
 pub(super) fn SettingsPage() -> Element {
@@ -15,6 +16,7 @@ pub(super) fn SettingsPage() -> Element {
         div {
             TitleBar { title: "Settings" }
             {shared.every_app()}
+            ChosenSettings {}
             Section { title: "Storage used",
                 ul {
                     for account in accounts {

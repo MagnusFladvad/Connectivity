@@ -5,6 +5,7 @@ use std::sync::Arc;
 use accounts_client::AccountInfo;
 use dioxus::prelude::*;
 
+use super::choosing::{self, Trail};
 use super::{Here, Order, Page, Shared};
 use crate::services::{Feature, has};
 use crate::{Drive, Each, Hub, Invitation, Item, ItemId, Problem, SavedLink, Together, View};
@@ -18,6 +19,8 @@ pub(super) struct Loaded {
     pub groups: Vec<(Option<&'static str>, Vec<Here>)>,
     /// The folder, if it is one.
     pub folder: Option<Here>,
+    /// The way up from the folder.
+    pub trail: Trail,
     /// The account, if it has computers and this is its top.
     pub computers: Option<AccountInfo>,
     pub invitations: Vec<(AccountInfo, Invitation)>,
@@ -170,12 +173,14 @@ async fn load_folder(
     // What fails is said where they are listed.
     let has_computers =
         with_computers && id == top && computers.map_or(true, |computers| !computers.is_empty());
+    let trail = choosing::trail(&account, &top, &above, &item);
     let inside = inside?.into_iter().map(|item| (account.clone(), item));
     Ok(Loaded {
         crumbs,
         groups: vec![(None, here(inside.collect()))],
         computers: has_computers.then(|| account.clone()),
         folder: Some(Here { account, item }),
+        trail,
         ..Loaded::default()
     })
 }

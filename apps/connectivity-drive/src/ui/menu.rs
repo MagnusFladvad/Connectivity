@@ -4,10 +4,11 @@
 use accounts_client::AccountInfo;
 use dioxus::prelude::*;
 
+use super::choosing::{ask_mount, can_rule, mounted, spot_of, unmount};
 use super::load::{by_account, settle};
 use super::{Here, Offer, Question, Said, Shared};
 use crate::services::{Feature, has};
-use crate::{Computer, Job, Kind};
+use crate::{Computer, Job, Kind, Spot};
 
 /// Where a right-click was, if the menu is from one.
 pub(super) type Pointer = Option<(f64, f64)>;
@@ -18,6 +19,8 @@ pub(super) enum Subject {
     /// An item, and whether it is in the trash.
     Item(Here, bool),
     Computer(AccountInfo, Computer),
+    /// An account, on the first page.
+    Account(AccountInfo),
 }
 
 impl Subject {
@@ -25,6 +28,7 @@ impl Subject {
         match self {
             Self::Item(here, _) => here.key(),
             Self::Computer(account, computer) => format!("{}/{}", account.id, computer.id),
+            Self::Account(account) => account.id.to_string(),
         }
     }
 }
@@ -164,6 +168,10 @@ pub fn ItemMenu(subject: Subject, at: Pointer) -> Element {
             computer.name.clone(),
             rsx! { OfComputer { account, computer } },
         ),
+        Subject::Account(account) => (
+            account.name.clone(),
+            rsx! { OfSpot { spot: Spot::Account(account.id.clone()), name: account.name.clone(), is_folder: true } },
+        ),
     };
     rsx! {
         div {
@@ -243,6 +251,10 @@ fn OfItem(here: Here) -> Element {
         }
         Action { label: "Details", onclick: with(|shared, here| shared.ask(Question::Details(here.clone()))) }
         li { class: "line-between", role: "separator" }
+        if can_rule(&here) {
+            OfSpot { spot: spot_of(&here), name: here.item.name.clone(), is_folder: here.item.is_folder() }
+            li { class: "line-between", role: "separator" }
+        }
         if is_others {
             Action {
                 label: "Leave shared item",
@@ -251,6 +263,25 @@ fn OfItem(here: Here) -> Element {
             }
         } else {
             Action { label: "Delete", danger: true, onclick: with(|shared, here| trash(shared, std::slice::from_ref(here))) }
+        }
+    }
+}
+
+/// The download rule and the mount of something.
+#[component]
+fn OfSpot(spot: Spot, name: String, is_folder: bool) -> Element {
+    let shared = Shared::use_it();
+    let is_mounted = mounted(shared, &spot).is_some();
+    let rule = (spot.clone(), name.clone());
+    let mount = (spot.clone(), name);
+    rsx! {
+        Action { label: "Download rule", onclick: move |()| shared.ask(Question::Rule(vec![rule.clone()])) }
+        Action {
+            label: if is_mounted { "Change mount" } else { "Mount" },
+            onclick: move |()| ask_mount(shared, mount.0.clone(), mount.1.clone(), is_folder),
+        }
+        if is_mounted {
+            Action { label: "Unmount", onclick: move |()| unmount(shared, &spot) }
         }
     }
 }

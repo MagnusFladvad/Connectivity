@@ -6,6 +6,7 @@ use std::time::Duration;
 use dioxus::prelude::*;
 
 use super::{Here, Shared, hands, menu};
+use crate::{Mount, Rule, Spot};
 
 /// What went well, and what the user can do about it.
 #[derive(Clone, Debug, PartialEq)]
@@ -19,6 +20,10 @@ pub(super) struct Said {
 pub(super) enum Offer {
     /// To take these out of the trash again.
     PutBack(Vec<Here>),
+    /// To give something its rule again.
+    Rule(Spot, Rule),
+    /// To mount this again.
+    Mount(Mount),
     /// To move these back to where they were.
     MoveBack(Vec<Here>),
     /// To stop the transfers of a batch, and whether there are several.
@@ -59,16 +64,24 @@ impl Offer {
     /// What its button is called.
     fn name(&self) -> &'static str {
         match self {
-            Self::PutBack(_) | Self::MoveBack(_) => "Undo",
+            Self::PutBack(_) | Self::MoveBack(_) | Self::Rule(..) | Self::Mount(_) => "Undo",
             Self::Stop(_, true) => "Stop all",
             Self::Stop(_, false) => "Stop",
         }
     }
 
-    fn take(&self, shared: Shared) {
+    pub(super) fn take(&self, shared: Shared) {
         match self {
             Self::PutBack(items) => menu::restore(shared, items),
             Self::MoveBack(items) => hands::move_back(shared, items),
+            Self::Rule(spot, rule) => {
+                let (spot, rule) = (spot.clone(), *rule);
+                shared.choose(move |chosen| chosen.rules.set(spot, Some(rule)));
+            }
+            Self::Mount(mount) => {
+                let mount = mount.clone();
+                shared.choose(move |chosen| chosen.mounts.push(mount));
+            }
             Self::Stop(batch, _) => {
                 if let Some(drive) = shared.hub.peek().as_ref() {
                     drive.transfers.stop_all(*batch);

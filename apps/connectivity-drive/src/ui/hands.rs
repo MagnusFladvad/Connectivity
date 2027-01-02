@@ -417,16 +417,9 @@ fn paste(mut shared: Shared) {
 /// Undoes what the notice offers to undo.
 fn undo(shared: Shared) {
     let offer = shared.offered.peek().1.clone();
-    match offer {
-        Some((_, Offer::PutBack(items))) => {
-            shared.withdraw();
-            menu::restore(shared, &items);
-        }
-        Some((_, Offer::MoveBack(items))) => {
-            shared.withdraw();
-            move_back(shared, &items);
-        }
-        Some((_, Offer::Stop(..))) | None => {}
+    if let Some((_, offer)) = offer.filter(|(_, offer)| !matches!(offer, Offer::Stop(..))) {
+        shared.withdraw();
+        offer.take(shared);
     }
 }
 

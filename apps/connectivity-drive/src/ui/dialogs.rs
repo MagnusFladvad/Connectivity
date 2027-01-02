@@ -4,13 +4,14 @@ use accounts_client::AccountInfo;
 use app_ui::parts::{Button, Dialog, Icon, Look, Picture, TextField};
 use dioxus::prelude::*;
 
+use super::ask::{MountDialog, RuleDialog};
 use super::detail::Details;
 use super::load::{by_account, settle};
 use super::manage::Versions;
 use super::share::SharePage;
 use super::upload::Upload;
 use super::{Here, Page, Shared, hands, upload};
-use crate::{Computer, IfTaken, ItemId, Job, Problem};
+use crate::{Computer, IfTaken, ItemId, Job, Problem, Spot};
 
 /// What the app asks.
 #[derive(Clone, Debug, PartialEq)]
@@ -33,6 +34,11 @@ pub(super) enum Question {
     RenameComputer(AccountInfo, Computer),
     RemoveComputer(AccountInfo, Computer),
     StopSharing(Here),
+    /// The download rule of these, with their names. Of none: a new rule.
+    Rule(Vec<(Spot, String)>),
+    /// Where this is mounted, with its name and whether it is a folder. Without
+    /// one, something is picked.
+    Mount(Option<(Spot, String, bool)>),
 }
 
 #[component]
@@ -56,6 +62,8 @@ pub fn Dialogs(question: Question) -> Element {
             rsx! { RemoveComputer { account, computer } }
         }
         Question::StopSharing(here) => rsx! { StopSharing { here } },
+        Question::Rule(items) => rsx! { RuleDialog { items } },
+        Question::Mount(one) => rsx! { MountDialog { one } },
     }
 }
 
@@ -117,6 +125,15 @@ impl Target {
         Self {
             account: folder.account.clone(),
             folders: vec![(folder.item.id.clone(), folder.item.name.clone())],
+        }
+    }
+
+    /// Where a rule or a mount for it belongs.
+    pub fn spot(&self) -> Spot {
+        let id = self.account.id.clone();
+        match self.folders.last() {
+            Some((folder, _)) => Spot::Item(id, folder.clone()),
+            None => Spot::Account(id),
         }
     }
 

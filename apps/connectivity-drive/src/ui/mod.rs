@@ -10,6 +10,8 @@
 )]
 
 mod accounts;
+mod ask;
+mod choosing;
 mod detail;
 mod dialogs;
 mod going;
@@ -52,7 +54,7 @@ use self::said::{Offer, Offered, Said};
 use self::settings::SettingsPage;
 use self::transfers::TransfersPage;
 use self::upload::DropZone;
-use crate::{Backend, Columns, Drive, Item, ItemId, Problem, Transfer, written};
+use crate::{Backend, Chosen, Drive, Item, ItemId, Mount, MountState, Problem, Transfer, written};
 
 /// The app, for its window.
 #[must_use]
@@ -160,8 +162,10 @@ struct Shared {
     /// What the user sorts by. Nothing: each page has an order of its own.
     order: Signal<Option<Order>>,
     tiles: Signal<bool>,
-    /// The columns of the lists, as the user wants them.
-    columns: Signal<Columns>,
+    /// The user's choices: download rules, mounts and columns.
+    choices: Signal<Chosen>,
+    /// How the mounts are doing.
+    states: Signal<Vec<(Mount, MountState)>>,
     /// Counts up when a copy on this computer comes or goes.
     kept: Signal<u64>,
     /// What went well last and can be undone or stopped, and its number.
@@ -200,7 +204,8 @@ impl Shared {
             transfers: signal(Vec::new()),
             order: signal(None),
             tiles: signal(false),
-            columns: signal(Columns::default()),
+            choices: signal(Chosen::default()),
+            states: signal(Vec::new()),
             kept: signal(0),
             offered: signal((0, None)),
         }
@@ -300,9 +305,9 @@ async fn follow_choices(mut shared: Shared, drive: Arc<Drive>) {
     let mut changed = drive.choices.watch();
     let show = async {
         loop {
-            let columns = changed.borrow_and_update().columns.clone();
-            if *shared.columns.peek() != columns {
-                shared.columns.set(columns);
+            let chosen = changed.borrow_and_update().clone();
+            if *shared.choices.peek() != chosen {
+                shared.choices.set(chosen);
             }
             if changed.changed().await.is_err() {
                 return;
@@ -320,6 +325,17 @@ async fn follow_kept(mut shared: Shared, drive: Arc<Drive>) {
     }
 }
 
+/// Follows how the mounts are doing.
+async fn follow_mounts(mut shared: Shared, drive: Arc<Drive>) {
+    let mut changed = drive.mounts.states();
+    loop {
+        shared.states.set(changed.borrow_and_update().clone());
+        if changed.changed().await.is_err() {
+            return;
+        }
+    }
+}
+
 #[component]
 fn Root() -> Element {
     let shared = use_context_provider(Shared::new);
@@ -333,6 +349,7 @@ fn Root() -> Element {
             if let Some(drive) = drive {
                 futures_util::join!(
                     follow_choices(shared, Arc::clone(&drive)),
+                    follow_mounts(shared, Arc::clone(&drive)),
                     follow_kept(shared, drive)
                 );
             }

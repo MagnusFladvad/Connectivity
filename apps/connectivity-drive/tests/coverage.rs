@@ -76,6 +76,8 @@ fn with_about(pages: &str) -> String {
 fn every_control_is_used() {
     let pages = concat!(
         include_str!("../src/ui/accounts.rs"),
+        include_str!("../src/ui/ask.rs"),
+        include_str!("../src/ui/choosing.rs"),
         include_str!("../src/ui/detail.rs"),
         include_str!("../src/ui/dialogs.rs"),
         include_str!("../src/ui/hands.rs"),

@@ -4,6 +4,7 @@ use accounts_client::Service;
 use app_ui::parts::{Button, Icon, LinkButton, Look, Picture};
 use dioxus::prelude::*;
 
+use super::choosing::{can_rule, spot_of};
 use super::{Here, Page, Question, Shared, load, menu};
 use crate::Kind;
 use crate::services::website;
@@ -128,6 +129,21 @@ fn Several(ticked: Vec<Here>, in_trash: bool) -> Element {
         let ticked = ticked.clone();
         move |()| action(shared, &ticked)
     };
+    let rule = {
+        let ticked = ticked.clone();
+        move |()| {
+            let items: Vec<_> = ticked
+                .iter()
+                .filter(|here| can_rule(here))
+                .map(|here| (spot_of(here), here.item.name.clone()))
+                .collect();
+            if items.is_empty() {
+                shared.say("An online document has no download rule.");
+            } else {
+                shared.ask(Question::Rule(items));
+            }
+        }
+    };
     rsx! {
         strong { class: "push", role: "status", "{count} selected" }
         if in_trash {
@@ -149,6 +165,9 @@ fn Several(ticked: Vec<Here>, in_trash: bool) -> Element {
                     label: "Move",
                     onclick: with(|shared, items| shared.ask(Question::Send(items.to_vec(), true))),
                 }
+            }
+            Button { label: "Rule", onclick: rule }
+            if own {
                 Button { label: "Delete", look: Look::Danger, onclick: with(menu::trash) }
             }
         }

@@ -7,6 +7,7 @@ use app_ui::parts::{Button, Icon, Line, LinkButton, Look, Notice, Section};
 use app_ui::window::Missing;
 use dioxus::prelude::*;
 
+use super::choosing::Strip;
 use super::head::Head;
 use super::load::load;
 use super::rows::{Items, Names};
@@ -92,6 +93,9 @@ pub(super) fn Listing(page: ReadSignal<Page>) -> Element {
         section { class: "files", "aria-label": name,
             Head { crumbs: loaded.crumbs.clone(), in_trash, has_looks: true }
             Missing { failed: loaded.failed.clone(), onretry: move |()| shared.refresh() }
+            if in_folder {
+                Strip { trail: loaded.trail.clone() }
+            }
             for (account , invitation) in loaded.invitations.clone() {
                 InvitationNotice { key: "{invitation.id}", account, invitation }
             }
@@ -117,7 +121,7 @@ pub(super) fn Listing(page: ReadSignal<Page>) -> Element {
                             Items { items, in_trash, several_accounts }
                         }
                     } else {
-                        Items { items, in_trash, several_accounts, computers: loaded.computers.clone() }
+                        Items { items, in_trash, several_accounts, computers: loaded.computers.clone(), within: loaded.trail.clone() }
                     }
                 }
             }

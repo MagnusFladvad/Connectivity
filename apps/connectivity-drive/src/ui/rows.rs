@@ -7,6 +7,7 @@ use app_ui::{Platform, words};
 use base64::Engine;
 use dioxus::prelude::*;
 
+use super::choosing::{RuleButton, Trail, can_rule, mounted, rule_in, spot_of, use_trail};
 use super::dialogs::Target;
 use super::load::web_page;
 use super::menu::{self, Subject};
@@ -168,15 +169,14 @@ fn press(shared: Shared, here: &Here, in_trash: bool) {
 /// The columns that a list has now, in the user's order. The one for the
 /// account is only for lists of several.
 fn columns(shared: Shared, several_accounts: bool) -> Vec<Column> {
-    let columns = shared.columns.read();
+    let choices = shared.choices.read();
+    let columns = &choices.columns;
     let shown = columns.all().iter().filter(|(_, shown)| *shown);
     shown
         .map(|(column, _)| *column)
         .filter(|column| match column {
             Column::Account => several_accounts,
-            // It is not there yet.
-            Column::Rule => false,
-            Column::Changed | Column::Size => true,
+            Column::Rule | Column::Changed | Column::Size => true,
         })
         .collect()
 }
@@ -206,6 +206,8 @@ pub(super) fn Names(
     let all = !items.is_empty() && ticked == items.len();
     let called = |column: Column| match column {
         Column::Changed if in_trash => "Deleted",
+        // Nothing in the trash has a rule.
+        Column::Rule if in_trash => "",
         column => column.name(),
     };
     let sort = |label: &str, class: &str, by: Option<Order>| {
@@ -254,6 +256,9 @@ pub(super) fn Items(
     /// The account, if it has computers and this is its top.
     #[props(default)]
     computers: Option<AccountInfo>,
+    /// The way up from the folder that the items are in, if they are in one.
+    #[props(default)]
+    within: Trail,
 ) -> Element {
     let shared = Shared::use_it();
     let tiles = (shared.tiles)();
@@ -281,7 +286,7 @@ pub(super) fn Items(
                 }
             }
             for here in items.into_iter().take(shown) {
-                Entry { key: "{here.key()}", here, in_trash, several_accounts, tiles }
+                Entry { key: "{here.key()}", here, in_trash, several_accounts, tiles, within: within.clone() }
             }
         }
         if more > 0 {
@@ -294,9 +299,18 @@ pub(super) fn Items(
 
 /// One item, as a row or a tile.
 #[component]
-fn Entry(here: Here, in_trash: bool, several_accounts: bool, tiles: bool) -> Element {
+fn Entry(
+    here: Here,
+    in_trash: bool,
+    several_accounts: bool,
+    tiles: bool,
+    within: Trail,
+) -> Element {
     let mut shared = Shared::use_it();
     let local = use_local(&here);
+    let trail = use_trail(&here, &within).filter(|_| !in_trash && can_rule(&here));
+    let mounted = mounted(shared, &spot_of(&here)).filter(|_| !in_trash);
+    let shows_rule = shared.choices.read().columns.shows(Column::Rule);
     let subject = Subject::Item(here.clone(), in_trash);
     let key = subject.key();
     let item = here.item.clone();
@@ -365,6 +379,16 @@ fn Entry(here: Here, in_trash: bool, several_accounts: bool, tiles: bool) -> Ele
                     if !in_trash {
                         Sign { local: local(), name: item.name.clone() }
                     }
+                    if let Some(mounted) = mounted {
+                        span { class: "mounted", "{mounted}" }
+                    }
+                    if let Some(trail) = trail.clone().filter(|_| shows_rule) {
+                        if tiles {
+                            RuleButton { trail }
+                        } else {
+                            RuleNear { trail }
+                        }
+                    }
                     if !item.verified {
                         span { class: "badge", "Maker not proven" }
                     }
@@ -375,7 +399,7 @@ fn Entry(here: Here, in_trash: bool, several_accounts: bool, tiles: bool) -> Ele
             }
             if !tiles {
                 for column in columns {
-                    Cell { key: "{column.name()}", here: here.clone(), column }
+                    Cell { key: "{column.name()}", here: here.clone(), column, trail: trail.clone() }
                 }
             }
             Dots { subject: subject.clone(), name: item.name.clone() }
@@ -385,7 +409,7 @@ fn Entry(here: Here, in_trash: bool, several_accounts: bool, tiles: bool) -> Ele
 
 /// What a column says of an item.
 #[component]
-fn Cell(here: Here, column: Column) -> Element {
+fn Cell(here: Here, column: Column, trail: Option<Trail>) -> Element {
     let shared = Shared::use_it();
     let item = &here.item;
     rsx! {
@@ -407,8 +431,25 @@ fn Cell(here: Here, column: Column) -> Element {
                     let size = item.size.map(words::size).unwrap_or_default();
                     rsx! { "{size}" }
                 }
-                Column::Rule => rsx! {},
+                Column::Rule => rsx! {
+                    if let Some(trail) = trail {
+                        RuleButton { trail }
+                    }
+                },
             }
+        }
+    }
+}
+
+/// The rule under the name, where there is no room for its column.
+#[component]
+fn RuleNear(trail: Trail) -> Element {
+    let shared = Shared::use_it();
+    let (rule, at) = rule_in(&shared.choices.read(), &trail);
+    rsx! {
+        span { class: "rule-near",
+            "{rule.name()}"
+            if at == 0 { " (own rule)" }
         }
     }
 }
