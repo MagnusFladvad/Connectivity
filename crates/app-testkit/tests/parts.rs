@@ -95,6 +95,7 @@ fn Root() -> Element {
                         label: names[1],
                         mark: marks[1].clone(),
                         service: "Service 2",
+                        end: rsx! { StatusMark { status: Status::Paused } },
                         current: false,
                         onclick: |()| {},
                     }
