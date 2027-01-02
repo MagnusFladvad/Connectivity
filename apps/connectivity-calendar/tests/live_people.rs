@@ -9,12 +9,9 @@
 
 mod common;
 
-use std::sync::Arc;
-
 use app_testkit::{Page, Scheme};
 use chrono::{Duration, Utc};
-use common::{does, live, new_word, soon};
-use connectivity_calendar::mcp::CalendarTools;
+use common::{ask, does, live, new_word, soon};
 use connectivity_calendar::{Answer, Role, written};
 use proton_testkit::test_guests;
 use serde_json::json;
@@ -127,20 +124,21 @@ async fn an_invitation_is_answered() {
             page.read("You answered maybe.").await;
             assert_eq!(now(&id).await, Role::Guest(Answer::Maybe));
 
-            let answer = s.json(&["answer", &id, "yes"]).await;
+            let tools = s.tools();
+            let yes = json!({ "event": id, "answer": "yes" });
+            let answer = does(&tools, "answer_invitation", yes).await;
             assert_eq!(answer["your_answer"], "yes");
             assert_eq!(answer["writable"], false);
             assert_eq!(now(&id).await, Role::Guest(Answer::Yes));
 
-            let tools = CalendarTools::new(Arc::clone(&s.hub));
             let no = json!({ "event": id, "answer": "no" });
             let answer = does(&tools, "answer_invitation", no).await;
             assert_eq!(answer["your_answer"], "no");
             // It isn't the user's to change.
-            let refused = s
-                .refuses(&["change", &id, "--title", "x", "--scope", "all"])
-                .await;
-            assert!(refused.contains("who invited can change"), "is refused");
+            let change = json!({ "event": id, "title": "x", "scope": "all" });
+            let refused = ask(&tools, "change_event", change).await;
+            let refused = refused.expect_err("is refused");
+            assert!(refused.contains("who invited can change"), "says why");
 
             s.hub.delete_event(&id, None).await.expect("deletes it");
             soon("it is gone", async || open().await.is_empty()).await;

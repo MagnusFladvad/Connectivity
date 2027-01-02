@@ -1,6 +1,6 @@
-//! What the window does differently from the web page, with a calendar on the
-//! Proton test account (`docs/testing.md`). The window's own version of the app
-//! runs in a browser here, because nothing can press the buttons of a window.
+//! What the window does with other programs and files, with a calendar on the
+//! Proton test account (`docs/testing.md`). It is shown in a browser here,
+//! because nothing can press the buttons of a window.
 
 #![allow(
     clippy::large_futures,
@@ -9,73 +9,9 @@
 
 mod common;
 
-use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
-
-use app_testkit::{Alone, Page, Scheme, Site};
-use common::{event, live, soon, time};
+use app_testkit::{Page, Scheme, Site};
+use common::{Window, event, live, soon, time};
 use connectivity::TestService;
-use connectivity_calendar::{Backend, ui};
-use tokio::process::Command;
-
-/// The window, in a second run of this program.
-const WINDOW: Alone = Alone {
-    test: "be_the_window",
-};
-
-/// Not a test: [`WINDOW`] runs it.
-#[tokio::test]
-async fn be_the_window() {
-    WINDOW.run(|| ui::program(Backend::default())).await;
-}
-
-/// The window's environment. Downloads go to a folder of the test, and nothing
-/// opens on the user's desktop.
-struct Window {
-    home: PathBuf,
-}
-
-impl Window {
-    fn new(home: &Path) -> Self {
-        let config = home.join("config");
-        std::fs::create_dir_all(&config).expect("makes");
-        let downloads = home.join("Downloads");
-        let set = format!("XDG_DOWNLOAD_DIR=\"{}\"\n", downloads.display());
-        std::fs::write(config.join("user-dirs.dirs"), set).expect("writes");
-        // Programs that only note what they were asked to open.
-        for name in ["xdg-open", "connectivity"] {
-            let note = home.join(format!("{name}.asked"));
-            let script = format!("#!/bin/sh\necho \"asked: $1\" >'{}'\n", note.display());
-            let program = home.join(name);
-            std::fs::write(&program, script).expect("writes");
-            let mode = std::fs::Permissions::from_mode(0o755);
-            std::fs::set_permissions(program, mode).expect("may run");
-        }
-        Self {
-            home: home.to_owned(),
-        }
-    }
-
-    fn command(&self) -> Command {
-        let path = std::env::var("PATH").expect("a path");
-        let mut command = WINDOW.command(&self.home);
-        command
-            .env("PATH", format!("{}:{path}", self.home.display()))
-            .env("XDG_CONFIG_HOME", self.home.join("config"))
-            .env("XDG_DATA_HOME", self.home.join("data"));
-        command
-    }
-
-    /// What a program was asked to open, once it was.
-    async fn asked(&self, name: &str) -> String {
-        let note = self.home.join(format!("{name}.asked"));
-        let read = || std::fs::read_to_string(&note).unwrap_or_default();
-        soon("the program is asked", async || read().ends_with('\n')).await;
-        let asked = read();
-        let asked = asked.trim().strip_prefix("asked:").expect("a note");
-        asked.trim().to_owned()
-    }
-}
 
 #[tokio::test]
 async fn the_window_opens_accounts() {
@@ -88,37 +24,22 @@ async fn the_window_opens_accounts() {
     let page = Page::open(site.link(), Scheme::Dark).await;
     page.see("heading", "No accounts yet").await;
     page.check("no accounts, in the window").await;
-    page.click("button", "Manage accounts").await;
+    page.click("button", "Open Connectivity").await;
     assert_eq!(window.asked("connectivity").await, "");
 }
 
 /// The real window, on a screen that nobody sees.
 #[tokio::test]
 async fn the_window_opens() {
-    const LOOK: &str = "\"$0\" & for _ in $(seq 100); do \
-        xdotool search --class '^io.github.magnusfladvad.connectivity.calendar$' && kill $! && exit 0; sleep 0.2; done; exit 1";
     let folder = tempfile::tempdir().expect("a folder");
     let service = TestService::start(folder.path());
-    let looked = Command::new("xvfb-run")
-        .args([
-            "-a",
-            "sh",
-            "-c",
-            LOOK,
-            env!("CARGO_BIN_EXE_connectivity-calendar"),
-        ])
-        .env("CONNECTIVITY_ACCOUNTS_SOCKET", service.socket())
-        .env("XDG_DATA_HOME", folder.path())
-        .env_remove("WAYLAND_DISPLAY")
-        .kill_on_drop(true)
-        .output()
-        .await;
-    let Ok(looked) = looked else {
-        eprintln!("NOT TESTED: the window, because there is no xvfb-run");
-        return;
-    };
-    let errors = String::from_utf8_lossy(&looked.stderr);
-    assert!(looked.status.success(), "no window: {errors}");
+    app_testkit::window_opens(
+        env!("CARGO_BIN_EXE_connectivity-calendar"),
+        "io.github.magnusfladvad.connectivity.calendar",
+        service.socket(),
+        folder.path(),
+    )
+    .await;
 }
 
 #[tokio::test]
@@ -131,25 +52,30 @@ async fn the_window_saves_a_calendar() {
             time("2027-03-05 21:00"),
         ))
         .await;
-        let window = Window::new(&s.local.path().join("window"));
+        let window = s.window();
         let site = Site::start(&mut window.command()).await;
         let page = Page::open(site.link(), Scheme::Light).await;
         page.click("button", "Settings").await;
+        s.unfold(&page, s.name()).await;
         let export = format!("Export {}", s.name());
         page.click("button", &export).await;
         page.read("Saved as ").await;
-        page.click("button", &export).await;
         let saved =
             |name: String| std::fs::read_to_string(window.home.join("Downloads").join(name));
-        // The second one doesn't replace the first.
+        // The second one doesn't replace the first. What says that the first
+        // is saved can lie over the button for a while, so it's pressed until
+        // there is a second.
         soon("both are saved", async || {
-            saved(format!("{}.ics", s.name())).is_ok()
-                && saved(format!("{} (2).ics", s.name())).is_ok()
+            let second = saved(format!("{} (2).ics", s.name())).is_ok();
+            if !second {
+                page.click("button", &export).await;
+            }
+            second && saved(format!("{}.ics", s.name())).is_ok()
         })
         .await;
         let text = saved(format!("{}.ics", s.name())).expect("is saved");
         assert!(text.contains("SUMMARY:Dinner"));
-        page.click("button", "Manage accounts").await;
+        page.click("button", "Open Connectivity").await;
         window.asked("connectivity").await;
     })
     .await;

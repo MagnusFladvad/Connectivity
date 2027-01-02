@@ -146,9 +146,14 @@ async fn walk(scheme: Scheme) {
     page.see("heading", "Are you coming?").await;
     look(&page, &name("answer")).await;
     page.click("button", "Settings").await;
-    page.see("button", &format!("Edit {}", in_one("Personal")))
+    page.see("button", "Personal Your calendar, for new events")
         .await;
     look(&page, &name("settings")).await;
+    page.click("button", "Personal Your calendar, for new events")
+        .await;
+    page.see("button", &format!("Edit {}", in_one("Personal")))
+        .await;
+    look(&page, &name("settings-calendar")).await;
     page.click("button", &format!("Edit {}", in_one("Personal")))
         .await;
     page.see("dialog", "Edit calendar").await;

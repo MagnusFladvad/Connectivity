@@ -199,6 +199,12 @@ progress::-webkit-progress-value { background: var(--accent); }
   position: absolute; right: 0; top: calc(100% + .25rem); z-index: 6; width: 15rem; max-width: 90vw; padding: .4rem;
   border: 1px solid var(--edge); border-radius: 3px; background: var(--page); box-shadow: 0 12px 36px rgb(8 14 32 / 32%);
 }
+/* In a narrow window the button may have wrapped to the start, so the list goes
+   by the page's side, not the button's. */
+@media (max-width: 33rem) {
+  .menu { position: static; }
+  .menu > ul { top: auto; }
+}
 .menu li > * {
   display: flex; align-items: center; gap: .7rem; width: 100%; min-height: 2.35rem; padding: .2rem .7rem;
   border: 0; border-radius: 3px; background: none; color: var(--text); text-align: start; text-decoration: none;

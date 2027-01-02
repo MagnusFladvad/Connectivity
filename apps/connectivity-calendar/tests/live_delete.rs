@@ -11,13 +11,10 @@
 
 mod common;
 
-use std::sync::Arc;
-
 use accounts_client::App;
 use app_testkit::{Page, Scheme};
 use common::{LINK, added, ask, does, ids, new_word, with_room};
 use connectivity_calendar::Kind;
-use connectivity_calendar::mcp::CalendarTools;
 use proton_testkit::TestAccount;
 use serde_json::{Value, json};
 
@@ -28,23 +25,9 @@ fn new_name() -> String {
 
 #[tokio::test]
 #[ignore = "calls Proton, on the test account, right after the password"]
-async fn followed_calendars_come_and_go_in_the_terminal() {
-    with_room(async |s| {
-        let before = ids(s).await;
-        let name = new_name();
-        let id = s.says(&["follow", LINK, &name]).await;
-        assert_eq!(added(s, &before).await, [(name, Kind::Followed)]);
-        s.says(&["rm-calendar", id.trim(), "--yes"]).await;
-        assert_eq!(added(s, &before).await, []);
-    })
-    .await;
-}
-
-#[tokio::test]
-#[ignore = "calls Proton, on the test account, right after the password"]
 async fn followed_calendars_come_and_go_in_the_assistant() {
     with_room(async |s| {
-        let tools = CalendarTools::new(Arc::clone(&s.hub));
+        let tools = s.tools();
         let before = ids(s).await;
         let delete = async |id: &Value| {
             does(&tools, "delete_calendar", json!({ "calendar": id })).await;
@@ -68,7 +51,7 @@ async fn followed_calendars_come_and_go_in_the_page() {
         let page = Page::open(site.link(), Scheme::Light).await;
         page.click("button", "Settings").await;
         let name = new_name();
-        page.click("button", "Subscribe from a link").await;
+        page.click("button", &s.more("Subscribe from a link")).await;
         page.write("textbox", "Link", LINK).await;
         page.write("textbox", "Name", &name).await;
         page.click("button", "Subscribe").await;
@@ -80,6 +63,7 @@ async fn followed_calendars_come_and_go_in_the_page() {
         let scopes = api.scopes().await.expect("tells what the session may do");
         let is_unlocked = scopes.iter().any(|scope| scope == "locked");
         println!("ANSWER before removing it, has the scope locked: {is_unlocked}");
+        s.unfold(&page, &name).await;
         page.click("button", &format!("Remove {name}")).await;
         page.see("dialog", "Remove calendar").await;
         page.click("button", "Remove").await;
@@ -91,33 +75,9 @@ async fn followed_calendars_come_and_go_in_the_page() {
 
 #[tokio::test]
 #[ignore = "calls Proton, on the test account, right after the password"]
-async fn own_calendars_come_and_go_in_the_terminal() {
-    with_room(async |s| {
-        let before = ids(s).await;
-        let name = new_name();
-        let made = s
-            .json(&[
-                "new-calendar",
-                &name,
-                "--about",
-                "By a test",
-                "--color",
-                "Fern",
-            ])
-            .await;
-        assert!(made["id"].is_string());
-        assert_eq!(added(s, &before).await, [(name.clone(), Kind::Own)]);
-        s.says(&["rm-calendar", &name, "--yes"]).await;
-        assert_eq!(added(s, &before).await, []);
-    })
-    .await;
-}
-
-#[tokio::test]
-#[ignore = "calls Proton, on the test account, right after the password"]
 async fn own_calendars_come_and_go_in_the_assistant() {
     with_room(async |s| {
-        let tools = CalendarTools::new(Arc::clone(&s.hub));
+        let tools = s.tools();
         let before = ids(s).await;
         let delete = async |id: &Value| {
             does(&tools, "delete_calendar", json!({ "calendar": id })).await;
@@ -143,12 +103,13 @@ async fn own_calendars_come_and_go_in_the_page() {
         let page = Page::open(site.link(), Scheme::Light).await;
         page.click("button", "Settings").await;
         let name = new_name();
-        page.click("button", "New calendar").await;
+        page.click("button", &s.more("New calendar")).await;
         page.write("textbox", "Name", &name).await;
         page.write("textbox", "Description", "By a test").await;
         page.set("combobox", "Color", "Fern").await;
         page.click("button", "Make calendar").await;
         page.see("checkbox", &name).await;
+        s.unfold(&page, &name).await;
         page.click("button", &format!("Delete {name}")).await;
         page.click("checkbox", "Delete it with all its events")
             .await;

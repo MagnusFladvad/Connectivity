@@ -33,12 +33,12 @@
 /* Days with their hours. */
 .days { min-height: 0; display: flex; flex-direction: column; }
 .days > .scroll { flex: 1; }
-.dates, .whole, .hours { display: grid; grid-template-columns: calc(var(--clocks) * 3.6rem) repeat(var(--days), minmax(5rem, 1fr)); min-width: calc(var(--clocks) * 3.6rem + var(--days) * 5rem); }
-.top-of-days { position: sticky; top: 0; z-index: 3; background: var(--page); border-bottom: 1px solid var(--line); min-width: calc(var(--clocks) * 3.6rem + var(--days) * 5rem); }
+.dates, .whole, .hours { display: grid; grid-template-columns: calc(var(--clocks) * 3.6rem) repeat(var(--days), minmax(4.4rem, 1fr)); min-width: calc(var(--clocks) * 3.6rem + var(--days) * 4.4rem); }
+.top-of-days { position: sticky; top: 0; z-index: 3; background: var(--page); border-bottom: 1px solid var(--line); min-width: calc(var(--clocks) * 3.6rem + var(--days) * 4.4rem); }
 .top-of-days > * { padding: .15rem 0; }
 .clocks { display: grid; grid-template-columns: repeat(var(--clocks), 3.6rem); }
 .clocks span { padding: .3rem .4rem 0 0; text-align: end; color: var(--quiet); font-size: .84rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dates .date { justify-self: start; min-height: 2rem; margin: .1rem .2rem; }
+.dates .date { justify-self: start; white-space: nowrap; min-height: 2rem; margin: .1rem .2rem; }
 .whole > span { padding: .3rem .4rem; color: var(--quiet); font-size: .84rem; }
 .whole ul { grid-column: 2 / -1; display: grid; grid-template-columns: repeat(var(--days), minmax(0, 1fr)); grid-auto-flow: row dense; gap: .15rem 0; min-height: 2rem; align-content: start; border-left: 1px solid var(--line); background: repeating-linear-gradient(90deg, transparent 0 calc(100% / var(--days) - 1px), var(--line) 0 calc(100% / var(--days))); }
 .whole li { padding: 0 .15rem; min-width: 0; }
@@ -49,8 +49,9 @@
 .now { position: absolute; left: 0; right: 0; border-top: 2px solid var(--accent); pointer-events: none; z-index: 2; }
 .hour-events li { position: absolute; padding: 0 2px; }
 /* Many at once lie over each other a little, rather than get too small to press. */
-.hour-events .event { height: 100%; min-width: 1.5rem; display: flex; flex-direction: column; justify-content: flex-start; }
-.hour-events .event > * { overflow: hidden; text-overflow: ellipsis; flex: none; max-width: 100%; }
+/* A line that has no room wraps out of sight, rather than show half. */
+.hour-events .event { height: 100%; min-width: 1.5rem; display: flex; flex-flow: column wrap; justify-content: flex-start; align-content: flex-start; column-gap: 1rem; }
+.hour-events .event > * { overflow: hidden; text-overflow: ellipsis; flex: none; width: 100%; }
 .hour-events .event strong { font-weight: 600; }
 
 /* Everything about one event. */
@@ -58,6 +59,9 @@
 .about > * { flex: none; }
 .about .ask { display: flex; flex-direction: column; gap: .5rem; }
 .about h3 { font-size: 1rem; }
+/* A long title breaks beside the button that closes it. */
+.about .heading { flex-wrap: nowrap; align-items: flex-start; }
+.about .heading h2 { min-width: 0; }
 
 /* Events in a list. */
 .found .in-calendar { flex: 0 0 7rem; color: var(--quiet); font-size: .92rem; overflow-wrap: anywhere; }
@@ -75,13 +79,18 @@
 .editing { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: stretch; }
 .editing > .rest { border-left: 1px solid var(--line); }
 .fields { display: flex; flex-direction: column; gap: .8rem; padding: .8rem 1.2rem; max-width: 46rem; }
+.fields .line { grid-template-columns: minmax(min(8rem, 50%), 1fr) minmax(0, auto); padding-inline: 0; }
+.fields .line > .input { min-width: 0; }
+.fields .line > .what > .hint { grid-area: 2 / 1 / auto / -1; }
+.fields .line > :is(.input, .switch, .value) { justify-self: end; }
+.fields .line > .value { text-align: end; }
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .7rem; }
 .person { display: flex; align-items: center; gap: .5rem; }
 .person > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .weekdays { display: flex; flex-wrap: wrap; gap: 0 1rem; border: 0; padding: 0; margin: 0; min-width: 0; }
 
 /* No room for an event beside the calendar: it takes its place. */
-@container body (max-width: 62rem) {
+@container body (max-width: 46rem) {
   .calendars.picked { grid-template-columns: minmax(0, 1fr); }
   .calendars.picked > .shown { display: none; }
   .calendars > .about { border-left: 0; }

@@ -48,6 +48,13 @@ impl Problem {
     }
 }
 
+/// What is wrong with an assistant's argument.
+impl From<String> for Problem {
+    fn from(text: String) -> Self {
+        Self::other(text)
+    }
+}
+
 impl From<DataError> for Problem {
     fn from(error: DataError) -> Self {
         match error {
