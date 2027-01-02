@@ -39,11 +39,12 @@ impl Drive {
     /// Opens files with this opener.
     #[must_use]
     pub fn with(hub: Arc<Hub>, opener: Opener) -> Self {
+        let (choices, kept) = (Choices::of(hub.folder()), Kept::of(hub.folder()));
         Self {
             handed: Handed::new(Arc::clone(&hub), opener.under()),
-            transfers: Transfers::with(Arc::clone(&hub), opener),
-            choices: Choices::of(hub.folder()),
-            kept: Kept::of(hub.folder()),
+            transfers: Transfers::with(Arc::clone(&hub), opener, choices.clone(), kept.clone()),
+            choices,
+            kept,
             seen: Mutex::default(),
             hub,
         }

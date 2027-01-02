@@ -16,11 +16,16 @@ use tokio::sync::{Semaphore, watch};
 use tokio::task::AbortHandle;
 
 use crate::files::{free_path, local_name, numbered};
+use crate::keeper::rule_of;
 use crate::opened::{Opened, Opener};
-use crate::{Content, DriveService, Hub, Item, ItemId, Kind, OnItsWay, Problem};
+use crate::{
+    Choices, Content, DriveService, Hub, Item, ItemId, Kept, Kind, OnItsWay, Problem, Rules,
+};
 
 /// How many transfers run at once. The account's own limits come on top.
 const AT_ONCE: usize = 3;
+/// How many of them may be copies that stay here: what the user does goes first.
+const KEEPS: usize = AT_ONCE - 1;
 
 /// What to do when a name is taken where a file goes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -71,8 +76,8 @@ pub enum Job {
         /// Move the original to the trash once everything is here.
         then_trash: bool,
     },
-    /// A file, to look at in the user's program for it. The copy on this
-    /// computer is deleted when that program has closed it.
+    /// A file, to look at in the user's program for it. Its rule says whether
+    /// the copy on this computer is deleted when that program has closed it.
     Open {
         /// The account.
         account: AccountId,
@@ -80,6 +85,14 @@ pub enum Job {
         item: Item,
         /// An older version of it.
         version: Option<String>,
+    },
+    /// A file, to have it on this computer. Then the transfer goes off the
+    /// list.
+    Keep {
+        /// The account.
+        account: AccountId,
+        /// The file.
+        item: Item,
     },
     /// An item, into a folder of the same or another account.
     Copy {
@@ -105,9 +118,10 @@ impl Job {
                 .file_name()
                 .map(|name| name.to_string_lossy().into_owned())
                 .unwrap_or_default(),
-            Self::Download { item, .. } | Self::Open { item, .. } | Self::Copy { item, .. } => {
-                item.name.clone()
-            }
+            Self::Download { item, .. }
+            | Self::Open { item, .. }
+            | Self::Keep { item, .. }
+            | Self::Copy { item, .. } => item.name.clone(),
         }
     }
 
@@ -116,7 +130,7 @@ impl Job {
             Self::Upload { if_taken, .. }
             | Self::Download { if_taken, .. }
             | Self::Copy { if_taken, .. } => *if_taken = choice,
-            Self::Open { .. } => {}
+            Self::Open { .. } | Self::Keep { .. } => {}
         }
     }
 
@@ -136,7 +150,25 @@ impl Job {
         match self {
             Self::Upload { then_delete, .. } => *then_delete,
             Self::Download { then_trash, .. } | Self::Copy { then_trash, .. } => *then_trash,
-            Self::Open { .. } => false,
+            Self::Open { .. } | Self::Keep { .. } => false,
+        }
+    }
+
+    /// Whether it makes a copy of this file that stays.
+    fn keeps(&self, of: &AccountId, id: &ItemId) -> bool {
+        matches!(self, Self::Keep { account, item } if account == of && item.id == *id)
+    }
+
+    /// The file whose copy on this computer it uses.
+    fn uses(&self) -> Option<(&AccountId, &Item)> {
+        match self {
+            Self::Open {
+                account,
+                item,
+                version: None,
+            }
+            | Self::Keep { account, item } => Some((account, item)),
+            _ => None,
         }
     }
 }
@@ -203,6 +235,12 @@ impl Transfer {
     #[must_use]
     pub fn is_taken(&self) -> bool {
         matches!(self.status, Status::Failed(Problem::NameTaken { .. }))
+    }
+
+    /// The size of the file it is about, as far as known.
+    pub(crate) fn job_size(&self) -> u64 {
+        let used = self.job.uses();
+        used.and_then(|(_, item)| item.size).unwrap_or(0)
     }
 
     /// How much is done, from 0 to 100.
@@ -345,14 +383,23 @@ struct Entry {
     task: Option<AbortHandle>,
 }
 
+/// Held by who downloads a file.
+type OneAtATime = Arc<tokio::sync::Mutex<()>>;
+
 struct Inner {
     hub: Arc<Hub>,
     opener: Opener,
+    choices: Choices,
+    kept: Kept,
     entries: Mutex<Vec<Entry>>,
     /// What the user said once for all that were started together.
     answers: Mutex<HashMap<u64, IfTaken>>,
     changed: watch::Sender<u64>,
     places: Semaphore,
+    /// For [`Job::Keep`], before one of the other places.
+    keeps: Semaphore,
+    /// Each file is downloaded once at a time, if its copy may stay.
+    alone: Mutex<HashMap<(AccountId, ItemId), OneAtATime>>,
     next: AtomicU64,
 }
 
@@ -368,21 +415,39 @@ impl Transfers {
     /// No transfers yet.
     #[must_use]
     pub fn new(hub: Arc<Hub>) -> Self {
-        Self::with(hub, Opener::of_user())
+        let (choices, kept) = (Choices::of(hub.folder()), Kept::of(hub.folder()));
+        Self::with(hub, Opener::of_user(), choices, kept)
     }
 
-    /// No transfers yet, with another way to open files.
+    /// No transfers yet, with another way to open files, and with these choices
+    /// and copies.
     #[must_use]
-    pub fn with(hub: Arc<Hub>, opener: Opener) -> Self {
+    pub fn with(hub: Arc<Hub>, opener: Opener, choices: Choices, kept: Kept) -> Self {
         Self(Arc::new(Inner {
             hub,
             opener,
+            choices,
+            kept,
             entries: Mutex::default(),
             answers: Mutex::default(),
             changed: watch::Sender::new(0),
             places: Semaphore::new(AT_ONCE),
+            keeps: Semaphore::new(KEEPS),
+            alone: Mutex::default(),
             next: AtomicU64::new(1),
         }))
+    }
+
+    /// The user's choices, which say what stays on this computer.
+    #[must_use]
+    pub fn choices(&self) -> &Choices {
+        &self.0.choices
+    }
+
+    /// The copies that stay on this computer.
+    #[must_use]
+    pub fn kept(&self) -> &Kept {
+        &self.0.kept
     }
 
     /// All transfers, oldest first.
@@ -410,7 +475,8 @@ impl Transfers {
         self.0.changed.subscribe()
     }
 
-    /// Starts a transfer and returns its ID.
+    /// Starts a transfer and returns its ID. It is 0 if there is nothing to do:
+    /// the file is kept here already, or on its way.
     #[must_use]
     pub fn start(&self, job: Job) -> u64 {
         self.start_all([job]).unwrap_or_default()
@@ -421,6 +487,11 @@ impl Transfers {
     pub fn start_all(&self, jobs: impl IntoIterator<Item = Job>) -> Option<u64> {
         let mut batch = None;
         for job in jobs {
+            if let Job::Keep { account, item } = &job
+                && !self.may_keep(account, item)
+            {
+                continue;
+            }
             let id = self.0.next.fetch_add(1, Ordering::Relaxed);
             let batch = *batch.get_or_insert(id);
             let entry = Entry {
@@ -445,6 +516,72 @@ impl Transfers {
             self.run(id);
         }
         batch
+    }
+
+    /// Whether there is anything to do to keep a file. An earlier try, or an
+    /// older version on its way, makes place for it.
+    fn may_keep(&self, account: &AccountId, item: &Item) -> bool {
+        if self.0.kept.has(account, item) {
+            return false;
+        }
+        let is_coming = self.list().iter().any(|one| {
+            one.job.keeps(account, &item.id)
+                && !one.status.is_over()
+                && matches!(&one.job, Job::Keep { item: there, .. } if there.version == item.version)
+        });
+        if !is_coming {
+            self.stop_keeping(account, &item.id);
+        }
+        !is_coming
+    }
+
+    /// Stops what would keep a file, and takes it off the list.
+    pub(crate) fn stop_keeping(&self, account: &AccountId, id: &ItemId) {
+        lock(&self.0.entries).retain_mut(|entry| {
+            let stops = entry.shown.job.keeps(account, id);
+            if stops && let Some(task) = entry.task.take() {
+                task.abort();
+            }
+            !stops
+        });
+        self.tell();
+    }
+
+    /// Whether a program has the file open now.
+    pub(crate) fn is_open(&self, account: &AccountId, id: &ItemId) -> bool {
+        lock(&self.0.entries).iter().any(|entry| {
+            let used = entry.shown.job.uses();
+            entry.shown.status == Status::Open
+                && used.is_some_and(|(of, item)| of == account && item.id == *id)
+        })
+    }
+
+    /// Whether it opens a file that is here already.
+    fn is_here(&self, job: &Job) -> bool {
+        matches!(job, Job::Open { .. })
+            && job
+                .uses()
+                .is_some_and(|(account, item)| self.0.kept.has(account, item))
+    }
+
+    /// Waits until nothing else downloads the file.
+    async fn alone(&self, job: &Job) -> Option<tokio::sync::OwnedMutexGuard<()>> {
+        let (account, item) = job.uses()?;
+        if matches!(job, Job::Open { .. }) {
+            // The user waits for it now.
+            for entry in lock(&self.0.entries).iter() {
+                if entry.shown.job.keeps(account, &item.id) {
+                    entry.meter.pause(false);
+                }
+            }
+        }
+        let file = {
+            let mut files = lock(&self.0.alone);
+            files.retain(|_, file| Arc::strong_count(file) > 1);
+            let file = files.entry((account.clone(), item.id.clone()));
+            Arc::clone(file.or_default())
+        };
+        Some(file.lock_owned().await)
     }
 
     fn batch(&self, batch: u64) -> Vec<Transfer> {
@@ -565,12 +702,25 @@ impl Transfers {
         let batch = entry.shown.batch;
         let job = entry.shown.job.clone();
         let task = tokio::spawn(async move {
-            let place = transfers.0.places.acquire().await;
+            let keeps = matches!(job, Job::Keep { .. });
+            // What is here already waits for nothing.
+            let (mut keep, mut alone, mut place) = (None, None, None);
+            if keeps {
+                keep = Some(transfers.0.keeps.acquire().await);
+            }
+            if !transfers.is_here(&job) {
+                alone = transfers.alone(&job).await;
+            }
+            if !transfers.is_here(&job) {
+                place = Some(transfers.0.places.acquire().await);
+            }
             meter.unpaused().await;
             transfers.change(id, |entry| entry.shown.status = Status::Running);
             let mut work = Work {
                 hub: Arc::clone(&transfers.0.hub),
                 opener: transfers.0.opener.clone(),
+                choices: transfers.0.choices.clone(),
+                kept: transfers.0.kept.clone(),
                 meter,
                 finished,
                 arrived,
@@ -583,7 +733,11 @@ impl Transfers {
                 opened: None,
             };
             let ended = work.run(job).await;
-            drop(place);
+            drop((place, alone, keep));
+            if keeps && ended.is_ok() {
+                transfers.remove(id);
+                return;
+            }
             let opened = work.opened.take();
             let answer = lock(&transfers.0.answers).get(&batch).copied();
             let mut again = false;
@@ -624,6 +778,8 @@ impl Transfers {
 struct Work {
     hub: Arc<Hub>,
     opener: Opener,
+    choices: Choices,
+    kept: Kept,
     meter: Arc<Meter>,
     finished: Arc<Mutex<HashSet<String>>>,
     arrived: Arc<Mutex<Arrived>>,
@@ -769,12 +925,12 @@ impl Work {
                 item,
                 version,
             } => {
-                let files = self.hub.files(&account).await?;
                 self.meter
                     .total
                     .store(item.size.unwrap_or(0), Ordering::Relaxed);
-                self.open(&files, &item, version.as_deref()).await
+                self.open(&account, &item, version.as_deref()).await
             }
+            Job::Keep { account, item } => self.keep(&account, &item).await,
             Job::Copy {
                 account,
                 item,
@@ -1057,24 +1213,90 @@ impl Work {
         Ok(Some(path))
     }
 
-    /// Downloads a file without a name, and opens it once it is whole: only
-    /// then is it known that nobody changed it.
+    /// Opens the copy that is here. Else downloads the file, and opens it once
+    /// it is whole: only then is it known that nobody changed it. The copy has
+    /// no name, unless the file's rule keeps it.
     async fn open(
         &mut self,
-        files: &Files,
+        account: &AccountId,
         item: &Item,
         version: Option<&str>,
     ) -> Result<(), Problem> {
-        std::fs::create_dir_all(self.hub.folder())?;
-        let mut copy = tempfile::tempfile_in(self.hub.folder())?;
+        let here = match version {
+            None => self.kept.open(account, item),
+            Some(_) => None,
+        };
+        let copy = if let Some(here) = here {
+            here
+        } else {
+            let files = self.hub.files(account).await?;
+            if version.is_none() && self.stays(&files, account, item).await {
+                self.fetch(&files, account, item).await?
+            } else {
+                std::fs::create_dir_all(self.hub.folder())?;
+                let mut copy = tempfile::tempfile_in(self.hub.folder())?;
+                let mut out = Metered {
+                    inner: tokio::fs::File::from_std(copy.try_clone()?),
+                    meter: Arc::clone(&self.meter),
+                };
+                files.download(&item.id, version, &mut out).await?;
+                out.flush().await?;
+                copy.rewind()?;
+                copy
+            }
+        };
+        self.opened = Some(self.opener.open(&item.name, copy).await?);
+        Ok(())
+    }
+
+    /// Whether the copy of a file that is opened stays here. If that can't be
+    /// told, it doesn't.
+    async fn stays(&self, files: &Files, account: &AccountId, item: &Item) -> bool {
+        if item.version.is_none() || !self.kept.has_room(item.size.unwrap_or(0)) {
+            return false;
+        }
+        let rules: Rules = self.choices.now().rules;
+        match rule_of(files.as_ref(), account, &item.id, &rules).await {
+            Ok((rule, _)) => rule.keeps(),
+            Err(problem) => {
+                tracing::warn!(%problem, "the download rule of a file can't be told");
+                false
+            }
+        }
+    }
+
+    /// Downloads a file to where it stays.
+    async fn fetch(
+        &self,
+        files: &Files,
+        account: &AccountId,
+        item: &Item,
+    ) -> Result<std::fs::File, Problem> {
         let mut out = Metered {
-            inner: tokio::fs::File::from_std(copy.try_clone()?),
+            inner: self.kept.fill(account, item)?,
             meter: Arc::clone(&self.meter),
         };
-        files.download(&item.id, version, &mut out).await?;
-        out.flush().await?;
-        copy.rewind()?;
-        self.opened = Some(self.opener.open(&item.name, copy).await?);
+        files.download(&item.id, None, &mut out).await?;
+        out.inner.finish()
+    }
+
+    async fn keep(&self, account: &AccountId, item: &Item) -> Result<(), Problem> {
+        let size = item.size.unwrap_or(0);
+        self.meter.total.store(size, Ordering::Relaxed);
+        if self.kept.has(account, item) {
+            return Ok(());
+        }
+        if item.version.is_none() {
+            return Err(Problem::NotAFile);
+        }
+        if !self.kept.has_room(size) {
+            return Err(Problem::Other(format!(
+                "There is not enough room on this computer to keep {}.",
+                item.name
+            )));
+        }
+        let files = self.hub.files(account).await?;
+        self.fetch(&files, account, item).await?;
         Ok(())
     }
 
@@ -1430,6 +1652,11 @@ mod tests {
     use super::*;
     use crate::testing::{Samples, item};
 
+    fn made(hub: Hub, opener: Opener) -> Transfers {
+        let (choices, kept) = (Choices::of(hub.folder()), Kept::of(hub.folder()));
+        Transfers::with(Arc::new(hub), opener, choices, kept)
+    }
+
     /// Transfers of made-up files, with this script as Drive's program.
     fn with(folder: &Path, script: &str) -> Transfers {
         let program = folder.join("drive");
@@ -1440,7 +1667,7 @@ mod tests {
         let hub = Hub::new(accounts, folder.join("data"));
         let account = AccountId("one".to_owned());
         hub.put(&account, Arc::new(Samples::default()));
-        Transfers::with(Arc::new(hub), Opener::at(folder, Some(program)))
+        made(hub, Opener::at(folder, Some(program)))
     }
 
     fn notes() -> Job {
@@ -1511,7 +1738,7 @@ mod tests {
         let hub = Hub::new(accounts, folder.join("data"));
         let samples = Arc::new(Samples::default());
         hub.put(&AccountId(ONE.to_owned()), samples.clone());
-        let transfers = Transfers::with(Arc::new(hub), Opener::at(folder, None));
+        let transfers = made(hub, Opener::at(folder, None));
         (transfers, samples)
     }
 

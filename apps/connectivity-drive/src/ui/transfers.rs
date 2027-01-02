@@ -14,7 +14,7 @@ fn state(transfer: &Transfer) -> Element {
         Status::Waiting => (StatusOf::Waiting, "Waiting".to_owned()),
         Status::Running => {
             let doing = match &transfer.job {
-                Job::Open { .. } => "Downloading",
+                Job::Open { .. } | Job::Keep { .. } => "Downloading",
                 job if job.moves() => "Moving",
                 _ => "Copying",
             };
@@ -91,6 +91,10 @@ fn OneTransfer(id: u64) -> Element {
             let folder = to.file_name().unwrap_or(to.as_os_str());
             format!("{verb} to {} on this computer", folder.to_string_lossy())
         }
+        Job::Keep { account: from, .. } => format!(
+            "Download from {}. It stays on this computer.",
+            account(from)
+        ),
         Job::Open { account: from, .. } => {
             format!(
                 "Download from {}. It opens when it is ready.",
