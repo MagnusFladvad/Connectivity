@@ -29,3 +29,5 @@
 }
 /* The buttons come right after the name, also on a wide page. */
 .line > .order { display: flex; }
+/* "Paused since" and a time is longer than a narrow window with wide letters. */
+.title .who .status { white-space: normal; }
