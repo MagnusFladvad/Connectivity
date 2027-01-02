@@ -15,13 +15,13 @@ pub fn data_folder(app: &str) -> PathBuf {
 
 /// Replaces a file with `bytes`, whole or not at all, for the user's eyes only.
 pub fn write_private(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    static WRITTEN: AtomicUsize = AtomicUsize::new(0);
     let folder = file.parent().unwrap_or(Path::new("."));
     std::fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
         .create(folder)?;
     // Several may write at once, each to its own.
-    static WRITTEN: AtomicUsize = AtomicUsize::new(0);
     let number = WRITTEN.fetch_add(1, Ordering::Relaxed);
     let part = file.with_extension(format!("{}.{number}.part", std::process::id()));
     // A new file every time: one left behind could be readable by others, or a
