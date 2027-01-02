@@ -39,7 +39,7 @@ impl State {
     pub fn text(&self) -> String {
         let list = |apps: &[App]| names(apps.iter().copied());
         match self {
-            Self::Missing => "Not found on this computer".to_owned(),
+            Self::Missing => "Not found on this computer.".to_owned(),
             Self::Unreadable(problem) => problem.clone(),
             Self::Here { added, .. } if added.is_empty() => "Not added".to_owned(),
             Self::Here { added, left } if left.is_empty() => {

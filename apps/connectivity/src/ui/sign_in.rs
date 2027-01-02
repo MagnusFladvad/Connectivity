@@ -64,6 +64,7 @@ fn sentence(way: Way) -> &'static str {
     match way {
         Way::Password => "With your password",
         Way::ServicePage => "On the service's own page",
+        Way::Browser => "Import from your browser",
     }
 }
 
@@ -73,6 +74,8 @@ pub fn SignIn(again: Option<AccountId>, service: Service, way: Way) -> Element {
     match way {
         Way::Password => rsx! { PasswordPage { again, service } },
         Way::ServicePage => rsx! { OnItsPage { again, service } },
+        // The page for importing it is not built yet.
+        Way::Browser => rsx! { p { class: "quiet", "{services::sign_in_page(service)}" } },
     }
 }
 
@@ -254,6 +257,10 @@ pub(super) fn OtherWay(again: Option<AccountId>, service: Service, way: Way) -> 
                 names(service.apps(way))
             ),
             format!("Use the {} page", service.name()),
+        ),
+        Way::Browser => (
+            services::sign_in_page(service).to_owned(),
+            "Use your browser's login".to_owned(),
         ),
         Way::Password => (
             "Type your password here to sign in once for every app.".to_owned(),

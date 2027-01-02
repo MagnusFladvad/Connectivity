@@ -29,6 +29,9 @@ pub(crate) async fn open(
             let files = Proton::open(api, &keys, with.client_uid, Some(with.index)).await?;
             Ok(Arc::new(files))
         }
+        Service::ICloud => Err(Problem::Other(
+            "Drive can't use iCloud accounts yet.".to_owned(),
+        )),
     }
 }
 
@@ -36,6 +39,7 @@ pub(crate) async fn open(
 pub(crate) fn website(service: Service) -> &'static str {
     match service {
         Service::Proton => proton::WEBSITE,
+        Service::ICloud => Service::ICloud.website(),
     }
 }
 
@@ -52,6 +56,7 @@ pub(crate) enum Feature {
 pub(crate) fn has(service: Service, feature: Feature) -> bool {
     match service {
         Service::Proton => matches!(feature, Feature::Computers | Feature::Versions),
+        Service::ICloud => false,
     }
 }
 
