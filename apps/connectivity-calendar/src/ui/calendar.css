@@ -49,8 +49,9 @@
 .now { position: absolute; left: 0; right: 0; border-top: 2px solid var(--accent); pointer-events: none; z-index: 2; }
 .hour-events li { position: absolute; padding: 0 2px; }
 /* Many at once lie over each other a little, rather than get too small to press. */
-.hour-events .event { height: 100%; min-width: 1.5rem; display: flex; flex-direction: column; justify-content: flex-start; }
-.hour-events .event > * { overflow: hidden; text-overflow: ellipsis; flex: none; max-width: 100%; }
+/* A line that has no room wraps out of sight, rather than show half. */
+.hour-events .event { height: 100%; min-width: 1.5rem; display: flex; flex-flow: column wrap; justify-content: flex-start; align-content: flex-start; }
+.hour-events .event > * { overflow: hidden; text-overflow: ellipsis; flex: none; width: 100%; }
 .hour-events .event strong { font-weight: 600; }
 
 /* Everything about one event. */
@@ -58,6 +59,9 @@
 .about > * { flex: none; }
 .about .ask { display: flex; flex-direction: column; gap: .5rem; }
 .about h3 { font-size: 1rem; }
+/* A long title breaks beside the button that closes it. */
+.about .heading { flex-wrap: nowrap; align-items: flex-start; }
+.about .heading h2 { min-width: 0; }
 
 /* Events in a list. */
 .found .in-calendar { flex: 0 0 7rem; color: var(--quiet); font-size: .92rem; overflow-wrap: anywhere; }
@@ -75,7 +79,8 @@
 .editing { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: stretch; }
 .editing > .rest { border-left: 1px solid var(--line); }
 .fields { display: flex; flex-direction: column; gap: .8rem; padding: .8rem 1.2rem; max-width: 46rem; }
-.fields .line { grid-template-columns: minmax(min(8rem, 50%), 1fr) auto; padding-inline: 0; }
+.fields .line { grid-template-columns: minmax(min(8rem, 50%), 1fr) minmax(0, auto); padding-inline: 0; }
+.fields .line > .input { min-width: 0; }
 .fields .line > .what > .hint { grid-area: 2 / 1 / auto / -1; }
 .fields .line > :is(.input, .switch, .value) { justify-self: end; }
 .fields .line > .value { text-align: end; }

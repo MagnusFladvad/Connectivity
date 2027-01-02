@@ -60,13 +60,17 @@ async fn the_window_saves_a_calendar() {
         let export = format!("Export {}", s.name());
         page.click("button", &export).await;
         page.read("Saved as ").await;
-        page.click("button", &export).await;
         let saved =
             |name: String| std::fs::read_to_string(window.home.join("Downloads").join(name));
-        // The second one doesn't replace the first.
+        // The second one doesn't replace the first. What says that the first
+        // is saved can lie over the button for a while, so it's pressed until
+        // there is a second.
         soon("both are saved", async || {
-            saved(format!("{}.ics", s.name())).is_ok()
-                && saved(format!("{} (2).ics", s.name())).is_ok()
+            let second = saved(format!("{} (2).ics", s.name())).is_ok();
+            if !second {
+                page.click("button", &export).await;
+            }
+            second && saved(format!("{}.ics", s.name())).is_ok()
         })
         .await;
         let text = saved(format!("{}.ics", s.name())).expect("is saved");
