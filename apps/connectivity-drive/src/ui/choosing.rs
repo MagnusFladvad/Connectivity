@@ -311,25 +311,27 @@ fn ColumnList() -> Element {
                     onchange: move |on| {
                         shared.choose(move |chosen| chosen.columns.show(column, on));
                     },
-                    Button {
-                        label: "Move up",
-                        about: "{column.name()}",
-                        icon: Icon::Up,
-                        icon_only: true,
-                        disabled: at == 0,
-                        onclick: move |()| {
-                            shared.choose(move |chosen| chosen.columns.shift(column, false));
-                        },
-                    }
-                    Button {
-                        label: "Move down",
-                        about: "{column.name()}",
-                        icon: Icon::Down,
-                        icon_only: true,
-                        disabled: at == last,
-                        onclick: move |()| {
-                            shared.choose(move |chosen| chosen.columns.shift(column, true));
-                        },
+                    span { class: "moves",
+                        Button {
+                            label: "Move up",
+                            about: "{column.name()}",
+                            icon: Icon::Up,
+                            icon_only: true,
+                            disabled: at == 0,
+                            onclick: move |()| {
+                                shared.choose(move |chosen| chosen.columns.shift(column, false));
+                            },
+                        }
+                        Button {
+                            label: "Move down",
+                            about: "{column.name()}",
+                            icon: Icon::Down,
+                            icon_only: true,
+                            disabled: at == last,
+                            onclick: move |()| {
+                                shared.choose(move |chosen| chosen.columns.shift(column, true));
+                            },
+                        }
                     }
                 }
             }
