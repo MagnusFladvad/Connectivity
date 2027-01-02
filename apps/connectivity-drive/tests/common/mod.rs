@@ -5,27 +5,40 @@
 // Each test program uses its own part of this.
 #![allow(dead_code)]
 
+pub mod drops;
+
 use std::panic::{AssertUnwindSafe, resume_unwind};
 use std::path::PathBuf;
-use std::process::Stdio;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use accounts_client::{AccountInfo, App};
 use app_mcp::Tools;
-use app_testkit::Site;
+pub use app_testkit::soon;
+use app_testkit::{Alone, Desk, Site};
 use connectivity_drive::mcp::DriveTools;
 use connectivity_drive::{
-    Content, DriveService, Hub, IfTaken, Item, ItemId, Job, Problem, Transfer, Transfers,
+    Backend, Content, DriveService, Hub, IfTaken, Item, ItemId, Job, Problem, Transfer, Transfers,
+    ui,
 };
 use futures_util::FutureExt;
 use proton_api::LinkId;
 use proton_testkit::{Maker, TestAccount};
 use serde_json::{Value, json};
-use tokio::io::AsyncWriteExt;
 
 /// A picture of one pixel.
 pub const DOT: &[u8] = include_bytes!("dot.png");
+
+/// The app, in a process of its own.
+pub const WINDOW: Alone = Alone {
+    test: "common::be_the_window",
+};
+
+/// Not a test: the others run it, in an environment of its own.
+#[tokio::test]
+async fn be_the_window() {
+    WINDOW.run(|| ui::program(Backend::default())).await;
+}
 
 /// The test's own places: one at Proton, one on this computer.
 pub struct Live {
@@ -149,53 +162,11 @@ impl Live {
         self.over(self.transfers.start(job)).await
     }
 
-    /// Runs the program as in a terminal. `typed` is its standard input.
-    pub async fn output(&self, words: &[&str], typed: &str) -> std::process::Output {
-        let mut program = tokio::process::Command::new(env!("CARGO_BIN_EXE_connectivity-drive"))
-            .args(words)
-            .current_dir(self.local.path())
-            .env("XDG_DATA_HOME", self.local.path().join("data"))
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .expect("starts");
-        let mut input = program.stdin.take().expect("is open");
-        // A program that reads nothing may be gone already.
-        let _ = input.write_all(typed.as_bytes()).await;
-        drop(input);
-        program.wait_with_output().await.expect("ends")
-    }
-
-    /// What a command that works prints.
-    pub async fn says(&self, words: &[&str]) -> String {
-        let output = self.output(words, "").await;
-        let errors = String::from_utf8_lossy(&output.stderr);
-        assert!(output.status.success(), "{}: {errors}", words[0]);
-        String::from_utf8(output.stdout).expect("text")
-    }
-
-    /// What a command answers a script.
-    pub async fn json(&self, words: &[&str]) -> Value {
-        let text = self.says(&[&["--json"], words].concat()).await;
-        serde_json::from_str(&text).expect("JSON")
-    }
-
-    /// Why a command doesn't work.
-    pub async fn refuses(&self, words: &[&str]) -> String {
-        let output = self.output(words, "").await;
-        assert!(!output.status.success(), "{} worked", words[0]);
-        String::from_utf8(output.stderr).expect("text")
-    }
-
-    /// The web page's program.
+    /// The window of the app, in a browser. A browser tells it only the names of
+    /// chosen files, so it runs where they are.
     pub async fn site(&self) -> Site {
-        Site::start(
-            tokio::process::Command::new(env!("CARGO_BIN_EXE_connectivity-drive"))
-                .args(["web", "--address", "127.0.0.1:0"])
-                .env("XDG_DATA_HOME", self.local.path().join("web")),
-        )
-        .await
+        let desk = Desk::new(&self.local.path().join("window"));
+        Site::start(desk.command(WINDOW).current_dir(self.local.path())).await
     }
 
     /// Makes a folder in the test's folder.
@@ -235,24 +206,12 @@ pub async fn does(tools: &DriveTools, tool: &str, arguments: Value) -> Value {
     answer.unwrap_or_else(|problem| panic!("{tool}: {problem}"))
 }
 
-/// Waits for something that Proton tells about a little later, such as what a
-/// search finds.
-pub async fn soon(what: &str, is_so: impl AsyncFn() -> bool) {
-    for _ in 0..15 {
-        if is_so().await {
-            return;
-        }
-        tokio::time::sleep(Duration::from_secs(3)).await;
-    }
-    panic!("not in time: {what}");
-}
-
 /// A word that nothing else in the account has.
 pub fn new_word() -> String {
     format!("w{:08x}", rand::random::<u32>())
 }
 
-/// The names in a listing of a tool or command.
+/// The names in a listing of a tool.
 pub fn listed(answer: &Value) -> Vec<&str> {
     let items = answer["items"].as_array().expect("items").iter();
     items

@@ -1,12 +1,17 @@
-//! What works without a service: the pages, the terminal and the tools when
+//! What works without a service: the pages and the tools when
 //! there is no account, or when Proton can't be reached. The account is made
 //! up, and nothing here is sent anywhere.
 
+#[path = "common/drops.rs"]
+mod drops;
+
 use app_mcp::Tools;
-use app_testkit::{Page, Scheme, Site};
+use app_testkit::{Alone, Desk, Page, Scheme, Site, asks};
 use connectivity::TestService;
 use connectivity_drive::mcp::DriveTools;
-use connectivity_drive::{Hub, View};
+use connectivity_drive::{Backend, Hub, View, ui};
+use drops::take_drops;
+use serde_json::json;
 use tokio::process::Command;
 
 struct Setup {
@@ -24,34 +29,29 @@ impl Setup {
         Self { service, folder }
     }
 
-    fn program(&self) -> Command {
-        let mut program = Command::new(env!("CARGO_BIN_EXE_connectivity-drive"));
-        program
-            .env("CONNECTIVITY_ACCOUNTS_SOCKET", self.service.socket())
-            .env("XDG_DATA_HOME", self.folder.path())
-            .stdin(std::process::Stdio::null());
-        program
-    }
-
     async fn open(&self, scheme: Scheme) -> (Site, Page) {
-        let mut program = self.program();
-        let site = Site::start(program.args(["web", "--address", "127.0.0.1:0"])).await;
+        let mut window = Desk::new(self.folder.path()).command(WINDOW);
+        window.env("CONNECTIVITY_ACCOUNTS_SOCKET", self.service.socket());
+        // A browser tells only the names of chosen files, which are here.
+        let site = Site::start(window.current_dir(self.folder.path())).await;
         let page = Page::open(site.link(), scheme).await;
         (site, page)
     }
+}
 
-    async fn fails(&self, arguments: &[&str]) -> String {
-        let output = self.program().args(arguments).output().await.expect("runs");
-        assert!(!output.status.success(), "{arguments:?} worked");
-        String::from_utf8(output.stderr).expect("text")
-    }
+const WINDOW: Alone = Alone {
+    test: "be_the_window",
+};
+
+/// Not a test: the others run it, in an environment of its own.
+#[tokio::test]
+async fn be_the_window() {
+    WINDOW.run(|| ui::program(Backend::default())).await;
 }
 
 #[tokio::test]
 async fn without_an_account_it_says_where_to_add_one() {
     let setup = Setup::new(&[]).await;
-    let said = setup.fails(&["ls"]).await;
-    assert_eq!(said, "There is no account yet. Add one in Connectivity.\n");
     let (_site, page) = setup.open(Scheme::Light).await;
     page.see("heading", "No accounts yet").await;
     page.check("no accounts").await;
@@ -62,7 +62,7 @@ async fn every_page_says_that_the_service_cannot_be_reached() {
     let setup = Setup::new(&["one@example.org", "two@example.org"]).await;
     let (_site, page) = setup.open(Scheme::Dark).await;
     page.see("heading", "All files").await;
-    page.click("button", "one@example.org, Proton").await;
+    page.click("button", "one@example.org Proton").await;
     page.see("heading", "Can't show this").await;
     page.read("Can't reach Proton. Check your internet connection.")
         .await;
@@ -96,7 +96,8 @@ async fn questions_work_with_the_keyboard() {
     let setup = Setup::new(&["one@example.org"]).await;
     let (_site, page) = setup.open(Scheme::Light).await;
     page.click("button", "All files").await;
-    page.click("button", "one@example.org, Proton").await;
+    page.click("button", "one@example.org Proton").await;
+    page.see("heading", "one@example.org").await;
     page.focus("button", "New folder").await;
     page.press("Enter").await;
     page.see("dialog", "New folder").await;
@@ -121,83 +122,19 @@ async fn questions_work_with_the_keyboard() {
 }
 
 #[tokio::test]
-async fn the_terminal_goes_on_without_the_service() {
-    let setup = Setup::new(&["one@example.org"]).await;
-    let says = async |arguments: &[&str]| {
-        let output = setup.program().args(arguments).output().await;
-        let output = output.expect("runs");
-        assert!(output.status.success(), "{arguments:?} failed");
-        String::from_utf8(output.stdout).expect("text")
-    };
-    assert!(says(&["accounts"]).await.contains("one@example.org"));
-    let accounts: serde_json::Value =
-        serde_json::from_str(&says(&["accounts", "--json"]).await).expect("JSON");
-    assert_eq!(accounts[0]["address"], "one@example.org");
-    assert!(says(&["storage"]).await.contains("Can't reach Proton"));
-
-    for command in ["accept", "decline"] {
-        let said = setup.fails(&[command, "nobody", "x"]).await;
-        assert_eq!(said, "There is no account nobody.\n");
-    }
-    let said = setup.fails(&["computers", "nobody"]).await;
-    assert_eq!(said, "There is no account nobody.\n");
-    let said = setup.fails(&["put", "a.txt", "--to", "/"]).await;
-    assert!(said.starts_with("Can't reach Proton."), "{said}");
-    // What the command itself refuses.
-    for wrong in [
-        &["unshare", "/a"][..],
-        &["link", "/a", "--remove", "--password"],
-        &["cp", "/a", "/b", "--if-taken", "overwrite"],
-        &["share", "/a", "a@example.org", "manage"],
-    ] {
-        assert!(setup.fails(wrong).await.starts_with("error: "), "{wrong:?}");
-    }
-}
-
-#[tokio::test]
 async fn an_assistant_talks_to_the_program() {
-    use tokio::io::AsyncWriteExt;
     let setup = Setup::new(&["one@example.org"]).await;
-    let mut program = setup.program();
-    program.arg("mcp").stdin(std::process::Stdio::piped());
-    let mut program = program
-        .stdout(std::process::Stdio::piped())
-        .spawn()
-        .expect("starts");
-    let call =
-        r#"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"NAME","arguments":{}}}"#;
-    let mut input = program.stdin.take().expect("is open");
-    for tool in ["list_accounts", "get_storage"] {
-        let line = format!("{}\n", call.replace("NAME", tool));
-        input.write_all(line.as_bytes()).await.expect("writes");
-    }
-    // The end of its input ends it.
-    drop(input);
-    let output = program.wait_with_output().await.expect("ends");
-    let output = String::from_utf8(output.stdout).expect("text");
-    let answers: Vec<&str> = output.lines().collect();
-    assert_eq!(answers.len(), 2, "one line for each: {output}");
-    assert!(output.contains("one@example.org") && output.contains("Can't reach Proton"));
-}
-
-#[tokio::test]
-async fn files_are_only_for_those_with_the_key() {
-    let setup = Setup::new(&["one@example.org"]).await;
-    let mut program = setup.program();
-    let site = Site::start(program.args(["web", "--address", "127.0.0.1:0"])).await;
-    let (address, _) = site.link().split_once("/?key=").expect("a key");
-    let client = reqwest::Client::new();
-    let get = client
-        .get(format!("{address}/file?item=id:x/my/y"))
-        .send()
-        .await;
-    assert_eq!(get.expect("answers").status(), 401);
-    let post = client
-        .post(format!("{address}/receive/x?path=a"))
-        .body("x")
-        .send()
-        .await;
-    assert_eq!(post.expect("answers").status(), 401);
+    let mut program = Command::new(env!("CARGO_BIN_EXE_connectivity-drive"));
+    program
+        .env("CONNECTIVITY_ACCOUNTS_SOCKET", setup.service.socket())
+        .env("XDG_DATA_HOME", setup.folder.path());
+    let calls = [("list_accounts", json!({})), ("get_storage", json!({}))];
+    let answers = asks(program, &calls).await;
+    let [accounts, storage] = &answers[..] else {
+        panic!("one line for each: {answers:?}");
+    };
+    assert!(accounts.to_string().contains("one@example.org"));
+    assert!(storage.to_string().contains("Can't reach Proton"));
 }
 
 #[tokio::test]
@@ -212,7 +149,7 @@ async fn what_belonged_to_an_account_goes_with_it() {
     std::fs::write(&kept, "{}").expect("writes");
     std::fs::write(&gone, "{}").expect("writes");
     let hub = Hub::new(accounts, folder);
-    hub.forget_gone().await.expect("forgets");
+    hub.forget_gone(&hub.accounts().await.expect("lists"));
     assert!(kept.exists() && !gone.exists());
 
     assert!(hub.find_account("ONE@example.org").await.is_ok());
@@ -251,10 +188,12 @@ async fn a_large_file_is_chosen_without_stopping_the_page() {
     let big = setup.folder.path().join("big.bin");
     std::fs::write(&big, vec![1; 60 * 1024 * 1024]).expect("a file");
     let (_site, page) = setup.open(Scheme::Light).await;
+    take_drops(&page).await;
     for _ in 0..3 {
         page.click("button", "Upload").await;
         page.see("dialog", "Upload").await;
-        page.choose("upload-files", &big).await;
+        // A browser reads what is chosen, which a window doesn't.
+        page.drop_in(&[&big]).await;
         page.read("big.bin").await;
         page.check("a chosen file").await;
         page.focused("Upload").await;

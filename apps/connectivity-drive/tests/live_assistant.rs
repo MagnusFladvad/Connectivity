@@ -11,11 +11,12 @@ mod common;
 use std::sync::Arc;
 
 use common::{Live, ask, content, does, listed, live, new_word, soon};
+use connectivity_drive::Drive;
 use connectivity_drive::mcp::DriveTools;
 use serde_json::json;
 
 fn tools(s: &Live) -> DriveTools {
-    DriveTools::new(Arc::clone(&s.hub))
+    DriveTools::new(Drive::new(Arc::clone(&s.hub)))
 }
 
 #[tokio::test]

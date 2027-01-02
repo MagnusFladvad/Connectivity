@@ -13,6 +13,10 @@ use crate::opened::Opener;
 use crate::testing::{LONG, Samples, item};
 use crate::{Backend, Content, Drive, Hub, IfTaken, Job, Kind};
 
+#[path = "../../tests/common/drops.rs"]
+mod drops;
+use drops::take_drops;
+
 struct Setup {
     link: String,
     drive: Arc<Drive>,
@@ -382,11 +386,7 @@ async fn files_are_dragged_into_a_folder() {
     page.see("heading", "Documents").await;
     page.see("button", "notes.txt").await;
 
-    // What the test drags can only be copied, and the browser lets nobody drop it
-    // on a page that says it moves. So it says "copy" after the page's own word.
-    let copies = "window.addEventListener('dragover', (event) => { \
-                  event.dataTransfer.dropEffect &&= 'copy'; }) === undefined";
-    page.until("it can be let go", copies).await;
+    take_drops(&page).await;
     let is_shown = "getComputedStyle(document.querySelector('.drop-here')).display === 'grid'";
     page.drag(&[&file]).await;
     page.until("it says where they go", is_shown).await;
@@ -632,12 +632,13 @@ async fn a_file_on_this_computer_is_replaced_only_if_the_user_says_so() {
     let setup = start().await;
     let to = setup.folder.path().join("to");
     std::fs::create_dir(&to).expect("makes");
-    let there = to.join("notes.txt");
+    let name = "notes.txt";
+    let there = to.join(name);
     std::fs::write(&there, "mine").expect("writes");
     let accounts = setup.drive.hub.accounts().await.expect("lists");
     let _ = setup.drive.transfers.start(Job::Download {
         account: accounts[0].id.clone(),
-        item: item("notes.txt", Kind::File),
+        item: item(name, Kind::File),
         version: None,
         to,
         if_taken: IfTaken::Ask,
@@ -646,10 +647,10 @@ async fn a_file_on_this_computer_is_replaced_only_if_the_user_says_so() {
     });
     let page = Page::open(&setup.link, Scheme::Dark).await;
     page.click("button", "Transfers 1").await;
-    page.see("button", "Keep both notes.txt").await;
+    page.see("button", &format!("Keep both {name}")).await;
     look(&page, "taken-here").await;
     assert_eq!(std::fs::read_to_string(&there).expect("reads"), "mine");
-    page.click("button", "Replace notes.txt").await;
+    page.click("button", &format!("Replace {name}")).await;
     page.read("Done").await;
     let now = std::fs::read_to_string(&there).expect("reads");
     assert!(now.starts_with("A line of text"), "{now}");
