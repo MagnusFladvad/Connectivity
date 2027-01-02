@@ -113,7 +113,7 @@ fn read(folder: &Path) -> io::Result<Map<String, Value>> {
 
 fn write(folder: &Path, settings: &Map<String, Value>) -> io::Result<()> {
     let bytes = serde_json::to_vec_pretty(settings).map_err(io::Error::other)?;
-    files::write_private(&file(folder), &bytes)
+    app_core::files::write_private(&file(folder), &bytes)
 }
 
 fn state_in(folder: &Path, installed: &[(App, PathBuf)]) -> State {

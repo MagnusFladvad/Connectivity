@@ -128,7 +128,7 @@ impl Secrets {
                 .await
                 .map_err(failed),
             Self::Files(folder) => {
-                files::write_private(&file(folder, account), &bytes).map_err(failed)
+                app_core::files::write_private(&file(folder, account), &bytes).map_err(failed)
             }
         }
     }

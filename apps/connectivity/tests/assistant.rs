@@ -202,3 +202,15 @@ async fn there_are_no_other_commands() {
         assert!(!refused.status.success(), "{word}");
     }
 }
+
+#[tokio::test]
+async fn the_window_opens() {
+    let setup = Setup::new().await;
+    app_testkit::window_opens(
+        env!("CARGO_BIN_EXE_connectivity"),
+        connectivity::ENTRY.id,
+        setup.service.socket(),
+        setup.folder.path(),
+    )
+    .await;
+}
