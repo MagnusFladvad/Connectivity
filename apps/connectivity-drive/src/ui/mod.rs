@@ -38,7 +38,7 @@ use std::sync::Arc;
 
 use accounts_client::{AccountId, AccountInfo};
 use app_ui::Program;
-use app_ui::parts::{Button, Frame, Icon, Look, Search, SideEntry, letters};
+use app_ui::parts::{Frame, Icon, MainButton, Search, SideEntry, letters};
 use app_ui::window::{
     AccountsHeading, NoAccounts, OpenConnectivity, Shows, WentWrong, Window, signal,
 };
@@ -381,7 +381,15 @@ fn Root() -> Element {
                     },
                 }
             },
-            actions: rsx! { Actions {} },
+            main: (!shared.accounts.read().is_empty())
+                .then(|| MainButton {
+                    label: "Upload",
+                    icon: Icon::Upload,
+                    current: false,
+                    onclick: EventHandler::new(move |()| shared.ask(Question::Upload)),
+                }),
+            settings: *shared.page.read() == Page::Settings,
+            onsettings: move |()| shared.go(Page::Settings),
             side: rsx! { Side {} },
             dialog: question,
             said: (shared.said)(),
@@ -441,29 +449,6 @@ fn ToAll() -> Element {
     let shared = Shared::use_it();
     use_effect(move || shared.go(Page::All));
     rsx! {}
-}
-
-/// The buttons of the top bar.
-#[component]
-fn Actions() -> Element {
-    let shared = Shared::use_it();
-    let has_accounts = !shared.accounts.read().is_empty();
-    rsx! {
-        if has_accounts {
-            Button {
-                label: "Upload",
-                look: Look::Primary,
-                icon: Icon::Upload,
-                onclick: move |()| shared.ask(Question::Upload),
-            }
-        }
-        Button {
-            label: "Settings",
-            icon: Icon::Settings,
-            current: *shared.page.read() == Page::Settings,
-            onclick: move |()| shared.go(Page::Settings),
-        }
-    }
 }
 
 /// The entries at the side.

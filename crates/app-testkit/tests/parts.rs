@@ -5,9 +5,9 @@ use std::os::unix::fs::PermissionsExt;
 
 use app_testkit::{Alone, Page, SIZES, Scheme, Site, show};
 use app_ui::parts::{
-    AccountTag, Button, Check, Choice, Dialog, Frame, Icon, Line, LinkButton, Look, Mark, Menu,
-    MenuEntry, Notice, Progress, Row, Search, Section, SideAccount, SideEntry, Status, StatusMark,
-    Switch, TextField, TitleBar, Views, letters,
+    AccountTag, Button, Check, Choice, Dialog, Frame, Icon, Line, LinkButton, Look, MainButton,
+    Mark, Menu, MenuEntry, Notice, Progress, Row, Search, Section, SideAccount, SideEntry, Status,
+    StatusMark, Switch, TextField, TitleBar, Views, letters,
 };
 use app_ui::{Program, use_platform};
 use dioxus::prelude::*;
@@ -56,15 +56,14 @@ fn Root() -> Element {
             title: "Parts",
             icon: Icon::Grid,
             search: rsx! { Search { label: "Search parts", value: "", oninput: |_| {} } },
-            actions: rsx! {
-                Button { label: "New part", look: Look::Primary, icon: Icon::Add, onclick: |()| {} }
-                Button {
-                    label: "Settings",
-                    icon: Icon::Settings,
-                    current: page() == "settings",
-                    onclick: move |()| page.set("settings"),
-                }
+            main: MainButton {
+                label: "New part",
+                icon: Icon::Add,
+                current: false,
+                onclick: EventHandler::new(|()| {}),
             },
+            settings: page() == "settings",
+            onsettings: move |()| page.set("settings"),
             side: rsx! {
                 ul {
                     SideEntry {
