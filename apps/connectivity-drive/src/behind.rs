@@ -11,7 +11,7 @@ use futures_util::future::join_all;
 
 use crate::handed::Handed;
 use crate::opened::Opener;
-use crate::{Choices, DriveService, Hub, Kept, Problem, Transfers};
+use crate::{Choices, DriveService, Hub, Keeper, Kept, Mounts, Problem, Transfers};
 
 /// The accounts' files and everything that is done with them.
 pub struct Drive {
@@ -25,6 +25,8 @@ pub struct Drive {
     pub choices: Choices,
     /// The files that are kept on this computer.
     pub kept: Kept,
+    /// What is shown at places on this computer.
+    pub mounts: Mounts,
     /// Until where the changes of each account are known.
     seen: Mutex<HashMap<AccountId, String>>,
 }
@@ -40,14 +42,42 @@ impl Drive {
     #[must_use]
     pub fn with(hub: Arc<Hub>, opener: Opener) -> Self {
         let (choices, kept) = (Choices::of(hub.folder()), Kept::of(hub.folder()));
+        let handed = Handed::new(Arc::clone(&hub), opener.under());
+        let transfers = Transfers::with(Arc::clone(&hub), opener, choices.clone(), kept.clone());
+        let mounts = Mounts::new(
+            Arc::clone(&hub),
+            transfers.clone(),
+            choices.clone(),
+            kept.clone(),
+        );
         Self {
-            handed: Handed::new(Arc::clone(&hub), opener.under()),
-            transfers: Transfers::with(Arc::clone(&hub), opener, choices.clone(), kept.clone()),
+            handed,
+            transfers,
+            mounts,
             choices,
             kept,
             seen: Mutex::default(),
             hub,
         }
+    }
+
+    /// Keeps what the rules say and shows what is mounted, for as long as
+    /// this process runs. Only one process at a time does each.
+    fn keep_up(&self) {
+        let choices = self.choices.clone();
+        tokio::spawn(async move { choices.follow().await });
+        tokio::spawn(Keeper::run(
+            Arc::clone(&self.hub),
+            self.transfers.clone(),
+            self.choices.clone(),
+            self.kept.clone(),
+        ));
+        let mounts = self.mounts.clone();
+        tokio::spawn(async move {
+            if let Err(problem) = mounts.run().await {
+                tracing::warn!(%problem, "can't mount");
+            }
+        });
     }
 
     /// Whether an account changed since this was asked last. The first time
@@ -67,7 +97,9 @@ impl Behind for Drive {
     async fn connect() -> Result<Self, Problem> {
         let hub = Hub::connect().await?;
         clean(hub.folder());
-        Ok(Self::new(Arc::new(hub)))
+        let drive = Self::new(Arc::new(hub));
+        drive.keep_up();
+        Ok(drive)
     }
 
     fn accounts_client(&self) -> &Accounts {
