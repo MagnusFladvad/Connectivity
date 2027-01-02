@@ -135,6 +135,7 @@ impl Mounts {
             alone,
         );
         let mut all = All {
+            mounts: self.clone(),
             made: read(&told).made,
             told,
             world,
@@ -195,6 +196,7 @@ type Found = HashMap<Spot, Option<Result<Item, Problem>>>;
 
 /// All mounts of this process.
 struct All {
+    mounts: Mounts,
     world: Arc<World>,
     told: PathBuf,
     made: Vec<PathBuf>,
@@ -390,5 +392,6 @@ impl Drop for All {
             place::remove(&at);
         }
         let _ = std::fs::remove_file(&self.told);
+        self.mounts.tell([]);
     }
 }
