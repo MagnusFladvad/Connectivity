@@ -38,7 +38,7 @@ fn ClaudeLine() -> Element {
             div { class: "what",
                 span { "Claude app" }
                 p { class: "hint",
-                    "{state.text()} "
+                    "{state.text().trim_end_matches('.')}. "
                     if can_remove {
                         "Quit the Claude app and open it again to use them."
                     } else {
