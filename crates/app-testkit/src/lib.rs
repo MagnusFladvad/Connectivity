@@ -9,6 +9,7 @@
 //! The browser is Chromium or Chrome. `CONNECTIVITY_BROWSER` names another
 //! program file.
 
+pub mod coverage;
 mod show;
 
 use std::fmt::Write as _;
