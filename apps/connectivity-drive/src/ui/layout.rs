@@ -7,17 +7,15 @@ use std::sync::Arc;
 
 use accounts_client::{Accounts, App, Service};
 use app_testkit::{Page, Scheme};
-use app_ui::Platform;
-use app_ui::web::{Options, Web};
 use connectivity::TestService;
 
 use crate::opened::Opener;
 use crate::testing::{LONG, Samples, item};
-use crate::{Backend, Content, Hub, IfTaken, Job, Kind, Ready};
+use crate::{Backend, Content, Drive, Hub, IfTaken, Job, Kind};
 
 struct Setup {
     link: String,
-    ready: Ready,
+    drive: Arc<Drive>,
     _service: TestService,
     folder: tempfile::TempDir,
 }
@@ -25,7 +23,7 @@ struct Setup {
 const ONE: &str = "LONGTESTACCOUNT@proton.example";
 const TWO: &str = "somebody.else.entirely@proton.example";
 
-async fn start(platform: Platform) -> Setup {
+async fn start() -> Setup {
     let folder = tempfile::tempdir().expect("a folder");
     let mut ids = Vec::new();
     for address in [ONE, TWO] {
@@ -37,11 +35,6 @@ async fn start(platform: Platform) -> Setup {
     for id in &ids {
         hub.put(id, Arc::new(Samples::default()));
     }
-    let options = Options {
-        address: ([127, 0, 0, 1], 0).into(),
-        public: None,
-        key_file: folder.path().join("key"),
-    };
     let at = folder.path();
     // A program for every file, until there is a file "close".
     let program = at.join("program");
@@ -50,16 +43,12 @@ async fn start(platform: Platform) -> Setup {
     std::fs::write(&program, script).expect("writes");
     let may_run = std::fs::Permissions::from_mode(0o700);
     std::fs::set_permissions(&program, may_run).expect("may run");
-    let backend = Backend::with(hub, Opener::at(at, Some(program)));
-    let ready = backend.ready().await.expect("is ready");
-    let program = super::program(backend.clone()).with(platform);
-    let web = Web::bind(program, &options, crate::web::routes(backend)).await;
-    let web = web.expect("listens");
-    let link = web.link().to_owned();
-    tokio::spawn(web.run());
+    let backend = Backend::with(Drive::with(Arc::new(hub), Opener::at(at, Some(program))));
+    let drive = backend.hub().await.expect("is ready");
+    let link = app_testkit::show(super::program(backend), at).await;
     Setup {
         link,
-        ready,
+        drive,
         _service: service,
         folder,
     }
@@ -100,17 +89,17 @@ async fn loaded(page: &Page) {
     page.until("it is loaded", loaded).await;
 }
 
-async fn walk(platform: Platform, scheme: Scheme) {
-    let setup = start(platform).await;
+async fn walk(scheme: Scheme) {
+    let setup = start().await;
     let page = Page::open(&setup.link, scheme).await;
-    let name = |name: &str| format!("{platform:?}-{name}").to_lowercase();
+    let name = |name: &str| format!("{scheme:?}-{name}").to_lowercase();
     let service = Service::ALL[0].name();
 
     // Every account is a folder on the first page, and none comes before.
     page.see("heading", "All files").await;
     page.read("1.5 GB of 5.0 GB").await;
     look(&page, &name("all")).await;
-    page.click("button", &format!("{TWO}, {service}")).await;
+    page.click("button", &format!("{TWO} {service}")).await;
     page.see("heading", TWO).await;
     page.see("button", "Computers").await;
     look(&page, &name("folder")).await;
@@ -170,20 +159,20 @@ async fn walk(platform: Platform, scheme: Scheme) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn every_page_fits_its_window() {
-    walk(Platform::Web, Scheme::Light).await;
+async fn every_page_fits_its_window_in_the_light() {
+    walk(Scheme::Light).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn every_page_of_the_window_fits_it() {
-    walk(Platform::Desktop, Scheme::Dark).await;
+async fn every_page_fits_its_window_in_the_dark() {
+    walk(Scheme::Dark).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_name_that_cant_be_used_is_told() {
-    let setup = start(Platform::Web).await;
+    let setup = start().await;
     let page = Page::open(&setup.link, Scheme::Light).await;
-    page.click("button", &format!("{ONE}, {}", Service::ALL[0].name()))
+    page.click("button", &format!("{ONE} {}", Service::ALL[0].name()))
         .await;
     // A question that takes the focus from its field loses what is typed.
     page.until(
@@ -202,22 +191,22 @@ async fn a_name_that_cant_be_used_is_told() {
     page.until("the field kept the focus", "!window.taken")
         .await;
     look(&page, "bad-name").await;
-    page.click("button", "Close this message").await;
-    page.gone("button", "Close this message").await;
+    page.click("button", "Close").await;
+    page.gone("button", "Close").await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_notice_covers_no_button_of_a_question() {
-    let setup = start(Platform::Web).await;
+    let setup = start().await;
     let page = Page::open(&setup.link, Scheme::Light).await;
-    page.click("button", &format!("{ONE}, {}", Service::ALL[0].name()))
+    page.click("button", &format!("{ONE} {}", Service::ALL[0].name()))
         .await;
     choose(&page, "budget.ods", "Share").await;
     page.click("button", "Save link settings").await;
     page.read("The link is changed.").await;
     page.until(
         "the buttons can be seen",
-        "(() => { const notice = document.querySelector('.notice').getBoundingClientRect();
+        "(() => { const notice = document.querySelector('.message:not(:empty)').getBoundingClientRect();
             const buttons = [...document.querySelectorAll('.dialog > .buttons button')];
             buttons[0].scrollIntoView();
             return buttons.length === 2 && buttons.every((button) => {
@@ -234,13 +223,13 @@ async fn a_notice_covers_no_button_of_a_question() {
 /// Waits until this is the first item.
 async fn first(page: &Page, name: &str) {
     let first =
-        format!("document.querySelector('.item .name > :first-child')?.innerText === '{name}'");
+        format!("document.querySelector('.file .name > :first-child')?.innerText === '{name}'");
     page.until(&format!("{name} is first"), &first).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_newest_in_the_trash_come_first_until_the_user_sorts() {
-    let setup = start(Platform::Web).await;
+    let setup = start().await;
     let page = Page::open(&setup.link, Scheme::Light).await;
     page.click("button", "Trash").await;
     first(&page, "notes.txt").await;
@@ -257,11 +246,11 @@ async fn the_newest_in_the_trash_come_first_until_the_user_sorts() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_trash_gives_back_and_deletes_only_what_is_chosen() {
-    let setup = start(Platform::Web).await;
+    let setup = start().await;
     let page = Page::open(&setup.link, Scheme::Light).await;
     // The trash shows both accounts, so each name is there twice.
-    let accounts = setup.ready.hub.accounts().await.expect("lists");
-    let second = setup.ready.hub.files(&accounts[1].id).await;
+    let accounts = setup.drive.hub.accounts().await.expect("lists");
+    let second = setup.drive.hub.files(&accounts[1].id).await;
     let second = second.expect("is there");
     let all = second.trashed().await.expect("lists");
     let ids: Vec<_> = all.iter().map(|item| item.id.clone()).collect();
@@ -292,15 +281,15 @@ async fn the_trash_gives_back_and_deletes_only_what_is_chosen() {
     page.gone("button", "i").await;
     page.gone("button", "budget.ods").await;
     page.see("button", "notes.txt").await;
-    let accounts = setup.ready.hub.accounts().await.expect("lists");
-    let first = setup.ready.hub.files(&accounts[0].id).await;
+    let accounts = setup.drive.hub.accounts().await.expect("lists");
+    let first = setup.drive.hub.files(&accounts[0].id).await;
     let left = first.expect("is there").trashed().await.expect("lists");
     assert_eq!(left.len(), all.len() - 3);
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_first_reading_of_every_name_tells_how_far_it_is() {
-    let setup = start(Platform::Web).await;
+    let setup = start().await;
     let page = Page::open(&setup.link, Scheme::Light).await;
     page.read("1.5 GB of 5.0 GB").await;
     page.click("button", "Recent").await;
@@ -312,13 +301,13 @@ async fn the_first_reading_of_every_name_tells_how_far_it_is() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_account_without_a_drive_says_how_to_get_one() {
-    let setup = start(Platform::Web).await;
-    let accounts = setup.ready.hub.accounts().await.expect("lists");
+    let setup = start().await;
+    let accounts = setup.drive.hub.accounts().await.expect("lists");
     let unopened = Samples {
         is_unopened: true,
         ..Samples::default()
     };
-    setup.ready.hub.put(&accounts[0].id, Arc::new(unopened));
+    setup.drive.hub.put(&accounts[0].id, Arc::new(unopened));
     let page = Page::open(&setup.link, Scheme::Light).await;
     page.read("Not set up yet").await;
     page.read("1.5 GB of 5.0 GB").await;
@@ -329,7 +318,7 @@ async fn an_account_without_a_drive_says_how_to_get_one() {
     look(&page, "unopened-settings").await;
     page.click("button", "All files").await;
     let service = Service::ALL[0].name();
-    page.click("button", &format!("{ONE}, {service}")).await;
+    page.click("button", &format!("{ONE} {service}")).await;
     page.see("heading", "Can't show this").await;
     page.read(advice).await;
     page.see("link", "Open in browser").await;
@@ -338,12 +327,12 @@ async fn an_account_without_a_drive_says_how_to_get_one() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_file_tells_whether_it_is_on_this_computer() {
-    let setup = start(Platform::Desktop).await;
+    let setup = start().await;
     let page = Page::open(&setup.link, Scheme::Light).await;
-    page.click("button", &format!("{ONE}, {}", Service::ALL[0].name()))
+    page.click("button", &format!("{ONE} {}", Service::ALL[0].name()))
         .await;
     page.click("button", "budget.ods").await;
-    page.read("On this computer").await;
+    page.read("Open, on this computer").await;
     page.click("button", LONG).await;
     page.read("Downloading 32%").await;
     look(&page, "local").await;
@@ -368,7 +357,7 @@ async fn a_file_tells_whether_it_is_on_this_computer() {
     page.click("button", "budget.ods").await;
     page.until(
         "it is closed too",
-        "document.querySelector('.item') && !document.querySelector('.local')",
+        "document.querySelector('.file') && !document.querySelector('main').innerText.includes('on this computer')",
     )
     .await;
     assert!(!page.text().await.contains(closed));
@@ -376,32 +365,37 @@ async fn a_file_tells_whether_it_is_on_this_computer() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn files_are_dragged_into_a_folder() {
-    let setup = start(Platform::Web).await;
+    let setup = start().await;
     let from = setup.folder.path().join("from");
     std::fs::create_dir_all(from.join("Trip/Inner")).expect("makes");
     for name in ["a b.txt", "Trip/b.txt", "Trip/Inner/c.txt", "d.txt"] {
         std::fs::write(from.join(name), name).expect("writes");
     }
+    // A window learns where files are, and a browser tells only their names. So
+    // they are found from here. Nothing else in these tests asks where it is.
+    std::env::set_current_dir(&from).expect("goes there");
     let (file, trip, other) = (from.join("a b.txt"), from.join("Trip"), from.join("d.txt"));
     let page = Page::open(&setup.link, Scheme::Light).await;
-    page.click("button", &format!("{TWO}, {}", Service::ALL[0].name()))
+    page.click("button", &format!("{TWO} {}", Service::ALL[0].name()))
         .await;
     page.click("button", "Documents").await;
     page.see("heading", "Documents").await;
-    page.see("link", "notes.txt").await;
+    page.see("button", "notes.txt").await;
 
     let is_shown = "getComputedStyle(document.querySelector('.drop-here')).display === 'grid'";
     page.drag(&[&file]).await;
     page.until("it says where they go", is_shown).await;
-    page.read("Drop to upload to Documents").await;
+    page.read("Drop to move to Documents").await;
     look(&page, "drop").await;
     page.drop_in(&[&file, &trip]).await;
     page.until("it is over", &format!("!({is_shown})")).await;
-    page.see("link", "a b.txt").await;
+    page.read("2 items are moved to Documents.").await;
+    assert!(!file.exists() && !trip.exists(), "they are moved");
+    page.see("button", "a b.txt").await;
     page.click("button", "Trip").await;
-    page.see("link", "b.txt").await;
+    page.see("button", "b.txt").await;
     page.click("button", "Inner").await;
-    page.see("link", "c.txt").await;
+    page.see("button", "c.txt").await;
 
     // A question that is open takes none.
     page.click("button", "New folder").await;
@@ -409,39 +403,48 @@ async fn files_are_dragged_into_a_folder() {
     page.drop_in(&[&other]).await;
     page.click("button", "Cancel").await;
     page.gone("dialog", "New folder").await;
+    assert!(other.exists(), "it stays");
 
-    // Where no folder is shown, it asks for one. More can be added there.
+    // Where no folder is shown, it asks for one.
     page.click("button", "All files").await;
     page.drop_in(&[&other]).await;
+    page.see("dialog", "Move d.txt").await;
+    look(&page, "drop-where").await;
+    page.click("button", "Move here").await;
+    page.read("d.txt is moved to ").await;
+    // More can be added to what is chosen for an upload, which only copies.
+    std::fs::write(&file, "again").expect("writes");
+    page.click("button", "Upload").await;
     page.see("dialog", "Upload").await;
-    page.read("d.txt").await;
     page.drop_in(&[&file]).await;
     page.read("a b.txt").await;
-    look(&page, "drop-where").await;
+    look(&page, "upload").await;
     page.click("button", "Start upload").await;
     page.gone("dialog", "Upload").await;
-    page.click("button", &format!("{ONE}, {}", Service::ALL[0].name()))
+    page.click("button", &format!("{ONE} {}", Service::ALL[0].name()))
         .await;
-    page.see("link", "d.txt").await;
-    page.see("link", "a b.txt").await;
+    page.see("button", "d.txt").await;
+    page.see("button", "a b.txt").await;
+    assert!(file.exists() && !other.exists());
 
     // Each went up once, and the one over the question nowhere.
-    let accounts = setup.ready.hub.accounts().await.expect("lists");
+    let accounts = setup.drive.hub.accounts().await.expect("lists");
     let mut count = 0;
     for account in accounts {
-        let files = setup.ready.hub.files(&account.id).await.expect("is there");
+        let files = setup.drive.hub.files(&account.id).await.expect("is there");
         let all = files.list(&files.top()).await.expect("lists");
         count += all.iter().filter(|one| one.name == "d.txt").count();
     }
     assert_eq!(count, 1);
+    std::env::set_current_dir(env!("CARGO_MANIFEST_DIR")).expect("goes back");
 }
 
 /// The window of one account, with "Box" and three files that were added.
 async fn with_files(setup: &Setup) -> (Page, Arc<dyn crate::DriveService>) {
-    let accounts = setup.ready.hub.accounts().await.expect("lists");
+    let accounts = setup.drive.hub.accounts().await.expect("lists");
     let second = accounts.iter().find(|one| one.email == TWO);
     let second = second.expect("is there").id.clone();
-    let files = setup.ready.hub.files(&second).await.expect("is there");
+    let files = setup.drive.hub.files(&second).await.expect("is there");
     let top = files.top();
     let work = files.create_folder(&top, "Work").await.expect("makes").id;
     files.create_folder(&work, "Box").await.expect("makes");
@@ -455,18 +458,18 @@ async fn with_files(setup: &Setup) -> (Page, Arc<dyn crate::DriveService>) {
         files.upload(&work, name, content).await.expect("adds");
     }
     let page = Page::open(&setup.link, Scheme::Light).await;
-    page.click("button", &format!("{TWO}, {}", Service::ALL[0].name()))
+    page.click("button", &format!("{TWO} {}", Service::ALL[0].name()))
         .await;
     page.click("button", "Work").await;
-    page.see("link", "one.txt").await;
+    page.see("button", "one.txt").await;
     (page, files)
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn items_are_dragged_onto_folders_and_accounts() {
-    let setup = start(Platform::Web).await;
+    let setup = start().await;
     let (page, _) = with_files(&setup).await;
-    let (one, folder) = (("link", "one.txt"), ("button", "Box"));
+    let (one, folder) = (("button", "one.txt"), ("button", "Box"));
 
     // One alone, and then back again.
     let held = page.carry(one, folder, false).await;
@@ -476,15 +479,15 @@ async fn items_are_dragged_onto_folders_and_accounts() {
     let held = {
         page.let_go(held).await;
         page.read("one.txt is moved to Box.").await;
-        page.gone("link", "one.txt").await;
+        page.gone("button", "one.txt").await;
         look(&page, "moved").await;
         page.click("button", "Undo").await;
         page.read("one.txt is back.").await;
-        page.see("link", "one.txt").await;
+        page.see("button", "one.txt").await;
 
         // With Ctrl it stays. Everything that is selected goes along.
-        page.click_with("Control", "link", "three.txt").await;
-        page.click_with("Shift", "link", "one.txt").await;
+        page.click_with("Control", "button", "three.txt").await;
+        page.click_with("Shift", "button", "one.txt").await;
         page.read("2 selected").await;
         page.carry(one, folder, true).await
     };
@@ -492,7 +495,7 @@ async fn items_are_dragged_onto_folders_and_accounts() {
     page.read("Let go of Ctrl to move instead").await;
     page.let_go(held).await;
     page.read("2 items are copied to Box.").await;
-    page.see("link", "one.txt").await;
+    page.see("button", "one.txt").await;
 
     // To another account, over its name at the side.
     let name = format!("{ONE} {}", Service::ALL[0].name());
@@ -501,15 +504,15 @@ async fn items_are_dragged_onto_folders_and_accounts() {
     look(&page, "drag-account").await;
     page.let_go(held).await;
     page.read("one.txt is moved to ").await;
-    page.gone("link", "one.txt").await;
+    page.gone("button", "one.txt").await;
     page.click("button", "Box").await;
-    page.see("link", "one.txt").await;
-    page.see("link", "three.txt").await;
+    page.see("button", "one.txt").await;
+    page.see("button", "three.txt").await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn every_shortcut_works() {
-    let setup = start(Platform::Web).await;
+    let setup = start().await;
     let (page, files) = with_files(&setup).await;
     page.press("Control+v").await;
     page.read("Nothing is cut or copied yet.").await;
@@ -534,26 +537,26 @@ async fn every_shortcut_works() {
     page.read("This folder is empty.").await;
     page.press("Control+v").await;
     page.read("3 items are moved to Box.").await;
-    page.see("link", "two.txt").await;
+    page.see("button", "two.txt").await;
     page.press("Control+z").await;
     page.read("3 items are back.").await;
-    page.gone("link", "two.txt").await;
+    page.gone("button", "two.txt").await;
 
     // A copy beside the original counts on, and never twice.
     page.click("button", "Work").await;
-    page.see("link", "two.txt").await;
-    page.focus("link", "two.txt").await;
+    page.see("button", "two.txt").await;
+    page.focus("button", "two.txt").await;
     page.press("Control+c").await;
     page.read("two.txt is copied.").await;
     page.press("Control+v").await;
-    page.see("link", "two (2).txt").await;
-    page.focus("link", "two (2).txt").await;
+    page.see("button", "two (2).txt").await;
+    page.focus("button", "two (2).txt").await;
     page.press("Control+c").await;
     page.read("two (2).txt is copied.").await;
     page.press("Control+v").await;
-    page.see("link", "two (3).txt").await;
+    page.see("button", "two (3).txt").await;
 
-    page.focus("link", "two (3).txt").await;
+    page.focus("button", "two (3).txt").await;
     page.press("F2").await;
     page.write("textbox", "New name", "last.txt").await;
     // In a field, the keys are the field's own.
@@ -561,14 +564,14 @@ async fn every_shortcut_works() {
     page.press("Delete").await;
     page.write("textbox", "New name", "last.txt").await;
     page.press("Enter").await;
-    page.see("link", "last.txt").await;
-    page.focus("link", "last.txt").await;
+    page.see("button", "last.txt").await;
+    page.focus("button", "last.txt").await;
     page.press("Delete").await;
     page.read("last.txt is in the trash.").await;
-    page.gone("link", "last.txt").await;
+    page.gone("button", "last.txt").await;
 
     // On a page that is no folder, it asks where.
-    page.focus("link", "two.txt").await;
+    page.focus("button", "two.txt").await;
     page.press("Control+x").await;
     page.click("button", "All files").await;
     page.press("Control+v").await;
@@ -586,7 +589,7 @@ async fn every_shortcut_works() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn one_answer_is_enough_for_all_names_that_are_taken() {
-    let setup = start(Platform::Web).await;
+    let setup = start().await;
     let (page, _) = with_files(&setup).await;
     page.press("Control+a").await;
     page.click_with("Control", "button", "Box").await;
@@ -606,7 +609,7 @@ async fn one_answer_is_enough_for_all_names_that_are_taken() {
     page.click("button", "Keep both").await;
     page.read("3 items are copied to Box.").await;
     for name in ["one (2).txt", "two (2).txt", "three (2).txt"] {
-        page.see("link", name).await;
+        page.see("button", name).await;
     }
 
     // One after the other.
@@ -621,13 +624,13 @@ async fn one_answer_is_enough_for_all_names_that_are_taken() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_file_on_this_computer_is_replaced_only_if_the_user_says_so() {
-    let setup = start(Platform::Desktop).await;
+    let setup = start().await;
     let to = setup.folder.path().join("to");
     std::fs::create_dir(&to).expect("makes");
     let there = to.join("notes.txt");
     std::fs::write(&there, "mine").expect("writes");
-    let accounts = setup.ready.hub.accounts().await.expect("lists");
-    let _ = setup.ready.transfers.start(Job::Download {
+    let accounts = setup.drive.hub.accounts().await.expect("lists");
+    let _ = setup.drive.transfers.start(Job::Download {
         account: accounts[0].id.clone(),
         item: item("notes.txt", Kind::File),
         version: None,
@@ -637,11 +640,11 @@ async fn a_file_on_this_computer_is_replaced_only_if_the_user_says_so() {
         then_trash: true,
     });
     let page = Page::open(&setup.link, Scheme::Dark).await;
-    page.click("button", "Transfers").await;
-    page.see("button", "Keep both").await;
+    page.click("button", "Transfers 1").await;
+    page.see("button", "Keep both notes.txt").await;
     look(&page, "taken-here").await;
     assert_eq!(std::fs::read_to_string(&there).expect("reads"), "mine");
-    page.click("button", "Replace").await;
+    page.click("button", "Replace notes.txt").await;
     page.read("Done").await;
     let now = std::fs::read_to_string(&there).expect("reads");
     assert!(now.starts_with("A line of text"), "{now}");
@@ -649,12 +652,12 @@ async fn a_file_on_this_computer_is_replaced_only_if_the_user_says_so() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_batch_is_stopped() {
-    let setup = start(Platform::Web).await;
+    let setup = start().await;
     let (page, _) = with_files(&setup).await;
     // One that never ends, and one more.
     page.click("button", TWO).await;
-    page.click_with("Control", "link", LONG).await;
-    page.click_with("Control", "link", "q").await;
+    page.click_with("Control", "button", LONG).await;
+    page.click_with("Control", "button", "q").await;
     page.press("Control+x").await;
     let name = format!("{ONE} {}", Service::ALL[0].name());
     page.click("button", &name).await;

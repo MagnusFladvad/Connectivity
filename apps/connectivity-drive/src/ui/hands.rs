@@ -7,6 +7,7 @@ use accounts_client::AccountId;
 use app_ui::desktop::files;
 use dioxus::html::HasFileData;
 use dioxus::prelude::*;
+use dioxus_desktop::DesktopContext;
 
 use super::dialogs::Target;
 use super::load::settle;
@@ -197,6 +198,12 @@ fn take_out(shared: Shared, items: &[Here], folder: &Path, moves: bool) {
     start(shared, &drive, jobs.collect(), place);
 }
 
+/// Whether the page is in its window. Tests show it in a browser, where nothing
+/// goes to other programs.
+fn is_in_window() -> bool {
+    try_consume_context::<DesktopContext>().is_some()
+}
+
 /// Gives items places for other programs.
 fn hand_out(drive: &Drive, items: &[Here], moves: bool) -> Result<Vec<PathBuf>, Problem> {
     let mut places = Vec::new();
@@ -233,7 +240,7 @@ pub(super) fn drag(mut shared: Shared, event: &DragEvent, here: &Here) {
     let held = serde_json::json!({ "keys": keys, "what": names(&items) });
     document::eval(&format!("window.driveHeld = {held};"));
     let drive = shared.hub.peek().clone();
-    let Some(drive) = drive else {
+    let Some(drive) = drive.filter(|_| is_in_window()) else {
         return;
     };
     let places = hand_out(&drive, &items, true).unwrap_or_else(|problem| {
@@ -348,7 +355,7 @@ fn hold(mut shared: Shared, items: Vec<Here>, moves: bool) {
     shared.hush();
     shared.say(text);
     let drive = shared.hub.peek().clone();
-    let Some(drive) = drive else {
+    let Some(drive) = drive.filter(|_| is_in_window()) else {
         return;
     };
     match hand_out(&drive, &clip.items, moves) {

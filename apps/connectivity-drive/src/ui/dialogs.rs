@@ -513,7 +513,7 @@ fn Taken(id: u64) -> Element {
                 p { class: "quiet", "\"New version\" replaces the content of the file that is there, and keeps the old content as an older version." }
             }
             if others > 0 {
-                label { class: "tick",
+                label { class: "check",
                     input {
                         r#type: "checkbox",
                         checked: for_all(),

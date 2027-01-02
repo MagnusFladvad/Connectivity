@@ -19,6 +19,7 @@ async-trait.workspace = true
 base64.workspace = true
 chrono.workspace = true
 dioxus = { workspace = true, features = ["document"] }
+dioxus-desktop.workspace = true
 fuser.workspace = true
 futures-util.workspace = true
 nix = { workspace = true, features = ["feature", "fs", "signal"] }

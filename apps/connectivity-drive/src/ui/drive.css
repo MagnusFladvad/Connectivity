@@ -1,97 +1,130 @@
 /* What only Drive has. The rest is app-ui's theme. */
-.bar > nav { flex: 1 1 12rem; min-width: 0; }
+.title > nav { flex: 1 1 12rem; }
 .crumbs { display: flex; flex-wrap: wrap; align-items: center; }
-.crumbs li { display: flex; align-items: center; min-width: 0; }
+.crumbs li { display: flex; align-items: center; }
 .crumbs li:not(:last-child)::after { content: "/"; color: var(--quiet); }
-.crumbs button { border: 0; background: none; min-width: 1.75rem; min-height: 1.75rem; padding: 0 .35rem; border-radius: 4px; text-align: start; overflow-wrap: anywhere; color: var(--accent); text-decoration: underline; }
-.crumbs [aria-current] { padding: 0 .35rem; font-weight: 600; overflow-wrap: anywhere; }
-.bar { position: sticky; top: 0; z-index: 2; background: var(--page); }
-.bar .choices { display: flex; gap: .3rem; }
-.button[aria-pressed="true"] { background: var(--chosen); border: 2px solid var(--accent); }
-.group { padding: .9rem 1rem .3rem; font-size: 1rem; }
+.crumbs button { border: 0; background: none; min-width: 1.75rem; min-height: 1.9rem; padding: .2rem .35rem; text-align: start; text-decoration: underline; overflow-wrap: anywhere; }
+.crumbs li:first-child button { padding-left: 0; }
+.crumbs li:not(:first-child) h2 { padding-left: .35rem; }
+.title > .push { white-space: nowrap; }
+.tools { display: flex; flex-wrap: wrap; align-items: center; }
+.tools .button { white-space: nowrap; }
 
-/* A list. Its columns are the same in the row of names and in each item. */
-.item, .columns { display: grid; grid-template-columns: 1.5rem 1.25rem minmax(0, 1fr) 6rem 5.5rem 2.4rem; align-items: center; gap: .8rem; padding: .2rem 1rem; border-bottom: 1px solid var(--line); }
-.item { min-height: 3rem; cursor: pointer; }
-.item.with-account, .columns.with-account { grid-template-columns: 1.5rem 1.25rem minmax(0, 1.3fr) minmax(0, 1fr) 6rem 5.5rem 2.4rem; }
-.item.computer { grid-template-columns: 1.5rem 1.25rem minmax(0, 1fr) 2.4rem; }
-.item:hover { background: var(--side); }
-.item[data-ticked], .tile[data-ticked] { background: var(--chosen); }
-.item > .icon, .account > .icon { color: var(--quiet); }
-.item > .wide { grid-column: span 2; }
-.item > .button, .tile > .button { width: 2.4rem; padding: 0; }
-.item > .button .icon, .tile > .button .icon { stroke-width: 3; }
+/* A list. Its columns are as wide in the row of names as in each item. */
+.file, .columns { display: flex; align-items: center; gap: .9rem; padding: .2rem .7rem .2rem 1.2rem; border-bottom: 1px solid var(--line); }
+.file { min-height: 3.7rem; cursor: pointer; }
+.file:hover { background: var(--hover); }
+:is(.file, .tile)[data-ticked] { background: var(--tint); }
+.file > .icon { color: var(--quiet); }
+.file > .button, .of-dots { flex: 0 0 2.5rem; padding: 0; }
+:is(.file, .tile) > .button .icon { stroke-width: 3; }
+.tickless { flex: 0 0 1.5rem; }
+.file > .name, .columns > .grow { flex: 1; }
+.name > button { display: block; max-width: 100%; min-width: 1.75rem; min-height: 1.75rem; padding: .15rem 0 .1rem; border: 0; background: none; font-weight: 600; text-align: start; overflow-wrap: anywhere; }
+.name > button:hover { text-decoration: underline; }
+/* Under each name: where it is, and what else is to know. */
+.sub { display: flex; flex-wrap: wrap; align-items: center; gap: .05rem 1rem; color: var(--quiet); font-size: .92rem; line-height: 1.35; overflow-wrap: anywhere; }
+.sub .status { gap: .35rem; font-size: inherit; }
+.sub .status .icon { width: 1.05rem; height: 1.05rem; }
+.sub .status:not(.quiet, .failed), .sub .badge { color: var(--text); }
+.sub .button { min-width: 1.6rem; min-height: 1.6rem; padding: 0; margin-left: -.6rem; color: var(--text); }
 .near { display: none; }
-.name { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .6rem; min-width: 0; }
-.name > button, .name > a { border: 0; background: none; color: var(--text); padding: .3rem 0; min-width: 1.75rem; min-height: 1.75rem; font-weight: 600; text-align: start; text-decoration: none; overflow-wrap: anywhere; }
-.name > :hover:is(button, a) { text-decoration: underline; }
-.name > .quiet { flex-basis: 100%; min-width: 0; overflow-wrap: anywhere; }
-.far { overflow-wrap: anywhere; }
-.columns { min-height: 2.4rem; color: var(--quiet); font-size: .9rem; }
-.columns button { border: 0; background: none; padding: .2rem 0; min-height: 1.75rem; text-align: start; }
-.columns button[aria-pressed="true"] { font-weight: 700; color: var(--text); }
-.local { display: flex; align-items: center; gap: .4rem; font-size: .9rem; }
-.local > .icon { color: var(--accent); }
-.local > .button { min-height: 1.9rem; width: 1.9rem; padding: 0; flex: none; }
-.ring { transform: rotate(-90deg); fill: none; stroke-width: 4; }
-.ring circle { stroke: var(--line); }
-.ring circle + circle { stroke: var(--accent); }
+.of-account { flex: 0 1 12rem; }
+.of-changed { flex: 0 0 5.4rem; }
+.of-size { flex: 0 0 4.9rem; }
+.file > :is(.of-changed, .of-size) { color: var(--quiet); font-size: .92rem; }
+.columns { min-height: 2.5rem; color: var(--quiet); font-size: .92rem; }
+.columns button { border: 0; background: none; padding: .2rem 0; min-height: 1.9rem; text-align: start; }
+.columns [aria-pressed="true"] { font-weight: 700; color: var(--text); }
 
-/* The accounts, as folders. */
-.account { display: grid; grid-template-columns: 1.25rem minmax(0, 1fr) auto; align-items: center; gap: .8rem; width: 100%; min-height: 3.8rem; padding: .4rem 1rem; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: start; }
-.account:hover { background: var(--side); }
-.account strong { display: block; overflow-wrap: anywhere; }
-
-.tiles { grid-template-columns: repeat(auto-fill, minmax(min(100%, 10.5rem), 1fr)); gap: .8rem; padding: 1rem; }
-.tile { position: relative; padding: 0; gap: 0; justify-items: stretch; border-color: var(--line); cursor: pointer; }
-.tile:hover { background: var(--side); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 10.5rem), 1fr)); gap: .7rem; padding: 1rem 1.2rem; }
+.tile { position: relative; border: 1px solid var(--line); border-radius: 3px; cursor: pointer; }
+.tile:hover { background: var(--hover); }
 .tile > input { position: absolute; left: .5rem; top: .5rem; }
-.tile > .button { position: absolute; right: .2rem; top: .2rem; background: var(--page); }
-.tile > .name { padding: .3rem .7rem .5rem; }
-.tile .picture { height: 7rem; display: grid; place-items: center; overflow: hidden; border-radius: 7px 7px 0 0; color: var(--quiet); }
-.tile .picture > .icon { width: 2.6rem; height: 2.6rem; }
-.tile .picture > .local { flex-wrap: wrap; justify-content: center; padding: 2.4rem .5rem 0; color: var(--text); }
-.tile img { width: 100%; height: 100%; object-fit: contain; }
+.tile > .button { position: absolute; right: .1rem; top: .1rem; padding: 0; }
+.tile > .name { padding: .2rem .7rem .6rem; }
+.tile .sub { flex-direction: column; align-items: flex-start; gap: .15rem; }
+.tile .sub:has(> .button) { flex-direction: row; }
+.picture { height: 6.5rem; display: grid; place-items: center; overflow: hidden; color: var(--quiet); }
+.picture > .icon { width: 2.4rem; height: 2.4rem; stroke-width: 1.3; }
+.picture img { width: 100%; height: 100%; object-fit: contain; }
 
 /* The menu of an item, beside its button or the pointer. */
-.menu.at > ul { position: fixed; top: 0; left: 0; right: auto; width: 14rem; min-width: 0; max-height: calc(100vh - 16px); overflow: auto; box-shadow: 0 8px 28px rgb(0 0 0 / 25%); }
+.menu.at > ul { position: fixed; top: 0; left: 0; right: auto; max-height: calc(100vh - 16px); overflow: auto; }
+.line-between { margin: .35rem .7rem; border-top: 1px solid var(--line); }
 
-.notice { position: fixed; z-index: 12; left: 50%; bottom: 1.2rem; transform: translateX(-50%); display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; width: max-content; max-width: calc(100vw - 24px); padding: .5rem .6rem .5rem 1rem; border-radius: 8px; background: var(--text); color: var(--page); pointer-events: none; }
+/* Transfers, and the storage of each account. */
+.transfer { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .3rem 1rem; align-items: start; padding: .8rem 1.2rem; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.transfer h3 { font-size: 1rem; }
+.transfer > :is(progress, .buttons, p) { grid-column: 1 / -1; }
+.transfer > .buttons { margin-top: .3rem; }
+.why { color: var(--danger); }
+.storage { display: grid; grid-template-columns: auto minmax(0, 1fr) 9rem minmax(7rem, auto); align-items: center; gap: .3rem .9rem; min-height: 3.1rem; padding: .35rem 1.2rem; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.storage > span > .quiet { display: block; }
+.storage > p { grid-column: 3 / -1; }
+
+/* A message about what can be undone has a button. It lets the pointer through
+   to what is under it, except there. */
+.offer { pointer-events: none; }
+.offer button { pointer-events: auto; flex: none; min-height: 2.1rem; padding: 0 .7rem; border: 1px solid currentColor; border-radius: 3px; background: none; font-weight: 600; }
+.offer :focus-visible { outline-color: currentColor; }
 /* A question has its buttons at the bottom. */
-.notice.above { top: .6rem; bottom: auto; }
-.notice:empty { visibility: hidden; padding: 0; }
-.notice span { min-width: 0; overflow-wrap: anywhere; }
-.notice button { pointer-events: auto; min-height: 2.1rem; padding: 0 .7rem; border: 1px solid currentColor; border-radius: 6px; background: none; font-weight: 600; }
-.notice :focus-visible { outline-color: currentColor; }
-.facts > div { display: grid; padding: .5rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
-.facts dt { color: var(--quiet); font-size: .9rem; }
-.folders { border: 1px solid var(--edge); border-radius: 6px; max-height: 16rem; overflow: auto; min-height: 5rem; }
-.folders button { display: flex; align-items: center; gap: .6rem; width: 100%; min-height: 2.2rem; padding: .3rem .7rem; border: 0; background: none; text-align: start; overflow-wrap: anywhere; }
-.folders button:hover { background: var(--chosen); }
+.app[inert] ~ .message { top: .6rem; bottom: auto; }
+
+.dialog .section { display: flex; flex-direction: column; gap: .7rem; }
+.dialog .section > h3 { padding: 0; border: 0; color: var(--text); font-size: 1.05rem; }
+.dialog .section > * { padding-inline: 0; }
+.dialog .section > :is(p, .buttons, .field) { padding-block: 0; }
+.dialog > .notice { padding-right: 0; border: 0; }
+.folders { border: 1px solid var(--edge); border-radius: 3px; max-height: 16rem; overflow: auto; min-height: 5rem; }
+.folders button { display: flex; align-items: center; gap: .6rem; width: 100%; min-height: 2.35rem; padding: .3rem .7rem; border: 0; background: none; text-align: start; overflow-wrap: anywhere; }
+.folders button:hover { background: var(--tint); }
+.folders button:focus-visible { outline-offset: -3px; }
 .folders p { padding: .6rem .8rem; }
-.side .last { margin-top: .8rem; padding-top: .4rem; border-top: 1px solid var(--line); }
-/* Around the whole app, which needs a height to fill. */
-.drop-zone { height: 100%; }
-.drop-here { display: none; position: fixed; inset: 0; z-index: 14; place-items: center; padding: 1rem; background: color-mix(in srgb, var(--page) 60%, transparent); text-align: center; overflow-wrap: anywhere; pointer-events: none; }
-.drop-here > div { max-width: 100%; padding: 1.2rem 1.6rem; border: 3px dashed var(--accent); border-radius: 10px; background: var(--page); font-size: 1.2rem; }
-.drop-here small { display: block; margin-top: .3rem; font-size: 1rem; }
-[data-dropping] .drop-here { display: grid; }
-/* Over a folder, that is marked instead of the whole window. */
-[data-dropping-on] .drop-here { place-items: end center; background: none; }
-.to { outline: 3px solid var(--accent); outline-offset: -3px; background: var(--chosen); }
-.item, .tile, .columns { -webkit-user-select: none; user-select: none; }
-[data-cut] > :is(.icon, .picture, .name) { opacity: .7; }
-.tick { display: flex; align-items: center; gap: .6rem; min-height: 1.75rem; }
 .chosen li { overflow-wrap: anywhere; }
 .choose { position: relative; display: grid; }
 .choose input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .choose input:focus-visible + label { outline: 3px solid var(--accent); outline-offset: 2px; }
-.link { overflow-wrap: anywhere; }
-@media (max-width: 60rem) {
-  .item, .item.with-account, .item.computer, .columns, .columns.with-account { grid-template-columns: 1.5rem 1.25rem minmax(0, 1fr) 2.4rem; }
-  .far { display: none; }
-  .columns { grid-template-columns: 1.5rem 1.25rem minmax(0, 1fr); }
-  .near { display: block; }
-  .account { grid-template-columns: 1.25rem minmax(0, 1fr); gap: 0 .8rem; }
-  .account > :last-child { grid-column: 2; }
+
+/* Around the whole app, which needs a height to fill. */
+.drop-zone { height: 100%; }
+.drop-here { display: none; position: fixed; inset: 0; z-index: 14; place-items: center; padding: 1rem; background: color-mix(in srgb, var(--page) 80%, transparent); text-align: center; overflow-wrap: anywhere; pointer-events: none; }
+.drop-here > div { max-width: 100%; padding: 1.5rem 2rem; border: 2px dashed var(--accent); border-radius: 4px; background: var(--page); }
+.drop-here small { display: block; margin-top: .4rem; font-size: 1rem; }
+[data-dropping] .drop-here { display: grid; }
+/* Over a folder, that is marked instead of the whole window. */
+[data-dropping-on] .drop-here { place-items: end center; background: none; }
+.to { outline: 3px dashed var(--accent); outline-offset: -3px; }
+.file, .tile, .columns { -webkit-user-select: none; user-select: none; }
+[data-cut] > :is(.icon, .picture, .name) { opacity: .7; }
+
+/* Less room: first the words of the tools go, then column after column. */
+@container body (max-width: 54rem) {
+  .tools .button { min-width: 2.5rem; padding: 0; gap: 0; }
+  /* Out of sight, but still the button's name. */
+  .tools .button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .tools a.button { font-size: 0; }
+  .tools a.button .icon { font-size: 1rem; }
+}
+@container body (max-width: 50rem) {
+  .of-account { display: none; }
+  .near { display: inline; }
+}
+@container body (max-width: 29rem) {
+  .of-size { display: none; }
+  .storage { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .storage > progress { grid-area: 2 / 2 / auto / -1; }
+  .storage > p { grid-column: 2 / -1; }
+}
+@container body (max-width: 27rem) {
+  .of-changed { display: none; }
+}
+@container app (max-width: 33rem) {
+  .file, .columns { padding-inline: .9rem .4rem; gap: .7rem; }
+  .transfer, .tiles, .storage { padding-inline: .9rem; }
+  .title > nav { flex-basis: 100%; }
+}
+/* The whole hint of the search stays readable. */
+@container app (max-width: 23rem) {
+  .top .search .input { padding-right: .3rem; font-size: .9rem; }
 }

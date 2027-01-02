@@ -1172,6 +1172,7 @@ dependencies = [
  "chrono",
  "connectivity",
  "dioxus",
+ "dioxus-desktop",
  "fuser",
  "futures-util",
  "nix",
