@@ -40,6 +40,8 @@ impl Secret {
         match way {
             Way::ServicePage => self.session.as_ref(),
             Way::Password => self.password_session.as_ref(),
+            // A browser's login is not kept yet.
+            Way::Browser => None,
         }
     }
 
@@ -48,6 +50,7 @@ impl Secret {
         match way {
             Way::ServicePage => self.session = session,
             Way::Password => self.password_session = session,
+            Way::Browser => {}
         }
     }
 }

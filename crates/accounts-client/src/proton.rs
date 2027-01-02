@@ -16,7 +16,8 @@ use crate::{AccountId, Accounts, Failure, Way};
 #[must_use]
 pub fn proton_client(way: Way, base_url: &str) -> ApiClientConfig {
     match way {
-        Way::ServicePage => ApiClientConfig::new(base_url),
+        // No Proton account has a browser's login.
+        Way::ServicePage | Way::Browser => ApiClientConfig::new(base_url),
         Way::Password => ApiClientConfig::for_password(base_url),
     }
 }

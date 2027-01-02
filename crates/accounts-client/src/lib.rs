@@ -29,7 +29,8 @@ mod proton;
 pub use client::{Accounts, Watcher};
 pub use paths::socket_path;
 pub use protocol::{
-    AccountId, AccountInfo, App, Ask, Failure, Profile, ProtonCredentials, Request, Service,
-    SignIn, SignInState, Tokens, Typed, Way, names, read_line, write_line,
+    AccountId, AccountInfo, App, Ask, BrowserLogin, Failure, LoginState, Profile,
+    ProtonCredentials, Request, Service, SignIn, SignInState, Tokens, Typed, Way, names, read_line,
+    write_line,
 };
 pub use proton::proton_client;

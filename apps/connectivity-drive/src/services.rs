@@ -26,6 +26,9 @@ impl Drives {
             folder,
             naming: Mutex::default(),
         }
+        Service::ICloud => Err(Problem::Other(
+            "Drive can't use iCloud accounts yet.".to_owned(),
+        )),
     }
 
     /// Names this install to the service, so that uploads it left behind can
@@ -75,6 +78,7 @@ pub(crate) fn index_of(file: &str) -> Option<&str> {
 pub(crate) fn website(service: Service) -> &'static str {
     match service {
         Service::Proton => proton::WEBSITE,
+        Service::ICloud => Service::ICloud.website(),
     }
 }
 
@@ -91,6 +95,7 @@ pub(crate) enum Feature {
 pub(crate) fn has(service: Service, feature: Feature) -> bool {
     match service {
         Service::Proton => matches!(feature, Feature::Computers | Feature::Versions),
+        Service::ICloud => false,
     }
 }
 
