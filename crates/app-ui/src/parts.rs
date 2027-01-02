@@ -359,11 +359,14 @@ pub fn Switch(
     let name = full_name(&label, about.as_deref());
     rsx! {
         div { class: "line",
-            if let Some(icon) = icon {
-                Picture { icon }
-            }
             div { class: "what",
-                span { "{label}" }
+                // The picture is part of the name, so that it takes no column.
+                span {
+                    if let Some(icon) = icon {
+                        Picture { icon }
+                    }
+                    "{label}"
+                }
                 if let Some(hint) = &hint {
                     p { class: "hint", "{hint}" }
                 }

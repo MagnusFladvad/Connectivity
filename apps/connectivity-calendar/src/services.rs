@@ -29,6 +29,9 @@ impl Open for Calendars {
                 let (api, keys) = accounts.proton(&account.id).await?;
                 Ok(Arc::new(Proton::new(api, keys, account.email.clone())))
             }
+            Service::ICloud => Err(Problem::other(
+                "Calendar can't use iCloud accounts yet.".to_owned(),
+            )),
         }
     }
 }
