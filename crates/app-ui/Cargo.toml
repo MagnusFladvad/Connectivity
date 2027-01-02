@@ -30,6 +30,7 @@ tracing-subscriber.workspace = true
 zbus = { workspace = true, features = ["service"] }
 
 [dev-dependencies]
+app-testkit.workspace = true
 dioxus-ssr.workspace = true
 reqwest.workspace = true
 tempfile.workspace = true

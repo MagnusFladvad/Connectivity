@@ -165,7 +165,7 @@ button { cursor: pointer; }
 textarea.input { min-height: 5rem; resize: vertical; }
 .input::placeholder { color: var(--quiet); opacity: 1; }
 select.input {
-  appearance: none; padding-right: 2.2rem; text-overflow: ellipsis;
+  appearance: none; padding-right: 2.2rem; text-overflow: ellipsis; overflow: hidden;
   background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(-45deg, transparent 50%, currentColor 50%);
   background-position: right 1.2rem center, right .85rem center; background-size: .4rem .4rem; background-repeat: no-repeat;
 }

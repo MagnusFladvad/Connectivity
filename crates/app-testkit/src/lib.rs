@@ -13,6 +13,7 @@ mod assistant;
 pub mod coverage;
 mod desk;
 mod show;
+mod wayland;
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -48,6 +49,7 @@ use tokio::process::{Child, Command};
 pub use assistant::{asks, soon};
 pub use desk::Desk;
 pub use show::{Alone, show, window_opens};
+pub use wayland::{SHOWN, on_wayland};
 
 /// Whether something is there but can't be used now.
 fn is_off(node: &AxNode) -> bool {

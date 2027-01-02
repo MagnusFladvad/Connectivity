@@ -12,9 +12,15 @@ use crate::{Platform, Program};
 /// Shows the app in a window until it's closed, then ends the process. Call it
 /// on the main thread, outside any async runtime: the window brings its own.
 pub fn run(program: &Program) -> ! {
-    // The window's ID on Wayland, and its class on X11. The desktop finds the
-    // app's icon and name with it, so it must be that of the desktop entry.
+    // The window's ID. The desktop finds the app's icon and name with it, so it
+    // must be that of the desktop entry.
     glib::set_prgname(Some(program.id));
+    // Wayland only: without it no window is tried another way.
+    gtk::gdk::set_allowed_backends("wayland");
+    if gtk::init().is_err() {
+        eprintln!("{} needs a Wayland desktop.", program.title);
+        std::process::exit(1);
+    }
     let window = WindowBuilder::new()
         .with_title(program.title)
         .with_inner_size(LogicalSize::new(1200.0, 760.0))

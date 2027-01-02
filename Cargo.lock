@@ -270,6 +270,7 @@ version = "0.1.0-alpha"
 dependencies = [
  "accounts-client",
  "app-core",
+ "app-testkit",
  "axum",
  "chrono",
  "dioxus",
