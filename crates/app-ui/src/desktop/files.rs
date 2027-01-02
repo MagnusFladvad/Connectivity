@@ -71,14 +71,6 @@ pub fn is_ctrl_held() -> bool {
     window().is_some() && is_ctrl_down()
 }
 
-/// Whether Ctrl may be pressed at any time of a drag out of the window. On
-/// Wayland a program hears nothing of the keyboard once the pointer is over
-/// another window, so there it must be held before.
-#[must_use]
-pub fn hears_ctrl_outside() -> bool {
-    gtk::gdk::Display::default().is_some_and(|display| display.backend().is_x11())
-}
-
 /// Whether the user lets go with Ctrl held. On Wayland a program may hear of
 /// the keyboard only shortly after a drag, so it is asked for a while.
 pub async fn wants_copy() -> bool {
