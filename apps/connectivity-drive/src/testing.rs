@@ -162,7 +162,7 @@ impl Samples {
 /// The size of every made-up file.
 const SIZE: u64 = 1_234_567;
 
-const NOT_HERE: Problem = Problem::Gone;
+const NOT_HERE: Problem = Problem::GONE;
 
 #[async_trait::async_trait]
 impl DriveService for Samples {
@@ -276,7 +276,7 @@ impl DriveService for Samples {
         mut content: Content,
     ) -> Result<Item, Problem> {
         if name.starts_with("refused") {
-            return Err(Problem::Full);
+            return Err(app_core::Problem::Full.into());
         }
         self.is_free(folder, name).await?;
         let mut bytes = Vec::new();
@@ -404,7 +404,7 @@ impl DriveService for Samples {
         Err(NOT_HERE)
     }
     async fn set_link(&self, id: &ItemId, _: &LinkSettings) -> Result<PublicLink, Problem> {
-        self.sharing(id).await?.link.ok_or(Problem::Gone)
+        self.sharing(id).await?.link.ok_or(Problem::GONE)
     }
     async fn remove_link(&self, _: &ItemId) -> Result<(), Problem> {
         Err(NOT_HERE)

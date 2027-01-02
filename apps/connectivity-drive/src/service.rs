@@ -50,7 +50,7 @@ impl FromStr for ItemId {
             Some((scope, item)) if !scope.is_empty() && !item.is_empty() => {
                 Ok(Self::new(scope, item))
             }
-            _ => Err(Problem::Gone),
+            _ => Err(Problem::GONE),
         }
     }
 }

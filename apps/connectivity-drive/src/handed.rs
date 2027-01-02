@@ -171,7 +171,7 @@ impl Inner {
             return Ok(shown.at.clone());
         }
         let no_fuse = |error: std::io::Error| {
-            Problem::Other(format!(
+            Problem::other(format!(
                 "Files can't be given to other programs. Drive needs the system's FUSE (the \
                  package fuse3) for it. ({error})"
             ))
@@ -387,8 +387,8 @@ impl Inner {
 /// How the system tells it to a program.
 fn failed(problem: &Problem) -> Errno {
     match problem {
-        Problem::Gone => Errno::ENOENT,
-        Problem::Offline(_) => Errno::EHOSTUNREACH,
+        Problem::Common(app_core::Problem::Gone) => Errno::ENOENT,
+        Problem::Common(app_core::Problem::Offline(_)) => Errno::EHOSTUNREACH,
         _ => Errno::EIO,
     }
 }

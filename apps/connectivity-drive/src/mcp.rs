@@ -6,18 +6,16 @@
 
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
-use std::sync::Arc;
 use std::task::{Context, Poll};
 
 use app_mcp::{Kind, Tool, Tools};
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use tokio::io::AsyncWrite;
-use tokio::sync::OnceCell;
 
 use crate::{
-    Each, Hub, IfTaken, Invite, Item, ItemId, Job, LinkSettings, Person, Place, Problem, Role,
-    Status, Transfer, Transfers, View, described,
+    Backend, Drive, Each, Hub, IfTaken, Invite, Item, ItemId, Job, LinkSettings, Person, Place,
+    Problem, Role, Status, Transfer, View, described,
 };
 
 /// The most text an assistant gets from one file.
@@ -28,22 +26,16 @@ const MOST_ITEMS: usize = 500;
 /// The tools of Drive.
 #[derive(Default)]
 pub struct DriveTools {
-    hub: OnceCell<Arc<Hub>>,
+    backend: Backend,
 }
 
 impl DriveTools {
-    /// Tools for this hub. The default ones connect when first used.
+    /// Tools for these accounts. The default ones connect when first used.
     #[must_use]
-    pub fn new(hub: Arc<Hub>) -> Self {
+    pub fn new(drive: Drive) -> Self {
         Self {
-            hub: OnceCell::new_with(Some(hub)),
+            backend: Backend::with(drive),
         }
-    }
-
-    async fn hub(&self) -> Result<&Arc<Hub>, Problem> {
-        self.hub
-            .get_or_try_init(async || Ok(Arc::new(Hub::connect().await?)))
-            .await
     }
 }
 
@@ -308,14 +300,14 @@ fn lasting() -> Vec<Tool> {
 /// A required argument. The server has checked that it's there.
 fn argument<T: serde::de::DeserializeOwned>(arguments: &Value, name: &str) -> Result<T, Problem> {
     serde_json::from_value(arguments[name].clone())
-        .map_err(|error| Problem::Other(format!("{name}: {error}")))
+        .map_err(|error| Problem::other(format!("{name}: {error}")))
 }
 
 fn role_argument(arguments: &Value) -> Result<Role, Problem> {
     match arguments["role"].as_str() {
         Some("view") => Ok(Role::View),
         Some("edit") => Ok(Role::Edit),
-        _ => Err(Problem::Other("role: must be view or edit".to_owned())),
+        _ => Err(Problem::other("role: must be view or edit".to_owned())),
     }
 }
 
@@ -325,13 +317,13 @@ fn if_taken_argument(arguments: &Value) -> Result<IfTaken, Problem> {
         Some("keep_both") => Ok(IfTaken::KeepBoth),
         Some("new_version") => Ok(IfTaken::Replace),
         Some("skip") => Ok(IfTaken::Skip),
-        Some(other) => Err(Problem::Other(format!("if_taken: no choice {other}"))),
+        Some(other) => Err(Problem::other(format!("if_taken: no choice {other}"))),
     }
 }
 
 /// The end of a day in the user's time zone.
 pub fn end_of_day(day: &str) -> Result<i64, Problem> {
-    let wrong = || Problem::Other(format!("{day} is not a day such as 2026-12-31."));
+    let wrong = || Problem::other(format!("{day} is not a day such as 2026-12-31."));
     let day = chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").map_err(|_| wrong())?;
     let end = day.and_hms_opt(23, 59, 59).ok_or_else(wrong)?;
     let end = end.and_local_timezone(chrono::Local).latest();
@@ -343,7 +335,7 @@ pub fn person(people: Vec<Person>, email: &str) -> Result<Person, Problem> {
     people
         .into_iter()
         .find(|person| person.email.eq_ignore_ascii_case(email))
-        .ok_or_else(|| Problem::Other(format!("It is not shared with {email}.")))
+        .ok_or_else(|| Problem::other(format!("It is not shared with {email}.")))
 }
 
 /// Keeps what is written, up to a limit.
@@ -372,20 +364,20 @@ impl AsyncWrite for Limited {
 }
 
 async fn read_text(place: &Place) -> Result<Value, Problem> {
-    let too_large = || Problem::Other("The file is larger than 1 MB. Download it.".to_owned());
+    let too_large = || Problem::other("The file is larger than 1 MB. Download it.".to_owned());
     if place.item.size.is_some_and(|size| size > MOST_TEXT as u64) {
         return Err(too_large());
     }
     let mut out = Limited(Vec::new());
     place.files.download(&place.item.id, None, &mut out).await?;
     let text = String::from_utf8(out.0)
-        .map_err(|_| Problem::Other("It is not a text file. Download it.".to_owned()))?;
+        .map_err(|_| Problem::other("It is not a text file. Download it.".to_owned()))?;
     Ok(json!({ "name": place.item.name, "text": text }))
 }
 
 /// Starts a transfer and waits for it.
-async fn transfer(hub: &Arc<Hub>, job: Job) -> Result<Transfer, Problem> {
-    let transfers = Transfers::new(Arc::clone(hub));
+async fn transfer(drive: &Drive, job: Job) -> Result<Transfer, Problem> {
+    let transfers = &drive.transfers;
     let id = transfers.start(job);
     let over = transfers.wait(id).await.ok_or(Problem::Cancelled)?;
     match over.status {
@@ -400,7 +392,7 @@ fn local(arguments: &Value, name: &str) -> Result<PathBuf, Problem> {
     if path.is_absolute() {
         Ok(path)
     } else {
-        Err(Problem::Other(format!("{name}: must be a full path")))
+        Err(Problem::other(format!("{name}: must be a full path")))
     }
 }
 
@@ -453,7 +445,7 @@ async fn move_items(hub: &Hub, arguments: &Value) -> Result<Value, Problem> {
     for one in &named {
         let place = hub.place(one).await?;
         if place.account.id != folder.account.id {
-            return Err(Problem::Other(format!(
+            return Err(Problem::other(format!(
                 "{} is in another account. Copy it, then trash it.",
                 place.item.name
             )));
@@ -477,7 +469,8 @@ fn shortened(mut answer: Value) -> Value {
 
 impl DriveTools {
     async fn run(&self, tool: &str, arguments: &Value) -> Result<Value, Problem> {
-        let hub = self.hub().await?;
+        let drive = self.backend.hub().await?;
+        let hub = &*drive.hub;
         let view = async |view: View| Ok(shortened(described::together(&hub.view(&view).await?)));
         match tool {
             "list_accounts" => {
@@ -504,7 +497,7 @@ impl DriveTools {
                 let all: Vec<Value> = all.into_iter().map(|(_, one)| one).collect();
                 Ok(json!({ "accounts": all }))
             }
-            "download" | "upload" | "copy" => transfer_tool(hub, tool, arguments).await,
+            "download" | "upload" | "copy" => transfer_tool(&drive, tool, arguments).await,
             "trash" => act(hub, arguments, Action::Trash).await,
             "restore" => act(hub, arguments, Action::Restore).await,
             "delete_forever" => act(hub, arguments, Action::Delete).await,
@@ -531,13 +524,14 @@ pub fn in_order(items: &mut [Item]) {
     items.sort_by_key(|item| (!item.is_folder(), item.name.to_lowercase()));
 }
 
-async fn transfer_tool(hub: &Arc<Hub>, tool: &str, arguments: &Value) -> Result<Value, Problem> {
+async fn transfer_tool(drive: &Drive, tool: &str, arguments: &Value) -> Result<Value, Problem> {
+    let hub = &drive.hub;
     let job = match tool {
         "download" => {
             let place = hub.place(&argument::<String>(arguments, "item")?).await?;
             let to = local(arguments, "to")?;
             if !Path::new(&to).is_dir() {
-                return Err(Problem::Local(format!("{} is not a folder", to.display())));
+                return Err(Problem::local(format!("{} is not a folder", to.display())));
             }
             Job::Download {
                 account: place.account.id,
@@ -572,7 +566,7 @@ async fn transfer_tool(hub: &Arc<Hub>, tool: &str, arguments: &Value) -> Result<
             }
         }
     };
-    let over = transfer(hub, job).await?;
+    let over = transfer(drive, job).await?;
     Ok(json!({ "done": true, "saved_as": over.result, "note": over.note }))
 }
 
@@ -625,8 +619,8 @@ pub fn computer(computers: Vec<crate::Computer>, name: &str) -> Result<String, P
         .filter(|computer| computer.name == name);
     match (fitting.next(), fitting.next()) {
         (Some(computer), None) => Ok(computer.id),
-        (None, _) => Err(Problem::Other(format!("There is no computer {name}."))),
-        _ => Err(Problem::Other(format!(
+        (None, _) => Err(Problem::other(format!("There is no computer {name}."))),
+        _ => Err(Problem::other(format!(
             "Several computers are called {name}."
         ))),
     }
@@ -694,7 +688,7 @@ async fn item_tool(place: &Place, tool: &str, arguments: &Value) -> Result<Value
         "remove_link" => files.remove_link(id).await?,
         "stop_sharing" => files.stop_sharing(id).await?,
         "leave_shared" => files.leave(id).await?,
-        other => return Err(Problem::Other(format!("There is no tool {other}."))),
+        other => return Err(Problem::other(format!("There is no tool {other}."))),
     }
     Ok(json!({ "done": true }))
 }

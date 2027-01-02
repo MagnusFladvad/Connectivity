@@ -65,7 +65,7 @@ impl Proton {
         }
         let listed = self.mine.shared_with_me().await?;
         let shared = listed.iter().find(|item| item.share_id.as_str() == scope);
-        self.open_shared(shared.ok_or(Problem::Gone)?).await
+        self.open_shared(shared.ok_or(Problem::GONE)?).await
     }
 
     fn opened(&self, scope: &str) -> Option<Arc<Drive>> {
@@ -91,7 +91,7 @@ impl Proton {
         if let Some((_, error)) = listing.undecryptable.pop() {
             return Err(error.into());
         }
-        let node = listing.nodes.pop().ok_or(Problem::Gone)?;
+        let node = listing.nodes.pop().ok_or(Problem::GONE)?;
         Ok((drive, node))
     }
 
@@ -356,7 +356,7 @@ impl DriveService for Proton {
     async fn move_to(&self, ids: &[ItemId], folder: &ItemId) -> Result<Each, Problem> {
         let drive = self.drive(&folder.scope).await?;
         if ids.iter().any(|id| id.scope != folder.scope) {
-            return Err(Problem::Other(
+            return Err(Problem::other(
                 "It can't be moved between your files and shared files. Copy it instead."
                     .to_owned(),
             ));
@@ -365,7 +365,7 @@ impl DriveService for Proton {
         let mut path = self.above(folder).await?;
         path.push(self.item(folder).await?);
         if path.iter().any(|above| ids.contains(&above.id)) {
-            return Err(Problem::Other(
+            return Err(Problem::other(
                 "A folder can't be moved into itself.".to_owned(),
             ));
         }
@@ -449,7 +449,7 @@ impl DriveService for Proton {
             let wanted = versions
                 .into_iter()
                 .find(|v| v.revision.id.as_str() == version);
-            node.revision = Some(wanted.ok_or(Problem::Gone)?.revision);
+            node.revision = Some(wanted.ok_or(Problem::GONE)?.revision);
         }
         let mut out = out;
         let written = drive.download(&node, &mut out).await?;
@@ -505,13 +505,13 @@ impl DriveService for Proton {
     async fn rename_computer(&self, id: &str, name: &str) -> Result<(), Problem> {
         let name = checked_name(name)?;
         let listed = self.mine.computers().await?;
-        let computer = listed.iter().find(|c| c.id == id).ok_or(Problem::Gone)?;
+        let computer = listed.iter().find(|c| c.id == id).ok_or(Problem::GONE)?;
         Ok(self.mine.rename_computer(computer, name).await?)
     }
 
     async fn remove_computer(&self, id: &str) -> Result<(), Problem> {
         let listed = self.mine.computers().await?;
-        let computer = listed.iter().find(|c| c.id == id).ok_or(Problem::Gone)?;
+        let computer = listed.iter().find(|c| c.id == id).ok_or(Problem::GONE)?;
         self.mine.remove_computer(computer).await?;
         self.index.outdate();
         Ok(())
@@ -532,7 +532,11 @@ impl DriveService for Proton {
                     listed.push(item(drive.root().clone(), shared.share_id.as_str()));
                 }
                 // Nothing else will open either.
-                Err(problem @ (Problem::Offline(_) | Problem::Account(_))) => return Err(problem),
+                Err(
+                    problem @ Problem::Common(
+                        app_core::Problem::Offline(_) | app_core::Problem::Account(_),
+                    ),
+                ) => return Err(problem),
                 Err(problem) => tracing::warn!(%problem, "can't open a shared item"),
             }
         }
@@ -629,7 +633,7 @@ impl DriveService for Proton {
 
     async fn leave(&self, id: &ItemId) -> Result<(), Problem> {
         if id.scope == MINE {
-            return Err(Problem::Gone);
+            return Err(Problem::GONE);
         }
         self.drive(&id.scope).await?.leave().await?;
         let mut shared = self.shared.lock().unwrap_or_else(PoisonError::into_inner);

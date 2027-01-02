@@ -2,34 +2,73 @@
 //! of its own that implements [`DriveService`], and a line in each match here.
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
-use accounts_client::{AccountId, Accounts, Service};
+use accounts_client::{AccountInfo, Accounts, Service};
+use app_core::Open;
+use app_core::files::write_private;
+use async_trait::async_trait;
 
 use crate::{DriveService, Problem, Proton, proton};
 
-/// What a service may need to open an account.
-pub(crate) struct Opening<'a> {
-    pub accounts: &'a Accounts,
-    pub account: &'a AccountId,
-    /// Names this install.
-    pub client_uid: &'a str,
-    /// Where it can keep what search uses.
-    pub index: PathBuf,
+/// Opens an account's files.
+pub struct Drives {
+    /// The app's folder: for the name of this install, and for what search
+    /// uses.
+    folder: PathBuf,
+    naming: Mutex<()>,
 }
 
-/// Opens an account's files.
-pub(crate) async fn open(
-    service: Service,
-    with: Opening<'_>,
-) -> Result<Arc<dyn DriveService>, Problem> {
-    match service {
-        Service::Proton => {
-            let (api, keys) = with.accounts.proton(with.account).await?;
-            let files = Proton::open(api, &keys, with.client_uid, Some(with.index)).await?;
-            Ok(Arc::new(files))
+impl Drives {
+    /// One that keeps what it needs in `folder`.
+    pub(crate) fn new(folder: PathBuf) -> Self {
+        Self {
+            folder,
+            naming: Mutex::default(),
         }
     }
+
+    /// Names this install to the service, so that uploads it left behind can
+    /// be told from those of another device.
+    fn client_uid(&self) -> Result<String, Problem> {
+        // One at a time, or two accounts opened at once would make two names.
+        let _alone = self.naming.lock().unwrap_or_else(PoisonError::into_inner);
+        let file = self.folder.join("install-id");
+        if let Ok(known) = std::fs::read_to_string(&file)
+            && !known.trim().is_empty()
+        {
+            return Ok(known.trim().to_owned());
+        }
+        let new = format!("{:032x}", rand::random::<u128>());
+        write_private(&file, new.as_bytes())?;
+        Ok(new)
+    }
+}
+
+#[async_trait]
+impl Open for Drives {
+    type Service = dyn DriveService;
+    type Problem = Problem;
+
+    async fn open(
+        &self,
+        accounts: &Accounts,
+        account: &AccountInfo,
+    ) -> Result<Arc<dyn DriveService>, Problem> {
+        match account.service {
+            Service::Proton => {
+                let (api, keys) = accounts.proton(&account.id).await?;
+                let index = self.folder.join(format!("index-{}.json", account.id));
+                let files = Proton::open(api, &keys, &self.client_uid()?, Some(index)).await?;
+                Ok(Arc::new(files))
+            }
+        }
+    }
+}
+
+/// The account that a file in the app's folder keeps the search index of.
+pub(crate) fn index_of(file: &str) -> Option<&str> {
+    file.strip_prefix("index-")?.strip_suffix(".json")
 }
 
 /// The service's own page for files.

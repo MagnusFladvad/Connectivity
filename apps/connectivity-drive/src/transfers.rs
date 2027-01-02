@@ -712,7 +712,12 @@ pub(crate) type Files = Arc<dyn DriveService>;
 fn stops_all(problem: &Problem) -> bool {
     matches!(
         problem,
-        Problem::Offline(_) | Problem::Account(_) | Problem::Full | Problem::Cancelled
+        Problem::Cancelled
+            | Problem::Common(
+                app_core::Problem::Offline(_)
+                    | app_core::Problem::Account(_)
+                    | app_core::Problem::Full
+            )
     )
 }
 
@@ -730,7 +735,7 @@ impl Work {
                 let looked_at = from.clone();
                 let total = tokio::task::spawn_blocking(move || local_size(&looked_at))
                     .await
-                    .map_err(|error| Problem::Other(error.to_string()))??;
+                    .map_err(|error| Problem::other(error.to_string()))??;
                 self.meter.total.store(total, Ordering::Relaxed);
                 self.upload(&files, &from, &folder, if_taken).await?;
                 if then_delete && self.problems.is_empty() {
@@ -785,7 +790,7 @@ impl Work {
                     let mut path = target.above(&folder).await?;
                     path.push(target.item(&folder).await?);
                     if path.iter().any(|above| above.id == item.id) {
-                        return Err(Problem::Other(
+                        return Err(Problem::other(
                             "A folder can't be moved into itself.".to_owned(),
                         ));
                     }
@@ -835,7 +840,7 @@ impl Work {
                     return Err(Problem::NameTaken { existing: None });
                 }
                 let (name, problem) = &self.problems[0];
-                Err(Problem::Other(format!(
+                Err(Problem::other(format!(
                     "{count} files could not be transferred. The first is {name}: {problem}"
                 )))
             }
@@ -883,7 +888,7 @@ impl Work {
         let name = from
             .file_name()
             .and_then(|name| name.to_str())
-            .ok_or_else(|| Problem::Local("its name can't be read".to_owned()))?
+            .ok_or_else(|| Problem::local("its name can't be read".to_owned()))?
             .to_owned();
         let part = from.to_string_lossy().into_owned();
         let found = tokio::fs::metadata(from).await?;

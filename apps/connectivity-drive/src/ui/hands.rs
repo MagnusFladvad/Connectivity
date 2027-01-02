@@ -5,14 +5,13 @@ use std::path::{Path, PathBuf};
 
 use accounts_client::AccountId;
 use app_ui::desktop::files;
-use app_ui::{Platform, use_platform};
 use dioxus::html::HasFileData;
 use dioxus::prelude::*;
 
 use super::dialogs::Target;
 use super::load::settle;
 use super::{Here, Offer, Order, Page, Question, Said, Shared, menu, upload};
-use crate::{Backend, IfTaken, Item, ItemId, Job, Kind, Problem, Ready};
+use crate::{Drive, IfTaken, Item, ItemId, Job, Kind, Problem};
 
 /// What was cut or copied here.
 #[derive(Clone, Debug, PartialEq)]
@@ -47,14 +46,14 @@ fn is_file(here: &Here) -> bool {
 /// what they are called together.
 pub(super) fn start(
     mut shared: Shared,
-    ready: &Ready,
+    drive: &Drive,
     jobs: Vec<Job>,
     place: String,
 ) -> Option<u64> {
     let moves = jobs.iter().any(Job::moves);
     let names: Vec<String> = jobs.iter().map(Job::name).collect();
     let what = called(names.iter().map(|name| &**name));
-    let batch = ready.transfers.start_all(jobs)?;
+    let batch = drive.transfers.start_all(jobs)?;
     let doing = if moves { "Moving" } else { "Copying" };
     let text = format!("{doing} {what} to {place}.");
     shared.places.write().insert(batch, place);
@@ -64,15 +63,15 @@ pub(super) fn start(
 
 /// Moves or copies items to a folder of an account.
 pub(super) fn send(shared: Shared, mut items: Vec<Here>, to: Target, moves: bool) {
-    let Some(ready) = shared.ready.peek().clone() else {
+    let Some(drive) = shared.hub.peek().clone() else {
         return;
     };
-    shared.quiet();
+    shared.hush();
     let mut problem = shared.problem;
     dioxus::core::spawn_forever(async move {
         let sent = async {
-            let folder = to.folder(&ready).await?;
-            let files = ready.hub.files(&to.account.id).await?;
+            let folder = to.folder(&drive).await?;
+            let files = drive.hub.files(&to.account.id).await?;
             let is_here = |here: &Here| here.account.id == to.account.id;
             if moves {
                 // They are there already.
@@ -89,7 +88,7 @@ pub(super) fn send(shared: Shared, mut items: Vec<Here>, to: Target, moves: bool
                 });
                 if let Some(here) = inside {
                     let name = &here.item.name;
-                    return Err(Problem::Other(format!("{name} can't go into itself.")));
+                    return Err(Problem::other(format!("{name} can't go into itself.")));
                 }
             }
             let (here, mut other): (Vec<Here>, Vec<Here>) = items.into_iter().partition(|here| {
@@ -135,7 +134,7 @@ pub(super) fn send(shared: Shared, mut items: Vec<Here>, to: Target, moves: bool
                 to: to.account.id.clone(),
                 folder: folder.clone(),
             });
-            start(shared, &ready, jobs.collect(), place);
+            start(shared, &drive, jobs.collect(), place);
             Ok(())
         };
         if let Err(why) = sent.await {
@@ -149,13 +148,13 @@ pub(super) fn move_back(shared: Shared, items: &[Here]) {
     let items = items.to_vec();
     let be = if items.len() == 1 { "is" } else { "are" };
     let text = format!("{} {be} back.", names(&items));
-    shared.act(text, async move |ready| {
+    shared.act(text, async move |drive| {
         // All of them come from one page, which may be a search.
         for here in items {
             let Some(parent) = &here.item.parent else {
                 continue;
             };
-            let files = ready.hub.files(&here.account.id).await?;
+            let files = drive.hub.files(&here.account.id).await?;
             settle(
                 files
                     .move_to(std::slice::from_ref(&here.item.id), parent)
@@ -168,7 +167,7 @@ pub(super) fn move_back(shared: Shared, items: &[Here]) {
 
 /// Moves or copies items to a folder of this computer.
 fn take_out(shared: Shared, items: &[Here], folder: &Path, moves: bool) {
-    let Some(ready) = shared.ready.peek().clone() else {
+    let Some(drive) = shared.hub.peek().clone() else {
         return;
     };
     let mut problem = shared.problem;
@@ -176,7 +175,7 @@ fn take_out(shared: Shared, items: &[Here], folder: &Path, moves: bool) {
         problem.set(Some("Drop it in a folder on this computer.".to_owned()));
         return;
     }
-    shared.quiet();
+    shared.hush();
     let (items, stay): (Vec<&Here>, Vec<&Here>) = items.iter().partition(|here| is_file(here));
     if let Some(one) = stay.first() {
         problem.set(Some(format!(
@@ -195,11 +194,11 @@ fn take_out(shared: Shared, items: &[Here], folder: &Path, moves: bool) {
     });
     let place = folder.file_name().unwrap_or(folder.as_os_str());
     let place = place.to_string_lossy().into_owned();
-    start(shared, &ready, jobs.collect(), place);
+    start(shared, &drive, jobs.collect(), place);
 }
 
 /// Gives items places for other programs.
-fn hand_out(ready: &Ready, items: &[Here], moves: bool) -> Result<Vec<PathBuf>, Problem> {
+fn hand_out(drive: &Drive, items: &[Here], moves: bool) -> Result<Vec<PathBuf>, Problem> {
     let mut places = Vec::new();
     for goes in [true, false] {
         let some: Vec<(AccountId, Item)> = items
@@ -208,7 +207,7 @@ fn hand_out(ready: &Ready, items: &[Here], moves: bool) -> Result<Vec<PathBuf>, 
             .map(|here| (here.account.id.clone(), here.item.clone()))
             .collect();
         if !some.is_empty() {
-            places.extend(ready.handed.hand_out(&some, moves && goes)?);
+            places.extend(drive.handed.hand_out(&some, moves && goes)?);
         }
     }
     Ok(places)
@@ -226,18 +225,18 @@ fn with(shared: Shared, here: &Here) -> Vec<Here> {
 }
 
 /// The user begins to drag an item.
-pub(super) fn drag(mut shared: Shared, event: &DragEvent, here: &Here, platform: Platform) {
+pub(super) fn drag(mut shared: Shared, event: &DragEvent, here: &Here) {
     let items = with(shared, here);
     shared.dragging.set(items.clone());
     shared.dragged.set(items.clone());
     let keys: Vec<String> = items.iter().map(Here::key).collect();
     let held = serde_json::json!({ "keys": keys, "what": names(&items) });
     document::eval(&format!("window.driveHeld = {held};"));
-    let ready = shared.ready.peek().clone();
-    let (Some(ready), Platform::Desktop) = (ready, platform) else {
+    let drive = shared.hub.peek().clone();
+    let Some(drive) = drive else {
         return;
     };
-    let places = hand_out(&ready, &items, true).unwrap_or_else(|problem| {
+    let places = hand_out(&drive, &items, true).unwrap_or_else(|problem| {
         tracing::warn!(%problem, "only KDE's file managers can take files");
         Vec::new()
     });
@@ -259,7 +258,7 @@ pub(super) fn drag(mut shared: Shared, event: &DragEvent, here: &Here, platform:
     event.prevent_default();
     dioxus::core::spawn_forever(async move {
         if over.await == Ok(true) {
-            ready.handed.keep(&given);
+            drive.handed.keep(&given);
         }
         // The page hears of a drop in itself only after that.
         tokio::time::sleep(std::time::Duration::from_millis(500)).await;
@@ -317,17 +316,10 @@ pub(super) fn dropped(mut shared: Shared, event: &DragEvent, into: Option<Target
     if !std::mem::take(&mut *shared.dragging.write()).is_empty() {
         return;
     }
-    // A browser tells only the page's script.
-    if consume_context::<Platform>() == Platform::Desktop {
-        let places = upload::paths(&event.files());
-        let_go(event, move |copies| bring_in(shared, places, into, !copies));
-    }
-}
-
-/// Takes files that another program gives.
-fn bring_in(shared: Shared, places: Vec<PathBuf>, into: Option<Target>, moves: bool) {
-    let backend = consume_context::<Backend>();
-    upload::dropped(shared, backend, Platform::Desktop, places, into, moves);
+    let places = upload::paths(&event.files());
+    let_go(event, move |copies| {
+        upload::dropped(shared, places, into, !copies);
+    });
 }
 
 /// What a shortcut is for: everything that is selected, else the item that has
@@ -342,28 +334,24 @@ fn chosen(shared: Shared, focused: Option<&str>) -> Vec<Here> {
     focused.cloned().into_iter().collect()
 }
 
-fn hold(mut shared: Shared, items: Vec<Here>, moves: bool, platform: Platform) {
+fn hold(mut shared: Shared, items: Vec<Here>, moves: bool) {
     let be = match (items.len(), moves) {
         (1, true) => "is cut",
         (1, false) => "is copied",
         (_, true) => "are cut",
         (_, false) => "are copied",
     };
-    let wherever = if platform == Platform::Desktop {
-        "Open a folder here or in a file explorer and press Ctrl+V."
-    } else {
-        "Open a folder and press Ctrl+V."
-    };
+    let wherever = "Open a folder here or in a file explorer and press Ctrl+V.";
     let text = format!("{} {be}. {wherever}", names(&items));
     let clip = Clip { items, moves };
     shared.clip.set(Some(clip.clone()));
-    shared.quiet();
+    shared.hush();
     shared.say(text);
-    let ready = shared.ready.peek().clone();
-    let (Some(ready), Platform::Desktop) = (ready, platform) else {
+    let drive = shared.hub.peek().clone();
+    let Some(drive) = drive else {
         return;
     };
-    match hand_out(&ready, &clip.items, moves) {
+    match hand_out(&drive, &clip.items, moves) {
         Ok(places) => {
             let Some(lost) = files::keep(files::InClipboard { places, cut: moves }) else {
                 return;
@@ -378,7 +366,7 @@ fn hold(mut shared: Shared, items: Vec<Here>, moves: bool, platform: Platform) {
     }
 }
 
-fn paste(mut shared: Shared, platform: Platform) {
+fn paste(mut shared: Shared) {
     let page = shared.page.peek().clone();
     if matches!(page, Page::Folder(..)) && shared.folder.peek().is_none() {
         // The user was faster than the folder.
@@ -389,7 +377,7 @@ fn paste(mut shared: Shared, platform: Platform) {
                     return;
                 }
                 if shared.folder.peek().is_some() {
-                    paste(shared, platform);
+                    paste(shared);
                     return;
                 }
             }
@@ -401,9 +389,7 @@ fn paste(mut shared: Shared, platform: Platform) {
     if let Some(Clip { items, moves }) = clip {
         if moves {
             shared.clip.set(None);
-            if platform == Platform::Desktop {
-                files::empty();
-            }
+            files::empty();
         }
         shared.ticked.set(Vec::new());
         match to {
@@ -412,63 +398,48 @@ fn paste(mut shared: Shared, platform: Platform) {
         }
         return;
     }
-    let nothing = "Nothing is cut or copied yet.";
-    if platform == Platform::Web {
-        shared.say(nothing);
-        return;
-    }
     dioxus::core::spawn_forever(async move {
         let Some(files::InClipboard { places, cut }) = files::kept().await else {
-            shared.say(nothing);
+            shared.say("Nothing is cut or copied yet.");
             return;
         };
         if cut {
             files::empty();
         }
-        bring_in(shared, places, None, cut);
+        upload::dropped(shared, places, None, cut);
     });
 }
 
 /// Undoes what the notice offers to undo.
-fn undo(mut shared: Shared) {
-    let offer = shared
-        .said
-        .peek()
-        .1
-        .as_ref()
-        .and_then(|said| said.offer.clone());
+fn undo(shared: Shared) {
+    let offer = shared.offered.peek().1.clone();
     match offer {
-        Some(Offer::PutBack(items)) => menu::restore(shared, &items),
-        Some(Offer::MoveBack(items)) => move_back(shared, &items),
-        Some(Offer::Stop(..)) | None => return,
-    }
-    if shared
-        .said
-        .peek()
-        .1
-        .as_ref()
-        .is_some_and(|said| said.offer.is_some())
-    {
-        shared.said.write().1 = None;
+        Some((_, Offer::PutBack(items))) => {
+            shared.withdraw();
+            menu::restore(shared, &items);
+        }
+        Some((_, Offer::MoveBack(items))) => {
+            shared.withdraw();
+            move_back(shared, &items);
+        }
+        Some((_, Offer::Stop(..))) | None => {}
     }
 }
 
-fn shortcut(mut shared: Shared, platform: Platform, name: &str, focused: Option<&str>) {
+fn shortcut(mut shared: Shared, name: &str, focused: Option<&str>) {
     let in_trash = *shared.page.peek() == Page::Trash;
     match name {
         "all" => {
             let all = shared.shown.peek().clone();
             shared.ticked.set(all);
         }
-        "paste" => paste(shared, platform),
+        "paste" => paste(shared),
         "undo" => undo(shared),
         "escape" => {
             if shared.clip.peek().as_ref().is_some_and(|clip| clip.moves) {
                 shared.clip.set(None);
-                shared.quiet();
-                if platform == Platform::Desktop {
-                    files::empty();
-                }
+                shared.hush();
+                files::empty();
             }
         }
         _ if in_trash => {}
@@ -476,8 +447,8 @@ fn shortcut(mut shared: Shared, platform: Platform, name: &str, focused: Option<
             let items = chosen(shared, focused);
             match (name, items.as_slice()) {
                 (_, []) => shared.say("Select something first."),
-                ("cut", _) => hold(shared, items, true, platform),
-                ("copy", _) => hold(shared, items, false, platform),
+                ("cut", _) => hold(shared, items, true),
+                ("copy", _) => hold(shared, items, false),
                 ("delete", _) if items.iter().all(may_go) => menu::trash(shared, &items),
                 ("rename", [one]) if may_go(one) => {
                     shared.ask(Question::Rename(one.clone()));
@@ -493,30 +464,27 @@ fn shortcut(mut shared: Shared, platform: Platform, name: &str, focused: Option<
 #[component]
 pub(super) fn Hands() -> Element {
     let shared = Shared::use_it();
-    let platform = use_platform();
     use_future(move || async move {
         let mut pressed = document::eval(SHORTCUTS);
         while let Ok((name, focused)) = pressed.recv::<(String, Option<String>)>().await {
-            shortcut(shared, platform, &name, focused.as_deref());
+            shortcut(shared, &name, focused.as_deref());
         }
     });
     use_future(move || async move {
-        if platform == Platform::Desktop {
-            files::drops(|files::Drop { folder, copies }| {
-                let items = shared.dragged.peek().clone();
-                take_out(shared, &items, &folder, !copies);
-            })
-            .await;
-        }
+        files::drops(|files::Drop { folder, copies }| {
+            let items = shared.dragged.peek().clone();
+            take_out(shared, &items, &folder, !copies);
+        })
+        .await;
     });
-    let ready = shared.ready;
+    let drive = shared.hub;
     use_resource(move || {
-        let ready = ready.read().clone();
+        let drive = drive.read().clone();
         async move {
-            let Some(ready) = ready else {
+            let Some(drive) = drive else {
                 return;
             };
-            let mut moved = ready.handed.watch();
+            let mut moved = drive.handed.watch();
             while let Ok(moved) = moved.recv().await {
                 follow(shared, moved);
             }
@@ -558,11 +526,6 @@ const SHORTCUTS: &str = "
         const focused = document.activeElement?.closest('[data-key]')?.dataset.key ?? null;
         dioxus.send([name, focused]);
     });
-    // A link that is selected must not open too.
-    window.addEventListener('click', (event) => {
-        const held = event.ctrlKey || event.metaKey || event.shiftKey;
-        if (held && event.target.closest?.('.item a, .tile a')) { event.preventDefault(); }
-    }, true);
     await new Promise(() => {});";
 
 /// Selects with Ctrl or Shift. False if neither is held.
@@ -584,7 +547,7 @@ pub(super) fn select(mut shared: Shared, held: Modifiers, here: &Here) -> bool {
         }
         true
     } else if held.ctrl() || held.meta() {
-        super::listing::toggle(shared, here);
+        super::rows::toggle(shared, here);
         true
     } else {
         false

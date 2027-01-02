@@ -1,11 +1,13 @@
 //! Reading what a page shows.
 
+use std::sync::Arc;
+
 use accounts_client::AccountInfo;
 use dioxus::prelude::*;
 
 use super::{Here, Order, Page, Shared};
 use crate::services::{Feature, has};
-use crate::{Each, Hub, Invitation, Item, ItemId, Problem, Ready, SavedLink, Together, View};
+use crate::{Drive, Each, Hub, Invitation, Item, ItemId, Problem, SavedLink, Together, View};
 
 /// A page with items.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -39,14 +41,14 @@ impl Loaded {
         }
     }
 
-    fn add(&mut self, title: Option<&'static str>, answer: Together<Item>) {
+    fn add(&mut self, title: Option<&'static str>, answer: Together<(AccountInfo, Item)>) {
         self.groups.push((title, here(answer.found)));
         self.fail(answer.failed);
     }
 
-    fn fail(&mut self, failed: Vec<(AccountInfo, Problem)>) {
+    fn fail(&mut self, failed: Vec<(String, Problem)>) {
         for (account, problem) in failed {
-            let failed = (account.title(), problem.to_string());
+            let failed = (account, problem.to_string());
             if !self.failed.contains(&failed) {
                 self.failed.push(failed);
             }
@@ -76,8 +78,8 @@ impl Loaded {
 }
 
 /// Reads a page.
-pub(super) async fn load(ready: Ready, page: Page) -> Result<Loaded, Problem> {
-    let hub = &ready.hub;
+pub(super) async fn load(drive: Arc<Drive>, page: Page) -> Result<Loaded, Problem> {
+    let hub = &drive.hub;
     let all = async |name: &str, view: View| {
         let mut loaded = Loaded::named(name);
         loaded.add(None, hub.view(&view).await?);
@@ -180,8 +182,8 @@ async fn load_folder(
 
 /// An item's page at its service.
 pub(super) fn web_page(shared: Shared, here: &Here) -> Option<String> {
-    let ready = shared.ready.peek().clone()?;
-    ready.hub.web_page(&here.account.id, &here.item)
+    let drive = shared.hub.peek().clone()?;
+    drive.hub.web_page(&here.account.id, &here.item)
 }
 
 /// One answer for what happened to several items.
@@ -191,7 +193,7 @@ pub(super) fn settle(each: Each) -> Result<(), Problem> {
     match problems.len() {
         0 => Ok(()),
         1 if all == 1 => Err(problems.remove(0)),
-        failed => Err(Problem::Other(format!(
+        failed => Err(Problem::other(format!(
             "{failed} of {all} did not work. The first: {}",
             problems[0]
         ))),
@@ -212,28 +214,6 @@ pub(super) fn by_account(items: &[Here]) -> Vec<(AccountInfo, Vec<ItemId>)> {
         }
     }
     groups
-}
-
-/// Reads something now, and again after every change. What was read last stays
-/// until the new answer is there.
-pub(super) fn use_loaded<T: 'static, F>(
-    read: impl Fn(Ready) -> F + 'static,
-) -> Resource<Result<T, Problem>>
-where
-    F: Future<Output = Result<T, Problem>> + 'static,
-{
-    let shared = Shared::use_it();
-    use_resource(move || {
-        let _ = shared.changes.read();
-        let ready = shared.ready.read().clone();
-        let answer = ready.map(&read);
-        async move {
-            match answer {
-                Some(answer) => answer.await,
-                None => std::future::pending().await,
-            }
-        }
-    })
 }
 
 #[cfg(test)]
@@ -289,8 +269,8 @@ mod tests {
     fn several_results_make_one_answer() {
         let of = |result| (ItemId::new("my", "a"), result);
         assert_eq!(settle(vec![of(Ok(())), of(Ok(()))]), Ok(()));
-        assert_eq!(settle(vec![of(Err(Problem::Gone))]), Err(Problem::Gone));
-        let some = settle(vec![of(Ok(())), of(Err(Problem::Full))]);
+        assert_eq!(settle(vec![of(Err(Problem::GONE))]), Err(Problem::GONE));
+        let some = settle(vec![of(Ok(())), of(Err(app_core::Problem::Full.into()))]);
         assert_eq!(
             some.expect_err("a problem").to_string(),
             "1 of 2 did not work. The first: The account has no storage left."

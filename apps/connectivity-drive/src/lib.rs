@@ -1,6 +1,6 @@
 //! Drive: the files of every account in one place.
 
-mod backend;
+mod behind;
 pub mod choices;
 pub mod described;
 pub mod files;
@@ -22,10 +22,10 @@ mod services;
 mod testing;
 mod transfers;
 pub mod ui;
-pub mod web;
 
-pub use backend::{Backend, Ready};
+pub use behind::Drive;
 pub use choices::{Choices, Chosen, Column, Columns, Mount};
+pub use handed::Handed;
 pub use hub::{Hub, Together, View};
 pub use kept::{Filling, Kept};
 pub use place::{Place, written};
@@ -34,6 +34,9 @@ pub use proton::Proton;
 pub use rules::{Rule, Rules, Spot};
 pub use service::*;
 pub use transfers::{IfTaken, Job, Status, Transfer, Transfers};
+
+/// The app behind its window.
+pub type Backend = app_core::Backend<Drive>;
 
 /// The app's ID on the desktop.
 pub const APP_ID: &str = "io.github.magnusfladvad.connectivity.drive";

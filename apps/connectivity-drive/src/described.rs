@@ -94,7 +94,7 @@ pub fn items(of: &AccountInfo, listed: &[Item]) -> Value {
 
 /// Items of several accounts, and the accounts that failed.
 #[must_use]
-pub fn together(answer: &Together<Item>) -> Value {
+pub fn together(answer: &Together<(AccountInfo, Item)>) -> Value {
     let listed: Vec<Value> = answer.found.iter().map(|(of, one)| item(of, one)).collect();
     json!({ "items": listed, "failed_accounts": failed(answer) })
 }
@@ -102,7 +102,7 @@ pub fn together(answer: &Together<Item>) -> Value {
 fn failed<T>(answer: &Together<T>) -> Vec<Value> {
     let failed = answer.failed.iter();
     failed
-        .map(|(of, problem)| json!({ "account": of.name, "problem": problem.to_string() }))
+        .map(|(of, problem)| json!({ "account": of, "problem": problem.to_string() }))
         .collect()
 }
 
@@ -173,7 +173,7 @@ pub fn sharing(sharing: &Sharing) -> Value {
 
 /// Invitations to several accounts.
 #[must_use]
-pub fn invitations(answer: &Together<Invitation>) -> Value {
+pub fn invitations(answer: &Together<(AccountInfo, Invitation)>) -> Value {
     let listed: Vec<Value> = answer
         .found
         .iter()
