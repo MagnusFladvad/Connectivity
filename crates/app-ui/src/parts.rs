@@ -788,7 +788,7 @@ pub fn SideEntry(
     /// Under the name of an account: which service it is.
     #[props(default)]
     service: Option<String>,
-    /// What is after the name, such as a [`StatusMark`].
+    /// What is under the name and service, such as a [`StatusMark`].
     #[props(default)]
     end: Option<Element>,
     /// What the page's script knows it by, if something can be let go over it.
@@ -827,8 +827,11 @@ pub fn SideEntry(
                         " "
                         span { class: "service", "{service}" }
                     }
+                    if let Some(end) = end {
+                        " "
+                        span { class: "under", {end} }
+                    }
                 }
-                {end}
                 if let Some(count) = count {
                     strong { class: "count", "{count}" }
                 }
