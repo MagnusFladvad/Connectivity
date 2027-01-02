@@ -63,6 +63,7 @@ cargo test --workspace -- --ignored --test-threads=1
 | A key dated after Proton's own time, which Proton refuses | `crates/proton-drive/tests/live_clock.rs` |
 | Taken names, changes from elsewhere, deleted items, broken-off uploads, unfinished drafts, wrong use | `crates/proton-drive/tests/live_refusals.rs` |
 | Drive's MCP tools, its pages in a browser, and the programs its window opens | `apps/connectivity-drive/tests/live*.rs` |
+| A folder that is always kept and mounted: reading, adding and deleting there, and a file added elsewhere | `apps/connectivity-drive/tests/live_mount.rs` |
 | What the session for Calendar and the one for Mail may read | `crates/proton-testkit/tests/reach.rs` |
 | Events, every kind of repeat, changing one, later or all of them, changes from elsewhere, moving, files, calendars | `crates/proton-calendar/tests/live.rs` |
 | Inviting people, telling them about changes, answering invitations | `crates/proton-calendar/tests/live_people.rs` and `apps/connectivity-calendar/tests/live_people.rs`. They send emails: see below |

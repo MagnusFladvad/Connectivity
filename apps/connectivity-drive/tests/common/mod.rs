@@ -3,7 +3,7 @@
 //! by its ID afterwards.
 
 // Each test program uses its own part of this.
-#![allow(dead_code)]
+#![allow(dead_code, unused_imports)]
 
 pub mod drops;
 
