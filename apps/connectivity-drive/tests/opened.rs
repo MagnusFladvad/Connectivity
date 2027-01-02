@@ -5,13 +5,19 @@ use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
+
+/// A program started while another test writes one holds that file open for
+/// writing, and then it can't be run ("Text file busy"): one at a time.
+static STARTING: Mutex<()> = Mutex::new(());
 
 /// Opens "notes.txt" with `script` as the desktop's way to open files.
 fn open(folder: &Path, script: &str) -> Child {
     let bin = folder.join("bin");
     std::fs::create_dir_all(&bin).expect("makes");
     let opener = bin.join("xdg-open");
+    let starting = STARTING.lock().unwrap_or_else(PoisonError::into_inner);
     std::fs::write(&opener, format!("#!/bin/sh\n{script}")).expect("writes");
     std::fs::set_permissions(&opener, std::fs::Permissions::from_mode(0o700)).expect("may run");
     let mut copy = tempfile::tempfile_in(folder).expect("a file");
@@ -27,6 +33,7 @@ fn open(folder: &Path, script: &str) -> Child {
         .stdout(Stdio::piped())
         .spawn()
         .expect("starts");
+    drop(starting);
     let mut said = String::new();
     let out = drive.stdout.take().expect("is piped");
     BufReader::new(out).read_line(&mut said).expect("reads");
