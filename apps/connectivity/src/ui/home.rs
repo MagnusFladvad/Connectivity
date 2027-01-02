@@ -63,7 +63,7 @@ pub fn Home() -> Element {
                     look: Look::Bare,
                     icon: Icon::Refresh,
                     icon_only: true,
-                    onclick: move |()| refresh(shared),
+                    onclick: move |()| refresh(&shared),
                 }
             }
         }

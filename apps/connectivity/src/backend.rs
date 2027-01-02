@@ -31,7 +31,7 @@ impl Behind for Desk {
     fn forget_gone(&self, _: &[AccountInfo]) {}
 
     /// The service tells of every change by itself.
-    async fn refresh(&self) -> Result<bool, Problem> {
-        Ok(false)
+    fn refresh(&self) -> impl Future<Output = Result<bool, Problem>> + Send {
+        std::future::ready(Ok(false))
     }
 }

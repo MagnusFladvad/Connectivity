@@ -288,7 +288,8 @@ fn Standing(
 }
 
 /// Reads the profiles of the accounts that may be used again.
-fn refresh(shared: Shared) {
+fn refresh(shared: &Shared) {
+    let shared = *shared;
     let ids: Vec<AccountId> = shared
         .accounts
         .peek()

@@ -6,6 +6,12 @@ Look here before a run. Run again only what failed, what has changed since (its 
 
 Proton showed no sign of a block or a limit in any of these runs.
 
+## 2027-01-02
+
+| Commit | What | Result |
+| --- | --- | --- |
+| this one | Connectivity on the shared window, no real service: its offline tests, and the real window on a screen that nobody sees, wide, 420 pixels and wide again | All pass. The window folds as it should; seen only without an account, and only light. Not run on the real Proton since the move. 21 controls have no offline test, listed in `apps/connectivity/tests/coverage.rs` |
+
 ## 2027-01-01
 
 | Commit | What | Result |

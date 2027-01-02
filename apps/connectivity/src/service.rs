@@ -7,7 +7,6 @@ use tokio::signal::unix::{SignalKind, signal};
 use crate::{Hub, Server, setup};
 
 /// Runs it until nobody has used it for a while.
-#[must_use]
 pub fn run() -> ExitCode {
     tracing_subscriber::fmt()
         .with_writer(std::io::stderr)

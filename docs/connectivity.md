@@ -35,40 +35,19 @@ A security key works only on Proton's own page. **Use the Proton page** opens it
 
 An account that is signed in there can be signed in with the password later. Its page then says which apps need it. When Proton ends one of an account's two sessions, only its apps stop. A block still stops the whole account.
 
-## Four ways to use it
+## Window and assistant
 
-The terminal and the browser are [going away](architecture.md#how-an-app-is-used). The window and the assistant stay.
+Open Connectivity from the application launcher, or let an AI assistant use it (MCP): add it to [the Claude app](#the-claude-app), or let another assistant run `connectivity mcp`. There is no command line and no web page.
 
-| Way | How |
-| --- | --- |
-| Window | Open Connectivity from the application launcher |
-| Terminal | `connectivity --help` lists the commands |
-| Browser | `connectivity web` prints a link |
-| AI assistant (MCP) | Add it to [the Claude app](#the-claude-app), or let another assistant run `connectivity mcp` |
+The assistant can see the accounts and their history, rename them, choose which apps use them and which are shown together, and pause them. It can't sign in, resume a paused account or sign out: only you can. Tokens and keys are never given to it.
 
-### In a browser, or on your own server
-
-The link holds a secret key. Whoever has it can use your accounts, so keep it private. The key is made the first time and stays the same. Delete the file `web-key` in the data folder and start again to get a new one.
-
-It listens on your own computer only, unless you give another address. To reach it from another device, put a web server that adds HTTPS in front and name its address:
-
-```bash
-connectivity web --public https://accounts.example.org
-```
-
-### With an AI assistant
-
-The assistant can see the accounts and their history, rename them, choose which apps use them, and pause them. It can't sign in, resume a paused account or sign out: only you can. Tokens and keys are never given to it.
-
-#### The Claude app
+## The Claude app
 
 Open **Settings** and press **Add** beside "Claude app". Then quit the Claude app and open it again. Claude can now use Connectivity and every app you have from it, such as Drive. What Claude reads is sent to Anthropic.
 
 - When a new app has come, **Add** is there again.
 - **Remove** takes all of them out.
 - The Claude app keeps its connections in `~/.config/Claude/claude_desktop_config.json`, together with its own settings. Only our entries are changed. The app may write the file while it runs, so Settings shows what is in it at that moment.
-
-In the terminal it is `connectivity claude on` and `connectivity claude off`.
 
 ## Where things are kept
 
