@@ -13,6 +13,7 @@
 //! How an app uses them is in Calendar: `hub.rs`, `problem.rs`, `services.rs`.
 
 mod behind;
+pub mod described;
 pub mod files;
 mod hub;
 mod problem;
