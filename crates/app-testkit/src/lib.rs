@@ -10,6 +10,7 @@
 //! program file.
 
 pub mod coverage;
+mod desk;
 mod show;
 
 use std::fmt::Write as _;
@@ -43,6 +44,7 @@ use futures_util::StreamExt;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, Command};
 
+pub use desk::Desk;
 pub use show::{Alone, show, window_opens};
 
 /// Whether something is there but can't be used now.
