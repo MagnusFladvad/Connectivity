@@ -20,10 +20,10 @@ fn root() -> Element {
     }
 }
 
-/// Clicks on the link, the first thing in the window, until something opens.
-const CLICK: &str = "\"$0\" & window=$!; for _ in $(seq 100); do sleep 0.2; shown org.example.window || continue; \
-    swaymsg '[app_id=\"org.example.window\"] fullscreen enable' >/dev/null; \
-    swaymsg 'seat - cursor set 60 20; seat - cursor press button1; seat - cursor release button1' >/dev/null; \
+/// Presses Tab and Enter, which is the link, the first thing in the window,
+/// until something opens.
+const PRESS: &str = "\"$1\" & window=$!; for _ in $(seq 100); do sleep 0.2; shown org.example.window || continue; \
+    wtype -k Tab -k Return; \
     for _ in 1 2 3 4 5; do [ -s \"$NOTE\" ] && kill $window && exit 0; sleep 0.1; done; done; kill $window; exit 1";
 
 fn main() {
@@ -48,7 +48,7 @@ fn main() {
     ];
     let this = std::env::current_exe().expect("this program");
     let runtime = tokio::runtime::Runtime::new().expect("a runtime");
-    let Some(clicked) = runtime.block_on(on_wayland(CLICK, &this, &variables)) else {
+    let Some(clicked) = runtime.block_on(on_wayland(PRESS, &this, &variables)) else {
         return;
     };
     clicked.unwrap_or_else(|errors| panic!("nothing opened: {errors}"));

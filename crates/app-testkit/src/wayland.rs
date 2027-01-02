@@ -12,7 +12,7 @@ use tokio::process::Command;
 pub const SHOWN: &str = "shown() { swaymsg -t get_tree | grep -q \"\\\"app_id\\\": \\\"$1\\\"\"; }";
 
 /// Runs the shell script `script` on such a desktop, with `program` as its
-/// `$0` and these variables. `swaymsg` moves and presses the pointer there.
+/// `$1` and these variables. `swaymsg` moves and presses the pointer there.
 /// `None` without `sway`: then nothing is tested.
 ///
 /// # Panics

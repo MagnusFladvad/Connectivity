@@ -87,7 +87,7 @@ impl Alone {
 /// If no window appears.
 pub async fn window_opens(program: &str, app_id: &str, socket: &Path, data: &Path) {
     let look = format!(
-        "\"$0\" & for _ in $(seq 100); do shown '{app_id}' && kill $! && exit 0; sleep 0.2; done; exit 1"
+        "\"$1\" & for _ in $(seq 100); do shown '{app_id}' && kill $! && exit 0; sleep 0.2; done; exit 1"
     );
     let variables = [
         ("CONNECTIVITY_ACCOUNTS_SOCKET", socket.as_os_str()),
