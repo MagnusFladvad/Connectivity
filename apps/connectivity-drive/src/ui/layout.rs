@@ -679,3 +679,181 @@ async fn a_batch_is_stopped() {
     page.read("Stopped. What had already arrived is kept.")
         .await;
 }
+
+/// What the user chose for a spot, as it is kept.
+fn rule_kept(setup: &Setup, spot: &crate::Spot) -> Option<crate::Rule> {
+    setup.drive.choices.now().rules.own(spot)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn download_rules_are_set_and_removed() {
+    use crate::{Rule, Spot};
+    let setup = start().await;
+    let accounts = setup.drive.hub.accounts().await.expect("lists");
+    let first = accounts[0].id.clone();
+    let documents = Spot::Item(first.clone(), crate::ItemId::new("my", "Documents"));
+    let page = Page::open(&setup.link, Scheme::Light).await;
+    let keep = "Always keep Downloaded right away, and stays on this computer.";
+    let used = "Keep after use Downloaded when it is opened, and stays on this computer.";
+
+    page.click(
+        "button",
+        "Download rule of everything: Free up after use, its own",
+    )
+    .await;
+    page.see("dialog", "Download rule for everything").await;
+    page.click("radio", used).await;
+    page.click("button", "Save").await;
+    page.read("Everything without a nearer rule: keep after use.")
+        .await;
+    assert_eq!(
+        rule_kept(&setup, &Spot::Everything),
+        Some(Rule::KeepAfterUse)
+    );
+
+    page.click("button", &format!("{ONE} {}", Service::ALL[0].name()))
+        .await;
+    page.read("Download rule here").await;
+    choose(&page, "Documents", "Download rule").await;
+    page.see("dialog", "Download rule for Documents").await;
+    page.read("Which rule counts").await;
+    page.click("radio", keep).await;
+    look(&page, "rule").await;
+    page.click("button", "Save").await;
+    page.read("Documents: always keep.").await;
+    assert_eq!(rule_kept(&setup, &documents), Some(Rule::AlwaysKeep));
+    page.see("button", "Download rule of Documents: Always keep, its own")
+        .await;
+    look(&page, "rules-in-list").await;
+    // What is in it gets the rule from it.
+    page.click("button", "Documents").await;
+    let from = format!("from /{ONE}/Documents");
+    page.see(
+        "button",
+        &format!("Download rule of budget.ods: Always keep, {from}"),
+    )
+    .await;
+
+    page.click("checkbox", "Select budget.ods").await;
+    page.click("checkbox", "Select notes.txt").await;
+    page.click("button", "Rule").await;
+    page.see("dialog", "Download rule for 2 items").await;
+    page.click("button", "Cancel").await;
+    page.click("button", "Clear").await;
+
+    page.click("button", "Settings").await;
+    page.click("button", "Add a rule").await;
+    page.see("dialog", "Add a download rule").await;
+    look(&page, "add-rule").await;
+    page.click("button", "Save").await;
+    page.read(&format!("{ONE}: always keep.")).await;
+    assert_eq!(
+        rule_kept(&setup, &Spot::Account(first)),
+        Some(Rule::AlwaysKeep)
+    );
+    look(&page, "rules-in-settings").await;
+    let path = format!("/{ONE}/Documents");
+    page.set(
+        "combobox",
+        &format!("Download rule of {path}"),
+        "Keep after use",
+    )
+    .await;
+    page.click("button", &format!("Remove the rule of {path}"))
+        .await;
+    page.read("is removed.").await;
+    assert_eq!(rule_kept(&setup, &documents), None);
+    page.click("button", "Undo").await;
+    page.see("button", &format!("Remove the rule of {path}"))
+        .await;
+    assert_eq!(rule_kept(&setup, &documents), Some(Rule::KeepAfterUse));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn something_is_mounted_and_taken_away() {
+    let setup = start().await;
+    let page = Page::open(&setup.link, Scheme::Dark).await;
+    let at = setup.folder.path().join("here");
+    let place = at.display().to_string();
+    page.click("button", "Settings").await;
+    page.read("Nothing is mounted.").await;
+    page.click("button", "Mount something").await;
+    page.see("dialog", "Mount something").await;
+    page.set("combobox", "What", "An account or a folder").await;
+    page.see("group", "Folders").await;
+    page.set("combobox", "What", "Everything, all accounts")
+        .await;
+    page.write("textbox", "With the name", "a/b").await;
+    page.click("button", "Mount").await;
+    page.read("Type a name without").await;
+    page.set("combobox", "Put it in", "Another place").await;
+    page.write("textbox", "Full path", "not/full").await;
+    page.click("button", "Mount").await;
+    page.read("Type a full path that starts with").await;
+    page.write("textbox", "Full path", &place).await;
+    look(&page, "mount").await;
+    page.click("button", "Mount").await;
+    page.read(&format!("all accounts is mounted at {place}."))
+        .await;
+    assert_eq!(setup.drive.choices.now().mounts.len(), 1);
+    look(&page, "mounted").await;
+    page.click("button", "Change where / is mounted").await;
+    page.see("dialog", "Mounted: all accounts").await;
+    page.click("button", "Cancel").await;
+    page.click("button", "All files").await;
+    page.click("button", "Change mount").await;
+    page.see("dialog", "Mounted: all accounts").await;
+    page.click("button", "Unmount").await;
+    page.read("Nothing is deleted in Drive.").await;
+    assert!(setup.drive.choices.now().mounts.is_empty());
+    page.click("button", "Undo").await;
+    page.click("button", "Settings").await;
+    page.click("button", "Unmount /").await;
+    page.read("Nothing is mounted.").await;
+
+    // A folder of an account, from its menu.
+    page.click("button", &format!("{ONE} {}", Service::ALL[0].name()))
+        .await;
+    page.click("button", "Mount").await;
+    page.see("dialog", &format!("Mount {ONE}")).await;
+    page.click("button", "Cancel").await;
+    page.click("button", "All files").await;
+    page.click(
+        "button",
+        &format!("More for {ONE} ({})", Service::ALL[0].name()),
+    )
+    .await;
+    // The top of the page has a button with the same name.
+    page.see("button", "Download rule").await;
+    page.until(
+        "the menu's entry is used",
+        "[...document.querySelectorAll('#item-menu button')]\
+         .find((one) => one.innerText === 'Mount').click() || true",
+    )
+    .await;
+    page.see("dialog", &format!("Mount {ONE}")).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn columns_are_hidden_and_moved() {
+    use crate::Column;
+    let setup = start().await;
+    let page = Page::open(&setup.link, Scheme::Light).await;
+    page.click("button", "Settings").await;
+    page.click("switch", "Download rule").await;
+    page.click("button", "Move up Size").await;
+    page.until(
+        "Size is before Changed",
+        "[...document.querySelectorAll('[role=switch]')].map((one) => one.ariaLabel)\
+         .join().includes('Size,Changed')",
+    )
+    .await;
+    let columns = setup.drive.choices.now().columns;
+    assert!(!columns.shows(Column::Rule));
+    assert_eq!(columns.all()[2].0, Column::Size);
+    page.click("button", "Move down Account").await;
+    look(&page, "columns").await;
+    page.click("button", "All files").await;
+    page.until("no rule is shown", "!document.querySelector('.rule')")
+        .await;
+}

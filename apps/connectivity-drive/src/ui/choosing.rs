@@ -313,7 +313,7 @@ fn ColumnList() -> Element {
                     },
                     Button {
                         label: "Move up",
-                        about: column.name(),
+                        about: "{column.name()}",
                         icon: Icon::Up,
                         icon_only: true,
                         disabled: at == 0,
@@ -323,7 +323,7 @@ fn ColumnList() -> Element {
                     }
                     Button {
                         label: "Move down",
-                        about: column.name(),
+                        about: "{column.name()}",
                         icon: Icon::Down,
                         icon_only: true,
                         disabled: at == last,
