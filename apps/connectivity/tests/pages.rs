@@ -1,10 +1,19 @@
-//! The pages in a real browser, from the program itself to the service.
-//! Nothing here reaches Proton: the account is made up.
+//! The pages in a real browser, from the app itself to the service. Nothing
+//! here reaches a service on the internet: the accounts are made up.
 
 use accounts_client::Way;
-use app_testkit::{Page, Scheme, Site};
-use connectivity::TestService;
-use tokio::process::Command;
+use app_testkit::{Alone, Page, Scheme, Site};
+use connectivity::{Backend, TestService, ui};
+
+const WINDOW: Alone = Alone {
+    test: "be_the_window",
+};
+
+/// Not a test: the others run it, in an environment of its own.
+#[tokio::test]
+async fn be_the_window() {
+    WINDOW.run(|| ui::program(Backend::default())).await;
+}
 
 struct Setup {
     _service: TestService,
@@ -24,8 +33,8 @@ impl Setup {
     async fn over(folder: tempfile::TempDir) -> Self {
         let service = TestService::start(folder.path());
         let site = Site::start(
-            Command::new(env!("CARGO_BIN_EXE_connectivity"))
-                .args(["web", "--address", "127.0.0.1:0"])
+            WINDOW
+                .command(folder.path())
                 .env("CONNECTIVITY_ACCOUNTS_SOCKET", service.socket())
                 .env("XDG_DATA_HOME", folder.path())
                 .env("XDG_CONFIG_HOME", folder.path()),
@@ -45,7 +54,8 @@ impl Setup {
 
 /// The account's own page.
 async fn manage(page: &Page) {
-    page.click("button", "Manage someone@example.org").await;
+    page.click("button", "Manage someone@example.org, Proton")
+        .await;
     page.see("heading", "someone@example.org").await;
     page.see("heading", "This sign-in").await;
 }
@@ -54,9 +64,13 @@ async fn manage(page: &Page) {
 async fn one_sign_in_with_the_password_is_for_every_app() {
     let setup = Setup::new(false).await;
     let page = setup.open(Scheme::Light).await;
-    page.see("heading", "No accounts yet").await;
+    page.see("heading", "Sign in once, for every app").await;
     page.check("no accounts").await;
     page.click("button", "Add your first account").await;
+    page.see("heading", "Choose a service").await;
+    page.check("choosing a service").await;
+    page.click("button", "Proton Mail, Calendar and Drive")
+        .await;
     page.see("heading", "Sign in to Proton").await;
     page.read("Once, for Mail, Calendar and Drive.").await;
     page.check("before typing the password").await;
@@ -83,6 +97,8 @@ async fn signing_in_on_the_proton_page_takes_consent() {
     let setup = Setup::new(false).await;
     let page = setup.open(Scheme::Dark).await;
     page.click("button", "Add account").await;
+    page.click("button", "Proton Mail, Calendar and Drive")
+        .await;
     page.see("heading", "Sign in another way").await;
     page.check("the sign-in, dark").await;
     page.click("button", "Use the Proton page").await;
@@ -113,7 +129,7 @@ async fn the_start_page_shows_apps_and_accounts_and_finds_them() {
     let page = setup.open(Scheme::Light).await;
     page.see("heading", "Your accounts").await;
     for app in ["Mail", "Calendar", "Drive"] {
-        page.see("heading", app).await;
+        page.read(app).await;
     }
     page.read("Only an app shows what is in it.").await;
     // The service is always beside the address.
@@ -128,18 +144,22 @@ async fn the_start_page_shows_apps_and_accounts_and_finds_them() {
 
     page.write("searchbox", "Search apps and accounts", "OTHER")
         .await;
-    page.gone("heading", "someone@example.org").await;
-    page.gone("heading", "Drive").await;
-    page.see("heading", "other@example.org").await;
+    page.see("heading", "Search: OTHER").await;
+    page.gone("button", "Manage someone@example.org, Proton")
+        .await;
+    page.gone("heading", "More apps").await;
+    page.see("button", "Manage other@example.org, Proton").await;
     page.write("searchbox", "Search apps and accounts", "proton")
         .await;
-    page.see("heading", "someone@example.org").await;
+    page.see("button", "Manage someone@example.org, Proton")
+        .await;
     page.write("searchbox", "Search apps and accounts", "nothing")
         .await;
     page.read("No app or account has that in its name.").await;
     page.write("searchbox", "Search apps and accounts", "cal")
         .await;
-    page.see("heading", "Calendar").await;
+    page.see("heading", "More apps").await;
+    page.gone("heading", "Your accounts").await;
 }
 
 #[tokio::test]
@@ -217,22 +237,15 @@ async fn choices_are_kept_and_signing_out_is_asked_first() {
     let page = setup.open(Scheme::Dark).await;
     manage(&page).await;
     page.check("an account").await;
-    page.focus("switch", "Show together with other accounts")
-        .await;
+    page.focus("switch", "Show together").await;
     page.press("Space").await;
 
     let again = setup.open(Scheme::Light).await;
     manage(&again).await;
-    again
-        .see("switch", "Show together with other accounts")
-        .await;
+    again.see("switch", "Show together").await;
     assert_eq!(
         again
-            .attribute(
-                "switch",
-                "Show together with other accounts",
-                "aria-checked"
-            )
+            .attribute("switch", "Show together", "aria-checked")
             .await
             .as_deref(),
         Some("false")
@@ -251,9 +264,9 @@ async fn choices_are_kept_and_signing_out_is_asked_first() {
     again.see("button", "Cancel").await;
     again.click("button", "Sign out").await;
     // Both pages follow.
-    again.see("heading", "No accounts yet").await;
+    again.see("heading", "Sign in once, for every app").await;
     page.click("button", "Home").await;
-    page.see("heading", "No accounts yet").await;
+    page.see("heading", "Sign in once, for every app").await;
 }
 
 #[tokio::test]
@@ -288,7 +301,7 @@ async fn the_side_fits_its_names_until_the_user_sets_its_width() {
 #[tokio::test]
 async fn the_settings_are_for_every_account_and_app() {
     const SIDE: &str = "[...document.querySelectorAll('.side .grow')].slice(1)\
-        .map((name) => name.textContent.split('@')[0]).join()";
+        .map((name) => name.textContent.split('@')[0].trim()).join()";
     const PAGE: &str = "getComputedStyle(document.body).backgroundColor";
     let folder = tempfile::tempdir().expect("a folder");
     for name in ["one", "two"] {
@@ -297,13 +310,8 @@ async fn the_settings_are_for_every_account_and_app() {
     let setup = Setup::over(folder).await;
     let page = setup.open(Scheme::Light).await;
     page.click("button", "Settings").await;
-    page.see("heading", "Notices").await;
+    page.see("heading", "In every app").await;
     page.check("the settings").await;
-    assert!(
-        !page.has("heading", "Assistants").await,
-        "a browser may be on another computer than the Claude app"
-    );
-
     // Settings is at the far right at every width, as in every app.
     for width in [1200, 700, 360] {
         page.resize(width, 800).await;
@@ -311,7 +319,7 @@ async fn the_settings_are_for_every_account_and_app() {
             "Settings is at the right",
             "(() => { const all = [...document.querySelectorAll('.actions button')]; \
              const edge = all.at(-1).getBoundingClientRect().right; \
-             return all.at(-1).textContent === 'Settings' && innerWidth - edge < 40; })()",
+             return all.at(-1).textContent.trim() === 'Settings' && innerWidth - edge < 40; })()",
         )
         .await;
     }
@@ -325,7 +333,7 @@ async fn the_settings_are_for_every_account_and_app() {
     page.until("it is last again", &format!("{SIDE} === 'one,two'"))
         .await;
 
-    let told = "Tell me when an account is paused";
+    let told = "Notices";
     page.click("switch", told).await;
     page.until(
         "nothing is told",
@@ -335,7 +343,7 @@ async fn the_settings_are_for_every_account_and_app() {
 
     // Dark here, and in the next window, whatever the browser prefers.
     page.set("combobox", "Light or dark", "Dark").await;
-    let dark = format!("{PAGE} === 'rgb(19, 22, 26)'");
+    let dark = format!("{PAGE} === 'rgb(30, 30, 30)'");
     page.until("it is dark", &dark).await;
     page.check("the settings, dark").await;
     let next = setup.open(Scheme::Light).await;

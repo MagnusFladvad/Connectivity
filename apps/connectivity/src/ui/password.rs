@@ -1,11 +1,10 @@
 //! Signing in with the password (sketch connectivity-2).
 
 use accounts_client::{AccountId, Accounts, Failure, Service, SignInState, Typed, Way, names};
-use app_ui::parts::{Button, Check, LinkButton, Look, TextField};
+use app_ui::parts::{Button, Check, LinkButton, Look, Notice, TextField};
 use dioxus::prelude::*;
 
 use super::sign_in::{Above, LOOK, OtherWay, Part, Ready, title};
-use super::stand_ins::Notice;
 use super::{Page, Shared};
 use crate::words;
 
@@ -33,7 +32,7 @@ pub fn PasswordPage(again: Option<AccountId>, service: Service) -> Element {
         if !ready {
             return;
         }
-        let Some(client) = shared.client.peek().clone() else {
+        let Some(client) = shared.client() else {
             return;
         };
         let typed = Typed(std::mem::take(&mut *password.write()));
@@ -50,8 +49,7 @@ pub fn PasswordPage(again: Option<AccountId>, service: Service) -> Element {
         });
     };
     let answer = move |typed: String| {
-        let (Step::Running(Some(id), _), Some(client)) =
-            (step.peek().clone(), shared.client.peek().clone())
+        let (Step::Running(Some(id), _), Some(client)) = (step.peek().clone(), shared.client())
         else {
             return;
         };
@@ -63,9 +61,7 @@ pub fn PasswordPage(again: Option<AccountId>, service: Service) -> Element {
         });
     };
     let cancel = move |()| {
-        if let (Step::Running(Some(id), _), Some(client)) =
-            (step.peek().clone(), shared.client.peek().clone())
-        {
+        if let (Step::Running(Some(id), _), Some(client)) = (step.peek().clone(), shared.client()) {
             spawn(async move {
                 let _ = client.cancel_sign_in(&id).await;
             });

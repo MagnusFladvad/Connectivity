@@ -210,7 +210,7 @@ fn History(id: AccountId) -> Element {
     let events = use_resource(move || {
         let id = id.clone();
         async move {
-            let client = (shared.client)()?;
+            let client = shared.client()?;
             Some(client.history(&id).await)
         }
     });

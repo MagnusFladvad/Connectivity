@@ -3,10 +3,9 @@
 
 use account_guard::State;
 use accounts_client::{AccountInfo, App, names};
-use app_ui::parts::{Button, Icon, Look, Picture};
+use app_ui::parts::{Button, Icon, Look, Mark, Notice, Picture, Section, TitleBar};
 use dioxus::prelude::*;
 
-use super::stand_ins::{Mark, Notice, Section, TitleBar};
 use super::{Page, Shared, Standing, refresh};
 
 /// An app's picture.
@@ -28,15 +27,15 @@ pub(super) fn used_in(account: &AccountInfo) -> impl Iterator<Item = App> {
 }
 
 #[component]
-pub fn Home(wanted: String) -> Element {
+pub fn Home() -> Element {
     let shared = Shared::use_it();
     let accounts = (shared.accounts)();
-    if (shared.client)().is_none() {
+    if shared.hub.read().is_none() {
         return rsx! {
-            p { class: "about", role: "status", "Starting…" }
+            div { class: "page", role: "status", p { "Starting…" } }
         };
     }
-    let searched = wanted.trim().to_owned();
+    let searched = (shared.wanted)().trim().to_owned();
     let wanted = searched.to_lowercase();
     let fits = |text: &str| text.to_lowercase().contains(&wanted);
     let apps = App::USERS.iter().copied().filter(|app| fits(app.name()));
@@ -69,7 +68,7 @@ pub fn Home(wanted: String) -> Element {
             }
         }
         if nothing {
-            p { class: "about quiet", role: "status", "No app or account has that in its name." }
+            div { class: "page quiet", role: "status", p { "No app or account has that in its name." } }
         }
         if accounts.is_empty() && searched.is_empty() {
             Notice { title: "Sign in once, for every app",
@@ -99,7 +98,7 @@ pub fn Home(wanted: String) -> Element {
             Section { title: "More apps",
                 ul {
                     for app in absent {
-                        li { key: "{app:?}", class: "entry app-row absent",
+                        li { key: "{app:?}", class: "thing app-row absent",
                             span { class: "sign", Picture { icon: picture(app) } }
                             div {
                                 "{app.name()}"
@@ -108,7 +107,7 @@ pub fn Home(wanted: String) -> Element {
                         }
                     }
                 }
-                p { class: "about quiet", "New apps come by themselves when you update your computer." }
+                p { class: "quiet", "New apps come by themselves when you update your computer." }
             }
         }
         if !found.is_empty() {
@@ -118,7 +117,7 @@ pub fn Home(wanted: String) -> Element {
                         AccountRow { key: "{account.id}", account, asks }
                     }
                 }
-                p { class: "about quiet", "Only an app shows what is in it. This page does not read your mail, events or files." }
+                p { class: "quiet", "Only an app shows what is in it. This page does not read your mail, events or files." }
             }
         }
     }
@@ -134,7 +133,7 @@ fn AppRow(app: App, accounts: usize) -> Element {
         more => format!("{more} accounts"),
     };
     rsx! {
-        li { class: "entry app-row",
+        li { class: "thing app-row",
             span { class: "sign", Picture { icon: picture(app) } }
             button {
                 class: "open",
@@ -157,7 +156,7 @@ fn AccountRow(account: AccountInfo, asks: bool) -> Element {
     let sign_in = account.state == State::SignIn;
     let fine = account.state == State::Active && account.waiting_until.is_none();
     rsx! {
-        li { class: "entry",
+        li { class: "thing",
             Mark { letters: shared.letters(&account.id) }
             button {
                 class: "open",

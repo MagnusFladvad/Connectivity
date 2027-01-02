@@ -6,13 +6,12 @@ use std::time::Duration;
 use accounts_client::{
     AccountId, AccountInfo, Accounts, App, Failure, Service, SignInState, Way, names,
 };
-use app_ui::parts::{Button, Check, Line, LinkButton, Look};
+use app_ui::parts::{Button, Check, Line, LinkButton, Look, Notice, Section, TitleBar};
 use app_ui::{Platform, use_platform};
 use dioxus::prelude::*;
 
 use super::home::{picture, used_in};
 use super::password::PasswordPage;
-use super::stand_ins::{Notice, Section, TitleBar};
 use super::{Page, Shared};
 use crate::{services, words};
 
@@ -43,7 +42,7 @@ pub fn AddAccount() -> Element {
         Section { title: "Choose a service",
             ul {
                 for &service in Service::ALL {
-                    li { key: "{service:?}", class: "entry",
+                    li { key: "{service:?}", class: "thing",
                         button {
                             class: "open",
                             r#type: "button",
@@ -55,7 +54,7 @@ pub fn AddAccount() -> Element {
                     }
                 }
             }
-            p { class: "about quiet", "You sign in once, and every app that the service has something for can use it." }
+            p { class: "quiet", "You sign in once, and every app that the service has something for can use it." }
         }
     }
 }
@@ -113,7 +112,7 @@ fn OnItsPage(again: Option<AccountId>, service: Service) -> Element {
     let mut understood = use_signal(|| false);
     let mut step = use_signal(|| Step::Read);
     let start = move |()| {
-        let Some(client) = shared.client.peek().clone() else {
+        let Some(client) = shared.client() else {
             return;
         };
         step.set(Step::Asking);
@@ -128,9 +127,7 @@ fn OnItsPage(again: Option<AccountId>, service: Service) -> Element {
         });
     };
     let cancel = move |()| {
-        if let (Step::Waiting(sign_in), Some(client)) =
-            (step.peek().clone(), shared.client.peek().clone())
-        {
+        if let (Step::Waiting(sign_in), Some(client)) = (step.peek().clone(), shared.client()) {
             spawn(async move {
                 let _ = client.cancel_sign_in(&sign_in.id).await;
             });

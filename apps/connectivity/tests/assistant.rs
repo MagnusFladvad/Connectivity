@@ -1,9 +1,12 @@
-//! Every command and every MCP tool, by running the program itself. Nothing
-//! here reaches Proton: the accounts are made up.
+//! What the program does without a window: serving an assistant, the service, and
+//! the files of a package. Nothing here reaches a service on the internet: the
+//! accounts are made up.
 
 use std::process::Stdio;
+use std::time::Duration;
 
-use accounts_client::Way;
+use account_guard::State;
+use accounts_client::{AccountInfo, Accounts, App};
 use connectivity::TestService;
 use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
@@ -33,35 +36,10 @@ impl Setup {
         command
     }
 
-    /// Runs a command: its output, or what went wrong.
-    async fn run(&self, words: &[&str]) -> Result<String, String> {
-        let output = self
-            .program()
-            .args(words)
-            .stdin(Stdio::null())
-            .output()
-            .await
-            .expect("runs");
-        let text = |bytes| String::from_utf8(bytes).expect("text");
-        if output.status.success() {
-            Ok(text(output.stdout))
-        } else {
-            Err(text(output.stderr))
-        }
-    }
-
-    async fn does(&self, words: &[&str]) -> String {
-        match self.run(words).await {
-            Ok(output) => output,
-            Err(error) => panic!("{words:?}: {error}"),
-        }
-    }
-
-    /// The first account, as `list --json` shows it.
-    async fn first(&self) -> Value {
-        let listed: Value =
-            serde_json::from_str(&self.does(&["list", "--json"]).await).expect("JSON");
-        listed[0].clone()
+    /// The first account now.
+    async fn first(&self) -> AccountInfo {
+        let accounts = Accounts::at(self.service.socket(), App::Accounts);
+        accounts.list().await.expect("lists").remove(0)
     }
 
     /// Calls MCP tools as an assistant does. Each answer is what the tool
@@ -113,126 +91,10 @@ impl Setup {
     }
 }
 
-/// Whether Drive is in a list of apps. The other apps aren't touched.
-fn has_drive(apps: &Value) -> bool {
-    apps.as_array().expect("a list").contains(&json!("drive"))
-}
-
-#[tokio::test]
-async fn the_look_and_the_claude_app_are_set_without_the_window() {
-    let setup = Setup::new().await;
-    let config = tempfile::tempdir().expect("a folder");
-    let run = async |arguments: &[&str]| {
-        let mut program = setup.program();
-        let program = program.args(arguments);
-        let done = program.env("XDG_CONFIG_HOME", config.path()).output();
-        done.await.expect("runs")
-    };
-    assert!(run(&["look", "dark"]).await.status.success());
-    let look = std::fs::read_to_string(config.path().join("connectivity/look"));
-    assert_eq!(look.expect("is kept"), "dark");
-
-    let none = run(&["claude", "on"]).await;
-    assert!(!none.status.success(), "there is no Claude app");
-    let claude = config.path().join("Claude");
-    std::fs::create_dir(&claude).expect("a folder");
-    let added = run(&["claude", "on"]).await;
-    let text = String::from_utf8(added.stdout).expect("text");
-    assert!(text.starts_with("Added, with Connectivity"), "{text}");
-    let file = claude.join("claude_desktop_config.json");
-    let written: Value =
-        serde_json::from_slice(&std::fs::read(file).expect("reads")).expect("JSON");
-    // What was written starts the assistant's connection.
-    let entry = &written["mcpServers"]["connectivity"];
-    assert_eq!(entry["command"], env!("CARGO_BIN_EXE_connectivity"));
-    assert_eq!(entry["args"], json!(["mcp"]));
-    let shown = run(&["claude"]).await;
-    assert!(String::from_utf8_lossy(&shown.stdout).starts_with("Added, with"));
-    let removed = run(&["claude", "off"]).await;
-    assert_eq!(String::from_utf8_lossy(&removed.stdout).trim(), "Not added");
-}
-
-#[tokio::test]
-async fn every_command_does_what_it_says() {
-    let setup = Setup::new().await;
-    let shown = setup.does(&["list"]).await;
-    assert!(shown.contains("one@example.org") && shown.contains("two@example.org"));
-
-    setup.does(&["name", "one@example.org", "Work"]).await;
-    assert_eq!(setup.first().await["name"], "Work");
-    // By name now, in any case.
-    setup.does(&["combined", "work", "off"]).await;
-    setup.does(&["notify", "work", "off"]).await;
-    let first = setup.first().await;
-    assert_eq!(first["in_combined"], json!(false));
-    assert_eq!(first["notify"], json!(false));
-    assert!(has_drive(&setup.first().await["apps"]));
-    setup.does(&["access", "work", "drive", "off"]).await;
-    assert!(!has_drive(&setup.first().await["apps"]));
-
-    setup.does(&["pause", "work"]).await;
-    let shown = setup.does(&["list"]).await;
-    assert!(shown.contains("connectivity resume one@example.org"));
-    assert!(
-        setup
-            .does(&["history", "work"])
-            .await
-            .contains("You paused")
-    );
-    // Nothing answers the call that checks it, so it stays paused.
-    let refused = setup.run(&["resume", "work"]).await;
-    assert!(!refused.expect_err("offline").is_empty());
-    assert!(setup.first().await["state"].to_string().contains("paused"));
-
-    // Proton was not told, and the user hears so.
-    let said = setup.does(&["sign-out", "work"]).await;
-    assert!(said.contains("Proton"), "{said}");
-    assert_eq!(setup.first().await["email"], "two@example.org");
-}
-
-#[tokio::test]
-async fn commands_say_what_is_wrong() {
-    let setup = Setup::new().await;
-    let refused = setup.run(&["pause", "nobody"]).await;
-    assert!(refused.expect_err("nobody").contains("no account nobody"));
-    let refused = setup.run(&["name", "one@example.org", "  "]).await;
-    refused.expect_err("an empty name");
-    setup.does(&["name", "one@example.org", "Same"]).await;
-    setup.does(&["name", "two@example.org", "Same"]).await;
-    let refused = setup.run(&["pause", "same"]).await;
-    let refused = refused.expect_err("two of them");
-    assert!(refused.contains("Several accounts"), "{refused}");
-    for words in [
-        &["no-such-command"][..],
-        &["access", "same", "nothing", "on"],
-    ] {
-        setup.run(words).await.expect_err("not a command");
-    }
-    let refused = setup.run(&["sign-in", "--browser", "--no-open"]).await;
-    assert!(!refused.expect_err("offline").is_empty());
-    // The password is asked for only once there is an address.
-    let refused = setup.run(&["sign-in"]).await;
-    assert!(refused.expect_err("no address").contains("address"));
-}
-
-#[tokio::test]
-async fn an_account_that_lacks_a_sign_in_says_for_which_apps() {
-    let folder = tempfile::tempdir().expect("a folder");
-    let ways = [Way::ServicePage];
-    TestService::add_account_with(folder.path(), "one@example.org", &ways).await;
-    let service = TestService::start(folder.path());
-    let setup = Setup { service, folder };
-    let shown = setup.does(&["list"]).await;
-    assert!(
-        shown.contains("Not signed in for Mail and Calendar"),
-        "{shown}"
-    );
-}
-
 #[tokio::test]
 async fn an_assistant_can_use_every_tool_but_never_resume() {
     let setup = Setup::new().await;
-    let id = setup.first().await["id"].clone();
+    let id = setup.first().await.id.0;
     let answers = setup
         .ask(&[
             ("rename_account", json!({ "account": id, "name": "Work" })),
@@ -256,7 +118,9 @@ async fn an_assistant_can_use_every_tool_but_never_resume() {
     assert!(history.contains("You paused"), "{history}");
     let listed = &answers[4].as_ref().expect("a list")["accounts"];
     assert_eq!(listed[0]["name"], "Work");
-    assert!(!has_drive(&setup.first().await["apps"]));
+    let account = setup.first().await;
+    assert!(!account.apps.contains(&App::Drive));
+    assert!(!account.in_combined);
 
     let refused = setup
         .ask(&[
@@ -270,7 +134,7 @@ async fn an_assistant_can_use_every_tool_but_never_resume() {
     for answer in refused {
         answer.expect_err("refused");
     }
-    assert!(setup.first().await["state"].to_string().contains("paused"));
+    assert!(matches!(setup.first().await.state, State::Paused { .. }));
 }
 
 #[tokio::test]
@@ -292,5 +156,49 @@ async fn the_files_for_a_package_are_written() {
         "licenses/connectivity/LICENSE".to_owned(),
     ] {
         assert!(share.join(&file).is_file(), "{file}");
+    }
+}
+
+#[tokio::test]
+async fn the_service_runs_once_and_ends_when_told() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let socket = folder.path().join("accounts.sock");
+    let command = || {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_connectivity"));
+        command
+            .arg("service")
+            .env("CONNECTIVITY_ACCOUNTS_SOCKET", &socket)
+            .env("CONNECTIVITY_SECRETS", "files")
+            .env("XDG_DATA_HOME", folder.path());
+        command
+    };
+    let mut first = command().kill_on_drop(true).spawn().expect("starts");
+    let accounts = Accounts::at(&socket, App::Accounts);
+    let answers = async {
+        while accounts.list().await.is_err() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let answered = tokio::time::timeout(Duration::from_secs(20), answers).await;
+    answered.expect("the service answers");
+    // Another one leaves it alone.
+    let second = command().status().await.expect("runs");
+    assert!(second.success());
+    accounts.list().await.expect("the first one goes on");
+
+    let id = first.id().expect("it runs").to_string();
+    let told = Command::new("kill").arg(id).status().await.expect("runs");
+    assert!(told.success());
+    assert!(first.wait().await.expect("ends").success());
+}
+
+#[tokio::test]
+async fn there_are_no_other_commands() {
+    for word in ["web", "list", "sign-in", "--help"] {
+        let run = Command::new(env!("CARGO_BIN_EXE_connectivity"))
+            .arg(word)
+            .output();
+        let refused = run.await.expect("runs");
+        assert!(!refused.status.success(), "{word}");
     }
 }

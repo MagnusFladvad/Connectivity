@@ -2,78 +2,24 @@
 //! connectivity-6).
 
 use accounts_client::{AccountId, AccountInfo, Accounts};
-use app_ui::look;
-use app_ui::parts::{Button, Choice, Icon, Line, Look, Switch};
+use app_ui::parts::{Button, Icon, Line, Look, Section, TitleBar};
 use dioxus::prelude::*;
 
-use super::stand_ins::{Section, TitleBar};
 use super::{Page, Question, Shared};
 use crate::claude::{self, State};
 
 #[component]
 pub(super) fn SettingsPage() -> Element {
+    let shared = Shared::use_it();
     rsx! {
         TitleBar { title: "Settings" }
-        Section { title: "In every app",
-            LookLine {}
-            NoticesLine {}
-            p { class: "about quiet", "These count for every Connectivity app on this computer." }
-        }
+        {shared.every_app()}
         Section { title: "Only in this app",
             ClaudeLine {}
             Line { label: "Version", value: env!("CARGO_PKG_VERSION") }
-            p { class: "about quiet", "Updates come with the updates of your computer." }
+            p { class: "quiet", "Updates come with the updates of your computer." }
         }
         AccountsPart {}
-    }
-}
-
-#[component]
-fn LookLine() -> Element {
-    let shared = Shared::use_it();
-    let mut chosen = use_signal(look::Look::read);
-    let options = look::Look::ALL.map(|look| (look.word().to_owned(), look.name().to_owned()));
-    rsx! {
-        Choice {
-            label: "Light or dark",
-            options: options.to_vec(),
-            chosen: chosen().word(),
-            onchange: move |word: String| {
-                let Some(look) = look::Look::of(&word) else {
-                    return;
-                };
-                chosen.set(look);
-                look.show();
-                shared.done("Saved.", look.keep());
-            },
-        }
-    }
-}
-
-/// One switch for every account.
-#[component]
-fn NoticesLine() -> Element {
-    let shared = Shared::use_it();
-    let accounts = (shared.accounts)();
-    if accounts.is_empty() {
-        return rsx! {};
-    }
-    let on = accounts.iter().all(|account| account.notify);
-    rsx! {
-        Switch {
-            label: "Tell me when an account is paused",
-            hint: "Also when a service has signed you out",
-            on,
-            onchange: move |on| {
-                let ids: Vec<AccountId> = accounts.iter().map(|account| account.id.clone()).collect();
-                shared.act("Saved.", async move |client: Accounts| {
-                    for id in ids {
-                        client.set_notify(&id, on).await?;
-                    }
-                    Ok(())
-                });
-            },
-        }
     }
 }
 
@@ -90,8 +36,8 @@ fn ClaudeLine() -> Element {
     rsx! {
         div { class: "line",
             div { class: "what",
-                "Claude app"
-                p { class: "quiet",
+                span { "Claude app" }
+                p { class: "hint",
                     "{state.text()} "
                     if can_remove {
                         "Quit the Claude app and open it again to use them."
@@ -131,14 +77,14 @@ fn AccountsPart() -> Element {
     rsx! {
         Section { title: "Accounts",
             if accounts.is_empty() {
-                p { class: "about", "No accounts yet" }
+                p { "No accounts yet" }
             } else if several {
-                p { class: "about quiet", "The apps list them in this order." }
+                p { class: "quiet", "The apps list them in this order." }
             }
             for account in accounts {
                 InOrder { key: "{account.id}", account }
             }
-            div { class: "text buttons",
+            div { class: "buttons",
                 Button { label: "Add an account", icon: Icon::Add, onclick: add }
                 if several {
                     Button {
@@ -179,10 +125,11 @@ fn InOrder(account: AccountInfo) -> Element {
     rsx! {
         div { class: "line",
             div { class: "what",
-                "{account.name}"
-                p { class: "quiet", "{account.subtitle()}" }
+                span { "{account.name}" }
+                p { class: "hint", "{account.subtitle()}" }
             }
             if last > 0 {
+                div { class: "order",
                 Button {
                     label: "Move up",
                     about: account.name.clone(),
@@ -200,6 +147,7 @@ fn InOrder(account: AccountInfo) -> Element {
                     look: Look::Bare,
                     disabled: at == last,
                     onclick: swap((at + 1).min(last)),
+                }
                 }
             }
         }

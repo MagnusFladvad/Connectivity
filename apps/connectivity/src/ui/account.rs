@@ -2,11 +2,12 @@
 
 use account_guard::State;
 use accounts_client::{AccountId, AccountInfo, Accounts, App, Way};
-use app_ui::parts::{Button, Icon, Line, LinkButton, Look, Progress, Switch};
+use app_ui::parts::{
+    Button, Icon, Line, LinkButton, Look, Mark, Notice, Progress, Section, Switch, TitleBar,
+};
 use dioxus::prelude::*;
 
 use super::home::picture;
-use super::stand_ins::{Mark, Notice, Section, TitleBar};
 use super::{Page, Question, Shared, Standing};
 use crate::{services, words};
 
@@ -40,7 +41,7 @@ pub fn AccountPage(id: AccountId) -> Element {
     let service = account.service.name();
     rsx! {
         // Not a `TitleBar`: it has the account's letter and state too.
-        div { class: "title-bar",
+        div { class: "title",
             Mark { letters: shared.letters(&id) }
             div { class: "who",
                 h2 { "{account.name}" }
@@ -233,7 +234,7 @@ fn AppsPart(account: AccountInfo) -> Element {
                     },
                 }
             }
-            p { class: "about quiet", "Turning an app off does not sign you out." }
+            p { class: "quiet", "Turning an app off does not sign you out." }
         }
     }
 }

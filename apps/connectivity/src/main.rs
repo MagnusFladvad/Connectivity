@@ -1,38 +1,23 @@
-//! `connectivity`: the window, the background service, the command
-//! line, the web page and the MCP server.
-
-mod command_line;
+//! `connectivity`: the window, the MCP server for assistants, and the service
+//! that holds the sign-ins.
 
 use std::process::ExitCode;
 
-use clap::Parser;
+use connectivity::mcp::AccountTools;
+use connectivity::{Backend, ENTRY, service, ui};
 
 fn main() -> ExitCode {
-    // stdout belongs to the commands (and to MCP): the log goes to stderr.
-    tracing_subscriber::fmt()
-        .with_writer(std::io::stderr)
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_env("CONNECTIVITY_LOG")
-                .unwrap_or_else(|_| "warn,connectivity=info".into()),
-        )
-        .init();
-    let arguments = command_line::Arguments::parse();
-    if arguments.is_window() {
-        // The window needs the main thread and brings its own runtime.
-        app_ui::desktop::run(&connectivity::ui::program());
+    // The apps start it themselves (accounts-client).
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|word| word == "service")
+    {
+        return service::run();
     }
-    let runtime = match tokio::runtime::Runtime::new() {
-        Ok(runtime) => runtime,
-        Err(error) => {
-            eprintln!("{error}");
-            return ExitCode::FAILURE;
-        }
-    };
-    match runtime.block_on(command_line::run(arguments)) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
-            eprintln!("{error}");
-            ExitCode::FAILURE
-        }
-    }
+    app_ui::start::run(
+        &ENTRY,
+        env!("CARGO_PKG_VERSION"),
+        || ui::program(Backend::default()),
+        async || app_mcp::serve(&AccountTools).await,
+    )
 }

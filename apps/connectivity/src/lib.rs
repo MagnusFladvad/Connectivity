@@ -1,10 +1,11 @@
 //! Connectivity: the place to open the other apps from, and the one place to
 //! sign in.
 //!
-//! The library is the background service ([`Server`]); the program adds the
-//! window, the web page, the command line and the MCP server. Apps reach the
-//! service with [`accounts_client`].
+//! The background service is [`Server`], and apps reach it with
+//! [`accounts_client`]. The window ([`ui`]) and the MCP server ([`mcp`]) reach it
+//! the same way.
 
+mod backend;
 pub mod claude;
 mod files;
 mod hub;
@@ -14,6 +15,7 @@ mod proton;
 mod registry;
 mod secrets;
 mod server;
+pub mod service;
 mod services;
 pub mod setup;
 pub mod ui;
@@ -28,6 +30,7 @@ use proton_api::Session;
 
 use registry::{Record, Registry};
 
+pub use backend::{Backend, Desk};
 pub use hub::{Config, Hub};
 pub use secrets::Secrets;
 pub use server::Server;
