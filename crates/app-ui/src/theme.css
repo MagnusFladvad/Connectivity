@@ -69,7 +69,7 @@ button { cursor: pointer; }
 .entry[aria-current] { font-weight: 700; box-shadow: inset 4px 0 0 var(--accent); }
 .entry:focus-visible { outline-offset: -3px; }
 .entry .grow { flex: 1; overflow-wrap: anywhere; }
-.entry .service { display: block; color: var(--quiet); font-size: .84rem; font-weight: 400; line-height: 1.2; }
+.entry .service { display: block; overflow-wrap: normal; color: var(--quiet); font-size: .84rem; font-weight: 400; line-height: 1.2; }
 .entry .count { min-width: 1.4rem; padding: 0 .3rem; border-radius: 3px; background: var(--accent); color: var(--on-accent); font-size: .88rem; text-align: center; }
 .entry .fold { width: 1rem; height: 1rem; color: var(--quiet); }
 .entry[aria-expanded="true"] .fold { transform: rotate(90deg); }
@@ -121,6 +121,7 @@ button { cursor: pointer; }
 .item { display: flex; align-items: center; gap: .9rem; min-height: 2.85rem; padding: .2rem .7rem .2rem 1.2rem; border-bottom: 1px solid var(--line); }
 .item:hover { background: var(--hover); }
 .item:has(> [aria-current]) { background: var(--tint); box-shadow: inset 4px 0 0 var(--accent); }
+.item:has(> [aria-current]) .mark { background: var(--page); }
 .item > .name { display: flex; align-items: baseline; gap: 1.4rem; flex: 1; min-height: 2.4rem; padding: .3rem 0; border: 0; background: none; text-align: start; font-weight: 600; overflow-wrap: anywhere; align-items: center; }
 .item > .name small { color: var(--quiet); font-size: .92rem; font-weight: 400; }
 .item > .name:focus-visible { outline-offset: -3px; }
@@ -243,7 +244,7 @@ progress::-webkit-progress-value { background: var(--accent); }
   .side { display: none; }
   .side.open { display: flex; z-index: 8; border-right: 0; }
   .item { padding-inline: .9rem .4rem; gap: .7rem; }
-  .item .tag > span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .item .tag > span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .title { padding-inline: .9rem .5rem; }
   .title:has(> .push) h2 { flex: 1 0 100%; }
   .views .button { padding-inline: .45rem; }

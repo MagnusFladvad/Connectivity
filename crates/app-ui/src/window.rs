@@ -95,8 +95,11 @@ impl<S: Shows> Window<S> {
     /// is open. Call it once, in the app's root.
     pub fn use_it(self, backend: &Backend<S::Hub>) {
         let backend = backend.clone();
-        use_future(move || follow_accounts(backend.clone(), self));
-        use_future(move || follow_changes(self));
+        use_future(move || {
+            let backend = backend.clone();
+            async move { follow_accounts(backend, &self).await }
+        });
+        use_future(move || async move { follow_changes(&self).await });
         let (said, mut shown) = (self.said, self.said);
         use_future(move || async move {
             loop {
@@ -217,7 +220,8 @@ impl<S: Shows> Window<S> {
 
 /// Keeps the accounts current. If Connectivity's service ends, it's started
 /// again.
-async fn follow_accounts<S: Shows>(backend: Backend<S::Hub>, mut window: Window<S>) {
+async fn follow_accounts<S: Shows>(backend: Backend<S::Hub>, window: &Window<S>) {
+    let mut window = *window;
     loop {
         let watched = async {
             let hub = backend.hub().await?;
@@ -242,7 +246,7 @@ async fn follow_accounts<S: Shows>(backend: Backend<S::Hub>, mut window: Window<
 }
 
 /// Looks for changes from elsewhere.
-async fn follow_changes<S: Shows>(window: Window<S>) {
+async fn follow_changes<S: Shows>(window: &Window<S>) {
     loop {
         tokio::time::sleep(LOOK).await;
         let Some(hub) = window.hub.peek().clone() else {
