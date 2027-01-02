@@ -242,7 +242,7 @@ fn Side() -> Element {
         ul {
             SideEntry {
                 label: "Home",
-                icon: Icon::List,
+                icon: Icon::Home,
                 current: page == Page::Home,
                 onclick: move |()| shared.go(Page::Home),
             }
