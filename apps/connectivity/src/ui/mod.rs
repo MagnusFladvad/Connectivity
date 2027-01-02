@@ -20,7 +20,7 @@ use account_guard::State;
 use accounts_client::{AccountId, AccountInfo, Accounts, App, Failure, Service, Way};
 use app_core::Behind;
 use app_ui::Program;
-use app_ui::parts::{Button, Frame, Icon, Look, Search, SideEntry, Status, StatusMark, letters};
+use app_ui::parts::{Frame, Icon, MainButton, Search, SideEntry, Status, StatusMark, letters};
 use app_ui::window::{AccountsHeading, Shows, WentWrong, Window, signal};
 use dioxus::prelude::*;
 
@@ -194,21 +194,14 @@ fn Root() -> Element {
                     },
                 }
             },
-            actions: rsx! {
-                Button {
-                    label: "Add account",
-                    look: Look::Primary,
-                    icon: Icon::Add,
-                    current: adding,
-                    onclick: move |()| shared.go(Page::Add),
-                }
-                Button {
-                    label: "Settings",
-                    icon: Icon::Settings,
-                    current: page == Page::Settings,
-                    onclick: move |()| shared.go(Page::Settings),
-                }
+            main: MainButton {
+                label: "Add account",
+                icon: Icon::Add,
+                current: adding,
+                onclick: EventHandler::new(move |()| shared.go(Page::Add)),
             },
+            settings: page == Page::Settings,
+            onsettings: move |()| shared.go(Page::Settings),
             side: rsx! { Side {} },
             dialog: question,
             said: (shared.said)(),

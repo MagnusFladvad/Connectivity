@@ -28,7 +28,9 @@ use std::time::Duration;
 use account_guard::State;
 use accounts_client::{AccountId, AccountInfo};
 use app_ui::Program;
-use app_ui::parts::{Button, Check, Frame, Icon, Look, Search, SideAccount, SideEntry, letters};
+use app_ui::parts::{
+    Button, Check, Frame, Icon, MainButton, Search, SideAccount, SideEntry, letters,
+};
 use app_ui::window::{
     AccountsHeading, Missing, NoAccounts, OpenConnectivity, Shows, WentWrong, Window, signal,
 };
@@ -305,7 +307,15 @@ fn Root() -> Element {
                     },
                 }
             },
-            actions: rsx! { Actions {} },
+            main: (!shared.accounts.read().is_empty())
+                .then(|| MainButton {
+                    label: "New event",
+                    icon: Icon::Add,
+                    current: false,
+                    onclick: EventHandler::new(move |()| shared.new_event()),
+                }),
+            settings: (shared.page)() == Page::Settings,
+            onsettings: move |()| shared.go(Page::Settings),
             side: rsx! { Side {} },
             place: page.place(),
             dialog: question,
@@ -350,29 +360,6 @@ fn PageShown(page: Page) -> Element {
         Page::Search(text) => rsx! { Results { text } },
         Page::Edit(editing) => rsx! { EditPage { key: "{editing.key}", editing: *editing } },
         Page::Settings => rsx! { SettingsPage {} },
-    }
-}
-
-/// The buttons of the top bar.
-#[component]
-fn Actions() -> Element {
-    let shared = Shared::use_it();
-    let usable = !shared.accounts.read().is_empty();
-    rsx! {
-        if usable {
-            Button {
-                label: "New event",
-                look: Look::Primary,
-                icon: Icon::Add,
-                onclick: move |()| shared.new_event(),
-            }
-        }
-        Button {
-            label: "Settings",
-            icon: Icon::Settings,
-            current: (shared.page)() == Page::Settings,
-            onclick: move |()| shared.go(Page::Settings),
-        }
     }
 }
 

@@ -902,7 +902,20 @@ pub fn SideAccount(
     }
 }
 
-/// The frame of every app: its name, a search field, its main actions, the side,
+/// The app's main button in the top bar, such as "New event".
+#[derive(Clone, Copy, PartialEq)]
+pub struct MainButton {
+    /// Its words.
+    pub label: &'static str,
+    /// Its picture, which is all that shows in a narrow window.
+    pub icon: Icon,
+    /// Whether the page it leads to is shown.
+    pub current: bool,
+    /// Called when it's chosen.
+    pub onclick: EventHandler<()>,
+}
+
+/// The frame of every app: its name, a search field, its main button, Settings, the side,
 /// whose width the user can change, and the page. While `dialog` is given, only it can be used.
 #[component]
 pub fn Frame(
@@ -912,11 +925,16 @@ pub fn Frame(
     /// narrow window.
     #[props(default)]
     icon: Option<Icon>,
-    /// The search field.
+    /// The [`Search`] field. The top bar holds the name, this, the main button
+    /// and Settings, in every app, and nothing else.
+    search: Element,
+    /// The main button, if there is something to make or add now.
     #[props(default)]
-    search: Option<Element>,
-    /// Buttons for the top bar: the app's main one, and the settings last.
-    actions: Element,
+    main: Option<MainButton>,
+    /// Whether the settings are shown.
+    settings: bool,
+    /// Called when Settings is chosen.
+    onsettings: EventHandler<()>,
     /// [`SideEntry`]s in `ul`s, with an `h2` above each further group.
     side: Element,
     /// A [`Dialog`].
@@ -965,7 +983,23 @@ pub fn Frame(
                 }
                 div { class: "rest",
                     {search}
-                    div { class: "actions", {actions} }
+                    div { class: "actions",
+                        if let Some(main) = main {
+                            Button {
+                                label: main.label,
+                                look: Look::Primary,
+                                icon: main.icon,
+                                current: main.current,
+                                onclick: main.onclick,
+                            }
+                        }
+                        Button {
+                            label: "Settings",
+                            icon: Icon::Settings,
+                            current: settings,
+                            onclick: onsettings,
+                        }
+                    }
                 }
             }
             nav {

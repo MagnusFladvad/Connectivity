@@ -54,7 +54,7 @@ Drive and Connectivity are still moving onto these, and their copies go as they 
 Every app is its own app, and all look alike. The [sketches](sketches/README.md) show it, and the colors and sizes are in `app-ui`'s `theme.css`.
 
 - Black and white with thin lines and no boxes. The app's main button is white in the dark look and black in the light one. **Red only warns:** deleting, failures and warnings.
-- At the top: the search, the app's main button, and Settings last.
+- At the top: the search, the app's main button, and Settings last. `Frame` takes these three and nothing else.
 - At the side: the app's places, then the accounts with a small + that opens Connectivity to add one. "Open Connectivity" is at the bottom. In a narrow window the side is behind a menu button.
 - An account has the first letter of its name as its mark. When two have the same letter, the second gets a number: A, A2.
 - A status is the same mark and words in every app: Online only, Waiting, On its way, On this computer, Paused, Failed.
