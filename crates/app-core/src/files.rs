@@ -4,6 +4,7 @@
 use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// An app's folder for what it stores: `$XDG_DATA_HOME/connectivity/<app>`.
 #[must_use]
@@ -14,17 +15,24 @@ pub fn data_folder(app: &str) -> PathBuf {
 
 /// Replaces a file with `bytes`, whole or not at all, for the user's eyes only.
 pub fn write_private(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    static WRITTEN: AtomicUsize = AtomicUsize::new(0);
     let folder = file.parent().unwrap_or(Path::new("."));
     std::fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
         .create(folder)?;
-    // Several apps may write at once, each to its own.
-    let part = file.with_extension(format!("{}.part", std::process::id()));
+    // Several may write at once, each to its own.
+    let number = WRITTEN.fetch_add(1, Ordering::Relaxed);
+    let part = file.with_extension(format!("{}.{number}.part", std::process::id()));
+    // A new file every time: one left behind could be readable by others, or a
+    // link to somewhere else, and the mode only applies to a new file.
+    match std::fs::remove_file(&part) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
     let mut out = std::fs::OpenOptions::new()
         .write(true)
-        .create(true)
-        .truncate(true)
+        .create_new(true)
         .mode(0o600)
         .open(&part)?;
     out.write_all(bytes)?;
