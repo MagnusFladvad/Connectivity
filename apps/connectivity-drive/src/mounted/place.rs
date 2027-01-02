@@ -12,7 +12,32 @@ use std::process::{Child, Command, Stdio};
 use nix::unistd::{AccessFlags, access, getuid};
 
 use super::fuse::NAME;
-use crate::{Mount, Problem};
+use crate::{Mount, Problem, Spot};
+
+/// Mounts something at a place, or moves its mount there.
+pub fn set_mount(
+    mounts: &mut Vec<Mount>,
+    what: Spot,
+    is_folder: bool,
+    at: PathBuf,
+) -> Result<(), Problem> {
+    let old = mounts.iter().position(|mount| mount.what == what);
+    // Its own place holds what is mounted there, so it isn't checked again.
+    if old.is_some_and(|old| mounts[old].at == at) {
+        return Ok(());
+    }
+    let mut others = mounts.clone();
+    if let Some(old) = old {
+        others.remove(old);
+    }
+    check_place(is_folder, &at, &others)?;
+    let mount = Mount { what, at };
+    match old {
+        Some(old) => mounts[old] = mount,
+        None => mounts.push(mount),
+    }
+    Ok(())
+}
 
 /// Whether something can be mounted at a place: a folder, or else a file.
 /// `mounts` are the other ones. A place must be free, or an empty folder (or an

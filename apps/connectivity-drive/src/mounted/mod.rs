@@ -28,7 +28,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::{Notify, watch};
 
 use self::nodes::{Shown, What};
-pub use self::place::check_place;
+pub use self::place::{check_place, set_mount};
 use self::tree::Tree;
 use self::world::{Ways, World};
 use app_core::files::write_private;

@@ -8,7 +8,6 @@
 //! saving to this computer is. The columns of the lists are looks, and have no
 //! tool.
 
-use std::path::Path;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
@@ -20,7 +19,7 @@ use tokio::io::AsyncWrite;
 
 use crate::{
     Backend, Drive, Each, Hub, IfTaken, Invite, Item, ItemId, Job, LinkSettings, Mount, MountState,
-    Person, Place, Problem, Role, Rule, Spot, Status, Transfer, View, check_place, described,
+    Person, Place, Problem, Role, Rule, Spot, Status, Transfer, View, described, set_mount,
     written,
 };
 
@@ -626,8 +625,14 @@ async fn chosen_tool(drive: &Drive, tool: &str, given: &Value) -> Result<Value, 
         _ => {
             let at = arguments::full_path(given, "at").map_err(Problem::other)?;
             let is_folder = is_folder(hub, &spot).await?;
-            choices
-                .change(|chosen| place(&mut chosen.mounts, tool, spot, &what, is_folder, &at))?;
+            choices.change(|chosen| {
+                if tool != "mount" {
+                    mounted(&chosen.mounts, &spot, &what)?;
+                } else if chosen.mounts.iter().any(|mount| mount.what == spot) {
+                    return Err(Problem::other(format!("{what} is mounted already.")));
+                }
+                set_mount(&mut chosen.mounts, spot, is_folder, at)
+            })?;
         }
     }
     Ok(json!({ "done": true }))
@@ -645,39 +650,6 @@ async fn is_there(hub: &Hub, spot: &Spot) -> Result<(), Problem> {
 fn mounted(mounts: &[Mount], spot: &Spot, what: &str) -> Result<usize, Problem> {
     let found = mounts.iter().position(|mount| mount.what == *spot);
     found.ok_or_else(|| Problem::other(format!("{what} is not mounted.")))
-}
-
-/// Mounts something, or changes where.
-fn place(
-    mounts: &mut Vec<Mount>,
-    tool: &str,
-    spot: Spot,
-    what: &str,
-    is_folder: bool,
-    at: &Path,
-) -> Result<(), Problem> {
-    let old = if tool == "mount" {
-        if mounts.iter().any(|mount| mount.what == spot) {
-            return Err(Problem::other(format!("{what} is mounted already.")));
-        }
-        None
-    } else {
-        Some(mounted(mounts, &spot, what)?)
-    };
-    let mut others = mounts.clone();
-    if let Some(old) = old {
-        others.remove(old);
-    }
-    check_place(is_folder, at, &others)?;
-    let mount = Mount {
-        what: spot,
-        at: at.to_owned(),
-    };
-    match old {
-        Some(old) => mounts[old] = mount,
-        None => mounts.push(mount),
-    }
-    Ok(())
 }
 
 fn shortened(answer: Value) -> Value {

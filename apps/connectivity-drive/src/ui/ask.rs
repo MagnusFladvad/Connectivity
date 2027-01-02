@@ -9,7 +9,7 @@ use dioxus::prelude::*;
 use super::Shared;
 use super::choosing::{rule_in, short, spath, trail_of, unmount};
 use super::dialogs::{PickFolder, Target, close};
-use crate::{Mount, Rule, Spot, check_place};
+use crate::{Rule, Spot, set_mount};
 
 /// Sets the rule of these, or of one that is picked, if none is named.
 #[component]
@@ -274,7 +274,7 @@ pub(super) fn MountDialog(one: Option<(Spot, String, bool)>) -> Element {
     };
     let is_folder = now.as_ref().is_none_or(|one| one.2);
     let save = {
-        let (value, old) = (value.clone(), old.clone());
+        let value = value.clone();
         move |()| {
             let Some((spot, name, is_folder)) = picked() else {
                 return;
@@ -295,28 +295,15 @@ pub(super) fn MountDialog(one: Option<(Spot, String, bool)>) -> Element {
             } else {
                 Path::new(&within).join(&value)
             };
-            if old.as_ref() != Some(&at) {
-                let others: Vec<Mount> = shared
-                    .choices
-                    .peek()
-                    .mounts
-                    .iter()
-                    .filter(|one| one.what != spot)
-                    .cloned()
-                    .collect();
-                if let Err(problem) = check_place(is_folder, &at, &others) {
-                    error.set(Some(problem.to_string()));
-                    return;
-                }
-            }
             let text = format!("{name} is mounted at {}.", at.display());
-            let saved = shared.choose(move |chosen| {
-                chosen.mounts.retain(|one| one.what != spot);
-                chosen.mounts.push(Mount { what: spot, at });
-            });
-            if saved {
-                close(shared);
-                shared.say(text);
+            let saved =
+                shared.try_choose(move |chosen| set_mount(&mut chosen.mounts, spot, is_folder, at));
+            match saved {
+                Ok(()) => {
+                    close(shared);
+                    shared.say(text);
+                }
+                Err(problem) => error.set(Some(problem.to_string())),
             }
         }
     };

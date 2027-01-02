@@ -31,7 +31,7 @@ pub use handed::Handed;
 pub use hub::{Hub, Together, View};
 pub use keeper::{Keeper, rule_of};
 pub use kept::{Filling, Kept};
-pub use mounted::{MountState, Mounts, check_place};
+pub use mounted::{MountState, Mounts, set_mount};
 pub use place::{Place, written};
 pub use problem::Problem;
 pub use proton::Proton;

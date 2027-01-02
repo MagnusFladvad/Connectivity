@@ -12,7 +12,7 @@ use super::dialogs::Question;
 use super::said::{Offer, Said};
 use super::{Here, Shared};
 use crate::{
-    Chosen, Column, Drive, DriveService, Item, ItemId, Kind, Mount, MountState, Rule, Spot,
+    Chosen, Column, Drive, DriveService, Item, ItemId, Kind, Mount, MountState, Problem, Rule, Spot,
 };
 
 /// A spot and everything above it with their names, the nearest first. The last
@@ -265,24 +265,31 @@ pub(super) fn Strip(trail: Trail) -> Element {
 
 impl Shared {
     /// Changes and keeps the user's choices.
-    pub(super) fn choose(mut self, change: impl FnOnce(&mut Chosen)) -> bool {
-        let Some(drive) = self.hub.peek().clone() else {
-            return false;
-        };
-        let changed = drive.choices.change(|chosen| {
+    pub(super) fn choose(self, change: impl FnOnce(&mut Chosen)) -> bool {
+        let changed = self.try_choose(|chosen| {
             change(chosen);
             Ok(())
         });
-        match changed {
-            Ok(()) => {
-                self.choices.set(drive.choices.now());
-                true
-            }
-            Err(problem) => {
-                self.window.fail(problem.to_string());
-                false
-            }
+        if let Err(problem) = &changed {
+            let window = self.window;
+            window.fail(problem.to_string());
         }
+        changed.is_ok()
+    }
+
+    /// The same for a change that can be refused.
+    pub(super) fn try_choose(
+        mut self,
+        change: impl FnOnce(&mut Chosen) -> Result<(), Problem>,
+    ) -> Result<(), Problem> {
+        let Some(drive) = self.hub.peek().clone() else {
+            return Err(Problem::other(
+                "Drive is still starting. Try again.".to_owned(),
+            ));
+        };
+        drive.choices.change(change)?;
+        self.choices.set(drive.choices.now());
+        Ok(())
     }
 }
 
