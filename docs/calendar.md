@@ -31,18 +31,14 @@ If an event was changed elsewhere since you opened it, Calendar says so and chan
 
 If an email can't be sent, nothing is changed. Emails are sent from the address that has the calendar.
 
-## Four ways to use it
-
-The terminal and the browser are [going away](architecture.md#how-an-app-is-used). The window and the assistant stay.
+## Two ways to use it
 
 | Way | How |
 | --- | --- |
 | Window | Open Connectivity Calendar from the application launcher |
-| Terminal | `connectivity-calendar --help` lists the commands |
-| Browser | `connectivity-calendar web` prints a link. [How the link works](connectivity.md#in-a-browser-or-on-your-own-server) |
 | AI assistant (MCP) | Let the assistant run `connectivity-calendar mcp` |
 
-In the terminal and for an assistant:
+An assistant names calendars and events like this:
 
 | Written as | Means |
 | --- | --- |
@@ -57,4 +53,4 @@ The assistant can do what you can, except sign in, type a password and resume a 
 
 ## Where things are kept
 
-Everything is in `~/.local/share/connectivity/calendar`, readable only by you: how the app shows the calendars (`settings.json`), and the key of the web page (`web-key`). Events are not stored on this computer.
+Everything is in `~/.local/share/connectivity/calendar`, readable only by you: how the app shows the calendars (`settings.json`). Events are not stored on this computer.

@@ -68,7 +68,7 @@ cargo test --workspace -- --ignored --test-threads=1
 | Inviting people, telling them about changes, answering invitations | `crates/proton-calendar/tests/live_people.rs` and `apps/connectivity-calendar/tests/live_people.rs`. They send emails: see below |
 | Deleting calendars, following a link, holidays | `crates/proton-calendar/tests/live_delete.rs`, and with the app itself `apps/connectivity-calendar/tests/live_delete.rs` |
 | The name of a followed calendar, and adding and removing holidays with the app | `crates/proton-calendar/tests/live_follow.rs`, `apps/connectivity-calendar/tests/live_holidays.rs`. The first runs right after the password. The others need no new sign-in, but room for one more calendar |
-| Calendar's commands, MCP tools and pages, and the window's own version of the pages in a browser | `apps/connectivity-calendar/tests/live*.rs` |
+| Calendar's MCP tools and pages, and the window's own version of the pages in a browser | `apps/connectivity-calendar/tests/live*.rs` |
 
 ### Someone who receives
 
