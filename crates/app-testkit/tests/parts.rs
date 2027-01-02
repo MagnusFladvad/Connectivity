@@ -115,6 +115,7 @@ fn Root() -> Element {
                     }
                     Switch {
                         label: "Notices",
+                        icon: Icon::Grid,
                         hint: "When an account is paused, or a service has signed you out",
                         on: on(),
                         onchange: move |is| on.set(is),
