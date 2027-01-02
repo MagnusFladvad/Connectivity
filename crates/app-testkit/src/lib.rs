@@ -9,7 +9,9 @@
 //! The browser is Chromium or Chrome. `CONNECTIVITY_BROWSER` names another
 //! program file.
 
+mod assistant;
 pub mod coverage;
+mod desk;
 mod show;
 
 use std::fmt::Write as _;
@@ -43,6 +45,8 @@ use futures_util::StreamExt;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, Command};
 
+pub use assistant::{asks, soon};
+pub use desk::Desk;
 pub use show::{Alone, show, window_opens};
 
 /// Whether something is there but can't be used now.
