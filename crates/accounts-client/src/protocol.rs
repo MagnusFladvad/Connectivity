@@ -464,6 +464,41 @@ pub enum Request {
     /// Ends an account's session at the service and forgets it. The answer is
     /// whether the service confirmed that.
     SignOut(AccountId),
+    /// The logins to a service that the user has in a browser, as
+    /// `Vec<BrowserLogin>`. Browsers are only read when this is asked.
+    BrowserLogins(Service),
+    /// Adds the accounts of these logins, by [`BrowserLogin::id`]. The answer
+    /// is their IDs. No cookie goes over the socket.
+    ImportLogins(Vec<String>),
+}
+
+/// A login to a service that the user has in a browser.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BrowserLogin {
+    /// Names it to [`Request::ImportLogins`], for as long as the service runs.
+    pub id: String,
+    /// The browser's name.
+    pub browser: String,
+    /// Which of the browser's profiles, if that needs saying.
+    pub profile: Option<String>,
+    /// The account's address, if the browser tells it.
+    pub address: Option<String>,
+    /// Whether it can be used.
+    pub state: LoginState,
+    /// Whether its account is in Connectivity already.
+    pub added: bool,
+}
+
+/// Whether a browser's login can be used.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LoginState {
+    /// It can.
+    Works,
+    /// The browser is signed out of it.
+    Ended,
+    /// The account's settings don't allow its data on the web.
+    WebAccessOff,
 }
 
 /// Why a request failed. The words are for the user.
