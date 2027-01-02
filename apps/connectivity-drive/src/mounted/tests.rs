@@ -33,7 +33,15 @@ impl Place {
     }
 
     fn patient(patience: Duration) -> Self {
-        let folder = tempfile::tempdir().expect("a folder");
+        Self::under(&std::env::temp_dir(), patience)
+    }
+
+    fn under(under: &Path, patience: Duration) -> Self {
+        Self::slow(under, patience, Duration::from_millis(500))
+    }
+
+    fn slow(under: &Path, patience: Duration, delay: Duration) -> Self {
+        let folder = tempfile::tempdir_in(under).expect("a folder");
         let accounts = Accounts::at(&folder.path().join("none"), App::Drive);
         let data = folder.path().join("data");
         let hub = Arc::new(Hub::new(accounts, data.clone()));
@@ -43,7 +51,7 @@ impl Place {
         let transfers = Transfers::new(Arc::clone(&hub));
         let (choices, kept) = (Choices::of(&data), Kept::of(&data));
         let ways = Ways {
-            delay: Duration::from_millis(500),
+            delay,
             patience,
             accounts: Some(vec![account("one"), account("two")]),
         };
@@ -204,10 +212,13 @@ async fn program<T: Send + 'static>(does: impl FnOnce() -> T + Send + 'static) -
     done.expect("is answered").expect("ends")
 }
 
-/// Runs a shell script in a folder, and returns what it says.
+/// Runs a shell script in a folder, and returns what it says. In it, `no` is for
+/// what must fail.
 async fn sh(at: &Path, script: &str) -> String {
+    const NO: &str = r#"no() { if "$@" 2>/dev/null; then echo "it worked: $*" >&2; exit 1; fi; }"#;
+    let script = format!("{NO}\n{script}");
     let mut command = Command::new("sh");
-    command.args(["-ec", script]).current_dir(at);
+    command.args(["-ec", &script]).current_dir(at);
     program(move || {
         let done = command.output().expect("runs");
         let error = String::from_utf8_lossy(&done.stderr).into_owned();
@@ -400,9 +411,9 @@ async fn what_is_deleted_is_in_the_trash() {
         // The listing from before doesn't have it.
         place.end().await;
         place.mount(Spot::Item(one(), work.clone())).await;
-        sh(&at, "rm a.txt; ! rmdir sub 2>/dev/null; test -e sub/c.txt").await;
+        sh(&at, "rm a.txt; no rmdir sub; test -e sub/c.txt").await;
         assert_eq!(place.trash(), [items[0].id.clone()]);
-        sh(&at, "rm -r sub; ! test -e sub").await;
+        sh(&at, "rm -r sub; no test -e sub").await;
         assert_eq!(place.trash(), [items[0].id.clone(), inside.id, sub]);
         // One that nobody uploaded yet leaves nothing behind.
         assert_eq!(sh(&at, "echo x > new.txt; rm new.txt; ls").await, "b.txt\n");
@@ -412,7 +423,7 @@ async fn what_is_deleted_is_in_the_trash() {
         let text = sh(&at, "exec 3<b.txt; rm b.txt; cat <&3").await;
         assert_eq!(text, "b.txt");
         // A trash of the desktop's own would be lost.
-        sh(&at, "! mkdir .Trash-1000 2>/dev/null").await;
+        sh(&at, "no mkdir .Trash-1000").await;
         place.end().await;
     })
     .await;
@@ -448,7 +459,7 @@ async fn things_get_other_names_and_folders() {
         // One that is replaced goes to the trash, and is never just gone.
         sh(
             &at,
-            "mv -n b.txt c.txt 2>/dev/null || true; test -e b.txt; mv b.txt c.txt; ! test -e b.txt",
+            "mv -n b.txt c.txt 2>/dev/null || true; test -e b.txt; mv b.txt c.txt; no test -e b.txt",
         )
         .await;
         assert_eq!(place.trash(), [items[2].id.clone()]);
@@ -521,7 +532,8 @@ async fn a_refused_file_stays_here_and_goes_up_later() {
 #[tokio::test(flavor = "multi_thread")]
 async fn what_was_left_is_uploaded_at_the_next_start() {
     timely(async {
-        let mut place = Place::new();
+        let (under, long) = (std::env::temp_dir(), Duration::from_secs(20));
+        let mut place = Place::slow(&under, long, long);
         let (at, work, items) = place.with(&["a.txt"]).await;
         sh(
             &at,
@@ -530,8 +542,10 @@ async fn what_was_left_is_uploaded_at_the_next_start() {
         .await;
         place.end().await;
         assert_eq!(place.content(&items[0].id), "a.txt");
-        // Two for each: the one for a moment went with the mount.
-        assert!(std::fs::read_dir(place.unsent()).expect("lists").count() == 6);
+        // A folder, a file and a note for each. The one for a moment went with the
+        // mount.
+        let left = std::fs::read_dir(place.unsent()).expect("lists");
+        assert_eq!(left.count(), 6);
         // Nothing has to be mounted for it.
         place.choose(Vec::new());
         place.start();
@@ -599,22 +613,19 @@ async fn everything_has_a_folder_for_each_account() {
         add(&place.other, &place.other.top(), "other.txt").await;
         let at = place.mount(Spot::Everything).await;
         let listed = sh(&at, "ls").await;
-        assert_eq!(
-            listed,
-            "one@example.org (Proton)\ntwo@example.org (Proton)\n"
-        );
-        let (one, two) = ("'one@example.org (Proton)'", "'two@example.org (Proton)'");
+        let [one, two] = ["one", "two"].map(|name| {
+            let account = account(name);
+            format!("{} ({})", account.email, account.service.name())
+        });
+        assert_eq!(listed, format!("{one}\n{two}\n"));
+        let (one, two) = (format!("'{one}'"), format!("'{two}'"));
         // Online documents are no files.
         sh(
             &at,
-            &format!("test -e {one}/notes.txt; ! test -e {one}/Plans"),
+            &format!("test -e {one}/notes.txt; no test -e {one}/Plans"),
         )
         .await;
-        sh(
-            &at,
-            &format!("! mkdir x 2>/dev/null; ! rmdir {one} 2>/dev/null"),
-        )
-        .await;
+        sh(&at, &format!("no mkdir x; no rmdir {one}")).await;
         // `mv` copies it itself from one account to the other.
         sh(
             &at,
@@ -650,11 +661,7 @@ async fn a_file_is_mounted_by_itself() {
         );
         place.uploaded().await;
         assert_eq!(place.content(&item.id), "new more");
-        sh(
-            &under,
-            "echo x > other; ! mv -f other drive 2>/dev/null; cat drive",
-        )
-        .await;
+        sh(&under, "echo x > other; no mv -f other drive; cat drive").await;
         place.end().await;
         assert!(!at.exists());
     })
@@ -736,7 +743,7 @@ async fn names_that_an_upload_could_mix_up_are_only_read() {
         assert_eq!(listed, "A.txt\na (2).txt\nsame\nsame (2)\nx_y\n");
         sh(
             &at,
-            "for n in same 'same (2)' x_y; do ! echo x 2>/dev/null > \"$n\"; done",
+            "for n in same 'same (2)' x_y; do no cp /etc/hostname \"$n\"; done",
         )
         .await;
         // This one goes to the file it is, whatever it is called here.
@@ -800,19 +807,64 @@ async fn mounts_come_and_go_with_the_choices() {
     .await;
 }
 
+/// Not a test by itself: what [`a_crash_leaves_no_mount`] kills.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_dead_mount_is_cleaned_up() {
-    timely(async {
-        let folder = tempfile::tempdir().expect("a folder");
-        let at = folder.path().join("drive");
-        std::fs::create_dir(&at).expect("makes");
-        let mut helper = place::helper(&at, true).expect("starts");
-        // It does nothing to a place that is alive.
-        drop(helper.stdin.take());
-        program(move || helper.wait().expect("ends")).await;
-        assert!(at.exists());
-    })
-    .await;
+#[ignore = "another test starts it"]
+async fn shows_until_it_is_killed() {
+    let Some(under) = std::env::var_os("DRIVE_TEST_UNDER") else {
+        return;
+    };
+    let mut place = Place::under(Path::new(&under), Duration::from_secs(20));
+    let at = place.mount(Spot::Account(one())).await;
+    sh(&at, "printf mine > mine.txt").await;
+    std::fs::write(place.folder.path().join("ready"), "").expect("writes");
+    std::future::pending::<()>().await;
+}
+
+#[test]
+fn a_crash_leaves_no_mount() {
+    let wait = |what: &dyn Fn() -> bool| {
+        let started = Instant::now();
+        while !what() {
+            assert!(
+                started.elapsed() < Duration::from_secs(20),
+                "takes too long"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    for has_helper in [true, false] {
+        let under = tempfile::tempdir().expect("a folder");
+        let mut child = Command::new(std::env::current_exe().expect("is known"))
+            .args(["--ignored", "--exact"])
+            .arg("mounted::tests::shows_until_it_is_killed")
+            .env("DRIVE_TEST_UNDER", under.path())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .expect("starts");
+        let place = || {
+            let mut entries = std::fs::read_dir(under.path()).expect("lists").flatten();
+            entries.next().map(|entry| entry.path())
+        };
+        wait(&|| place().is_some_and(|place| place.join("ready").exists()));
+        let at = place().expect("is there").join("drive");
+        assert!(is_mounted(&at));
+        if !has_helper {
+            let helper = Command::new("pkill")
+                .args(["-KILL", "-P", &child.id().to_string()])
+                .status();
+            assert!(helper.expect("runs").success());
+        }
+        child.kill().expect("is killed");
+        child.wait().expect("ends");
+        if has_helper {
+            wait(&|| !is_mounted(&at) && !at.exists());
+        } else {
+            // Any other program of ours that starts now may do it, too.
+            place::clean();
+            assert!(!is_mounted(&at) && at.exists());
+        }
+    }
 }
 
 #[test]

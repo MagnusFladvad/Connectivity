@@ -195,18 +195,19 @@ impl World {
             return Source::Kept(Arc::new(copy));
         }
         let which = which(account, item);
+        let told = self.size(account, item);
         let mut open = lock(&self.fetches.open);
         if let Some(fetch) = open.get(&which).and_then(Weak::upgrade) {
-            // One that failed is tried again by who opens it again.
+            // One that failed, or that goes by a wrong size, is tried again by who
+            // opens it again.
             let failed = matches!(fetch.state.borrow().ended, Some(Err(_)));
-            if !failed {
+            if !failed && fetch.told == told {
                 return Source::Fetched(fetch);
             }
         }
         open.retain(|_, fetch| fetch.strong_count() > 0);
         let (tell, state) = watch::channel(State::default());
         let (world, tell) = (Arc::clone(self), Arc::new(tell));
-        let told = self.size(account, item);
         let (account, item, key) = (account.clone(), item.clone(), which.clone());
         let task = tokio::spawn(async move {
             let mut watched = tell.subscribe();

@@ -158,11 +158,10 @@ pub(super) fn remove(at: &Path) {
 
 /// Waits beside this program, and takes a mount away when it crashes: its input
 /// closes then. Another program may have mounted something there since, so it
-/// looks first whether the mount is dead.
+/// looks first whether the mount is dead. A place with a mount can't be removed.
 pub(super) fn helper(at: &Path, is_made: bool) -> std::io::Result<Child> {
     const WAIT: &str = r#"read -r _
-        stat -- "$1" >/dev/null 2>&1 && exit
-        fusermount3 -u -z -q -- "$1"
+        stat -- "$1" >/dev/null 2>&1 || fusermount3 -u -z -q -- "$1"
         [ "$2" = made ] || exit
         if [ -d "$1" ]; then rmdir -- "$1"; elif [ ! -s "$1" ]; then rm -f -- "$1"; fi"#;
     Command::new("sh")
