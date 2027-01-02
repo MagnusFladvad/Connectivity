@@ -10,6 +10,14 @@ Proton showed no sign of a block or a limit in any of these runs.
 
 | Commit | What | Result |
 | --- | --- | --- |
+| `df658ce` | Drive: `a_link_is_made`, after the correction | 1 of 1, in 39 s |
+| `df658ce` | iCloud with the login in Brave, after Brave had been signed in again with "Keep me signed in": `web-login-probe icloud`, at the start and more than 4 hours later, after the computer had restarted | Session, calendar and Drive's top folder answer `200` both times. The calendar's answer was empty and the folder has no file, so events and downloads were not reached |
+| `39aea87` | OneDrive with the login in Brave, right after a sign-in there | **Refused:** the start page let us in, then `403` on the drive. The same call answered `200` from OneDrive's own page. The program did not yet print the error's code |
+| `df658ce` | OneDrive again, after the computer had restarted | **Could not run:** Brave no longer had the login |
+| `39aea87` | `proton-drive` `live_offline`: the change feed of a file, one block alone, many small files ([what Proton answered](apis/proton.md#the-change-feed)) | 4 of 4, in 2 min 31 s. The feed in several parts was not seen: 80 changes came at once |
+| `4c39a7f` | Drive: `live_window`, and `a_computer_is_listed_renamed_and_removed` of `proton-drive` | 1 of 1, 1 of 1. The corrected cleanup works |
+| `4c39a7f` | Drive: `live_pages` | **13 of 14.** `a_link_is_made` failed twice: a fault in the test. Since `63aace1`, `gone` waits until no question is open, and this test used it inside one. Corrected in `df658ce` |
+| `4c39a7f` | Drive's window on a screen that nobody sees, at 1200, 420 and 1200 pixels | The side menu reaches the bottom, every page scrolls to its end, and nothing runs out of its card. **Two faults:** the search field's hint is cut off when the side is 320 to 340 pixels wide, and the side gets 9 pixels wider when an account is selected |
 | `ed67a42` | iCloud, OneDrive and Google with the login in Brave: `tests/web-login-probe` | **Google: let in.** Calendar's and Drive's pages, and all calendars as a zip file ([Google](apis/google.md)). Drive's list is refused without the page's own key. **iCloud and OneDrive could not run:** Brave was signed out of both |
 | `4c39a7f` | Connectivity: `a_sign_in_waits_for_approval_and_can_be_given_up`, on the second test account | 1 of 1, in 12 s |
 | `4c39a7f` | Connectivity's window on a screen that nobody sees, at 1200, 420 and 1200 pixels, light and dark | The side menu reaches the bottom and its width can be dragged, every page scrolls to its end, and nothing runs out of its card. **Two faults:** the search field's hint is cut off at 420 pixels, and the side gets 20 pixels wider when an account is selected, because its name turns bold. Not tried: a real mouse |
