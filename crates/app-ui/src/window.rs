@@ -95,8 +95,11 @@ impl<S: Shows> Window<S> {
     /// is open. Call it once, in the app's root.
     pub fn use_it(self, backend: &Backend<S::Hub>) {
         let backend = backend.clone();
-        use_future(move || follow_accounts(backend.clone(), self));
-        use_future(move || follow_changes(self));
+        use_future(move || {
+            let backend = backend.clone();
+            async move { follow_accounts(backend, &self).await }
+        });
+        use_future(move || async move { follow_changes(&self).await });
         let (said, mut shown) = (self.said, self.said);
         use_future(move || async move {
             loop {
@@ -182,6 +185,33 @@ impl<S: Shows> Window<S> {
         self.said.set(text.into());
     }
 
+    /// Copies a text, and says `done` once it worked.
+    pub fn copy(self, text: &str, done: impl Into<String>) {
+        // The page may be refused the clipboard; the second way works without.
+        let script = format!(
+            "const text = {};
+            try {{ await navigator.clipboard.writeText(text); }} catch {{
+                const field = document.createElement('textarea');
+                field.value = text;
+                document.body.append(field);
+                field.select();
+                const copied = document.execCommand('copy');
+                field.remove();
+                if (!copied) {{ return false; }}
+            }}
+            return true;",
+            serde_json::json!(text)
+        );
+        let done = done.into();
+        dioxus::core::spawn_forever(async move {
+            if let Ok(serde_json::Value::Bool(true)) = document::eval(&script).await {
+                self.say(done);
+            } else {
+                self.fail("It can't be copied here.");
+            }
+        });
+    }
+
     /// Says that something went wrong.
     pub fn fail(mut self, problem: impl Into<String>) {
         self.problem.set(Some(problem.into()));
@@ -217,7 +247,8 @@ impl<S: Shows> Window<S> {
 
 /// Keeps the accounts current. If Connectivity's service ends, it's started
 /// again.
-async fn follow_accounts<S: Shows>(backend: Backend<S::Hub>, mut window: Window<S>) {
+async fn follow_accounts<S: Shows>(backend: Backend<S::Hub>, window: &Window<S>) {
+    let mut window = *window;
     loop {
         let watched = async {
             let hub = backend.hub().await?;
@@ -242,7 +273,7 @@ async fn follow_accounts<S: Shows>(backend: Backend<S::Hub>, mut window: Window<
 }
 
 /// Looks for changes from elsewhere.
-async fn follow_changes<S: Shows>(window: Window<S>) {
+async fn follow_changes<S: Shows>(window: &Window<S>) {
     loop {
         tokio::time::sleep(LOOK).await;
         let Some(hub) = window.hub.peek().clone() else {

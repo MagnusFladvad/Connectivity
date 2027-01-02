@@ -2,7 +2,7 @@
 
 Every change goes through [the same cycle](steps.md#the-cycle): sketch, test the API, build, test, then publish and record the results. Steps that don't apply are skipped. The fixed steps for repeated work are on the same page.
 
-- Build only what is asked for.
+- Be as lazy as you can: do as little as the task allows. Build only what is asked for, share only what an app needs now, and never write, test or research again what exists.
 - Make every app and every sketch for any service. Only a service's own code may name it, and sketches use made-up services.
 - Write and draw what more than one app needs only once: shared code in a [shared crate](architecture.md#the-same-in-every-app), and one shared design.
 - Give an app a window and an MCP server, and nothing else.

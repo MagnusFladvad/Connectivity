@@ -4,12 +4,12 @@
 use std::os::unix::fs::PermissionsExt;
 
 use app_testkit::{Alone, Page, SIZES, Scheme, Site, show};
-use app_ui::Program;
 use app_ui::parts::{
     AccountTag, Button, Check, Choice, Dialog, Frame, Icon, Line, LinkButton, Look, Mark, Menu,
     MenuEntry, Notice, Progress, Row, Search, Section, SideAccount, SideEntry, Status, StatusMark,
     Switch, TextField, TitleBar, Views, letters,
 };
+use app_ui::{Program, use_platform};
 use dioxus::prelude::*;
 
 const LINK: &str = "https://example.org/a?b=c";
@@ -21,6 +21,7 @@ fn program() -> Program {
 
 #[component]
 fn Root() -> Element {
+    let platform = use_platform();
     let mut page = use_signal(|| "list");
     let mut asking = use_signal(|| false);
     let mut said = use_signal(String::new);
@@ -94,6 +95,7 @@ fn Root() -> Element {
                         label: names[1],
                         mark: marks[1].clone(),
                         service: "Service 2",
+                        end: rsx! { StatusMark { status: Status::Paused } },
                         current: false,
                         onclick: |()| {},
                     }
@@ -147,7 +149,10 @@ fn Root() -> Element {
                 }
                 Notice { title: "That did not work", danger: true,
                     p { "There is no connection." }
-                    LinkButton { label: "Open the page", href: LINK }
+                    div { class: "buttons",
+                        LinkButton { label: "Open the page", href: LINK }
+                        Button { label: "Sign in", onclick: move |()| { let _ = platform.open(LINK); } }
+                    }
                 }
                 for (at , status) in [
                     Status::Online, Status::Waiting, Status::Going(34), Status::Here, Status::Paused, Status::Failed,
@@ -256,7 +261,8 @@ async fn a_page_that_no_browser_opens_is_shown_as_a_link() {
     command.env("PATH", format!("{}:{path}", folder.path().display()));
     let site = Site::start(&mut command).await;
     let page = Page::open(site.link(), Scheme::Light).await;
-    page.click("link", "Open the page").await;
+    // Not with the link: a browser also follows that itself, in another tab.
+    page.click("button", "Sign in").await;
     page.see("heading", "No browser opened").await;
     page.read(LINK).await;
     page.click("button", "Close").await;

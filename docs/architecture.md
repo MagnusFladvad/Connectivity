@@ -14,7 +14,7 @@ Each crate says at the top of its `lib.rs` what it is for. In short:
 | Part | Crates |
 | --- | --- |
 | For every service | `account-guard`, `accounts-client` |
-| For every app | `app-ui`, `app-mcp`, `app-testkit`. Planned: `app-core` |
+| For every app | `app-ui`, `app-mcp`, `app-testkit`. `app-core` |
 | Proton | `proton-api` (calls), `proton-crypto` (keys), `proton-auth` (sign-in), `proton-drive`, `proton-calendar` |
 | Calendars of any service | `calendar-data` (events, repeats, calendar files) |
 | Tests against the real Proton | `proton-testkit` |
@@ -32,22 +32,22 @@ Every app shows things (files, events, mails, photos) in places (folders, calend
 
 | The same everywhere | Where it belongs | Today |
 | --- | --- | --- |
-| Colors, parts, light and dark | `app-ui` | There, in the old design |
-| The window: top bar, side menu with accounts, pages and going back, messages, "No accounts yet", "Try again", reading again after a change | `app-ui` | Parts are there. The rest is copied in each app |
-| The settings page, and its settings for every app | `app-ui` | Separate in each app |
-| Opening each account once, asking all of them at once, going on when one fails | `app-core` (new) | Copied. Differs without a reason |
-| Finding an account by name, address or ID | `app-core` | Copied. Drive can't tell one address at two services apart, Calendar can |
-| Errors every app can have: offline, paused, sign in again, a file on this computer | `app-core` | Copied. Calendar explains more of them than Drive |
-| The app's settings and private files, and safe file names | `app-core` | Copied |
-| Starting: the window, the MCP server, the log, the files of a package | `app-ui` | Copied |
+| Colors, parts, light and dark | `app-ui` | There |
+| The window: top bar, side menu with accounts, pages and going back, messages, "No accounts yet", "Try again", reading again after a change | `app-ui` | There: `Window` and `Frame` |
+| The settings page, and its settings for every app | `app-ui` | There: `every_app` and the parts |
+| Opening each account once, asking all of them at once, going on when one fails | `app-core` | There: `Hub` |
+| Finding an account by name, address or ID | `app-core` | There: `find_account` |
+| Errors every app can have: offline, paused, sign in again, a file on this computer | `app-core` | There: `Problem` |
+| The app's settings and private files, and safe file names | `app-core` | There: `settings` and `files` |
+| Starting: the window, the MCP server, the log, the files of a package | `app-ui` | There: `start::run` |
 | The MCP protocol | `app-mcp` | There |
-| Reading a tool's input, cutting long lists, the sentences about safety and paused accounts | `app-mcp` | Copied |
+| Reading a tool's input, cutting long lists, the sentences about safety and paused accounts | `app-mcp` | There: `arguments` and `instructions!` |
 | Sign-ins, limits, pauses | `accounts-client`, `account-guard` | There |
 | Driving a browser, accessibility, page sizes | `app-testkit` | There |
-| The tests that nothing is forgotten, that the window opens, and that every page fits | `app-testkit` | Copied |
+| The tests that nothing is forgotten, that the window opens, and that every page fits | `app-testkit` | There: `coverage`, `show` and `Alone`, `Page::check`, `window_opens`, `Desk` |
 | Package, launcher, icons, updates | `app-ui` and [the recipe](packaging.md#the-packages) | There |
 
-"Copied" code moves to its place before anything is added to it. No app is built further in the new design until the window is in `app-ui`, so that the design is built once.
+Drive and Connectivity are still moving onto these, and their copies go as they do. Copy nothing from another app: what two apps need goes into the shared crates.
 
 ### The look
 
@@ -94,6 +94,8 @@ What a second service needs as well, such as sending and pacing calls, moves out
 ### How an app is used
 
 An app has a window and an MCP server, and nothing else. Both call the same functions. Connectivity is the app where users sign in, and the others get their accounts from it.
+
+**Only Connectivity handles logins and credentials.** It signs in, reads a browser's login, asks for a password and renews a session. Every other app gets from it what a call needs, and never asks for a login or a password, looks for one, or keeps one. A way of signing in is written once, for every app: the browser sign-in for iCloud too.
 
 **Still to remove:** today's apps also have a web page and a command line. Those go from each app as it moves onto the shared code, and from its page in these docs with it. The page tests still need the pages in a browser, so showing them there stays as a tool for tests, and isn't in the installed apps.
 

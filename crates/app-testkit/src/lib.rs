@@ -9,6 +9,9 @@
 //! The browser is Chromium or Chrome. `CONNECTIVITY_BROWSER` names another
 //! program file.
 
+mod assistant;
+pub mod coverage;
+mod desk;
 mod show;
 
 use std::fmt::Write as _;
@@ -42,7 +45,9 @@ use futures_util::StreamExt;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, Command};
 
-pub use show::{Alone, show};
+pub use assistant::{asks, soon};
+pub use desk::Desk;
+pub use show::{Alone, show, window_opens};
 
 /// Whether something is there but can't be used now.
 fn is_off(node: &AxNode) -> bool {
@@ -105,6 +110,8 @@ impl Site {
         })
         .await
         .expect("a link in time");
+        // What it says later is read too: a program ends when nobody listens.
+        tokio::spawn(async move { while let Ok(Some(_)) = lines.next_line().await {} });
         Self {
             link,
             _program: program,

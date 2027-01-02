@@ -21,7 +21,8 @@
 
 * { box-sizing: border-box; min-width: 0; }
 html, body, #main { height: 100%; margin: 0; }
-/* What is narrow goes by the window, as `@container app`. */
+/* What is narrow goes by the window, as `@media`: `@container app` is not
+   worked out again behind an open dialog (`inert`), so don't use it. */
 #main { container: app / inline-size; }
 body {
   background: var(--page); color: var(--text); overflow: hidden;
@@ -44,7 +45,7 @@ button { cursor: pointer; }
 }
 
 /* The frame: the top bar, the side, and the app's own part. */
-.app { display: grid; grid-template: 3.5rem minmax(0, 1fr) / var(--aside, 14rem) minmax(0, 1fr); height: 100%; position: relative; overflow: hidden; }
+.app { display: grid; grid-template: 3.5rem minmax(0, 1fr) / var(--aside, fit-content(min(26rem, 40vw))) minmax(0, 1fr); height: 100%; position: relative; overflow: hidden; }
 .top { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; border-bottom: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: .7rem; padding: 0 1rem; }
 .brand h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -55,7 +56,7 @@ button { cursor: pointer; }
 .top .actions { display: flex; gap: .5rem; margin-left: auto; flex: none; }
 .top .actions .button { white-space: nowrap; }
 .top .actions .button[aria-current]:not(.primary) { background: var(--tint); border: 2px solid var(--accent); }
-.side { grid-area: 2 / 1; display: flex; flex-direction: column; overflow: auto; padding: .3rem 0 .7rem; border-right: 1px solid var(--line); background: var(--page); }
+.side { grid-area: 2 / 1; min-width: min(14rem, var(--aside, 14rem)); display: flex; flex-direction: column; overflow: auto; padding: .3rem 0 .7rem; border-right: 1px solid var(--line); background: var(--page); }
 /* Its right edge, which the user drags. Mostly beside it, not over its scroll bar. */
 .edge { grid-area: 2 / 1; justify-self: end; width: 1.5rem; margin-right: -1.25rem; z-index: 5; cursor: col-resize; touch-action: none; outline: none; }
 .edge:hover, .edge:focus-visible, .edge:active { background: linear-gradient(90deg, transparent .15rem, var(--accent) .15rem .35rem, transparent .35rem); }
@@ -69,7 +70,8 @@ button { cursor: pointer; }
 .entry[aria-current] { font-weight: 700; box-shadow: inset 4px 0 0 var(--accent); }
 .entry:focus-visible { outline-offset: -3px; }
 .entry .grow { flex: 1; overflow-wrap: anywhere; }
-.entry .service { display: block; color: var(--quiet); font-size: .84rem; font-weight: 400; line-height: 1.2; }
+.entry .service { display: block; overflow-wrap: normal; color: var(--quiet); font-size: .84rem; font-weight: 400; line-height: 1.2; }
+.entry .under { display: block; font-weight: 400; }
 .entry .count { min-width: 1.4rem; padding: 0 .3rem; border-radius: 3px; background: var(--accent); color: var(--on-accent); font-size: .88rem; text-align: center; }
 .entry .fold { width: 1rem; height: 1rem; color: var(--quiet); }
 .entry[aria-expanded="true"] .fold { transform: rotate(90deg); }
@@ -82,7 +84,7 @@ button { cursor: pointer; }
 .mark { display: grid; place-items: center; min-width: 1.7rem; height: 1.7rem; padding: 0 .2rem; flex: none; border-radius: 3px; background: var(--tint); font-size: .85rem; font-weight: 700; }
 .tag { display: inline-flex; align-items: center; gap: .4rem; color: var(--quiet); font-size: .92rem; overflow-wrap: anywhere; }
 .tag .mark { min-width: 1.45rem; height: 1.45rem; font-size: .78rem; color: var(--text); }
-.status { display: inline-flex; align-items: center; gap: .45rem; font-size: .92rem; white-space: nowrap; }
+.status { display: inline-flex; flex: none; align-items: center; gap: .45rem; font-size: .92rem; white-space: nowrap; }
 .status .icon { width: 1.2rem; height: 1.2rem; }
 .status.quiet { color: var(--quiet); }
 .status.failed { color: var(--danger); font-weight: 600; }
@@ -121,7 +123,8 @@ button { cursor: pointer; }
 .item { display: flex; align-items: center; gap: .9rem; min-height: 2.85rem; padding: .2rem .7rem .2rem 1.2rem; border-bottom: 1px solid var(--line); }
 .item:hover { background: var(--hover); }
 .item:has(> [aria-current]) { background: var(--tint); box-shadow: inset 4px 0 0 var(--accent); }
-.item > .name { display: flex; align-items: baseline; gap: 1.4rem; flex: 1; min-height: 2.4rem; padding: .3rem 0; border: 0; background: none; text-align: start; font-weight: 600; overflow-wrap: anywhere; align-items: center; }
+.item:has(> [aria-current]) .mark { background: var(--page); }
+.item > .name { display: flex; align-items: baseline; gap: 1.4rem; flex: 1; min-width: min(11rem, 30%); min-height: 2.4rem; padding: .3rem 0; border: 0; background: none; text-align: start; font-weight: 600; overflow-wrap: anywhere; align-items: center; }
 .item > .name small { color: var(--quiet); font-size: .92rem; font-weight: 400; }
 .item > .name:focus-visible { outline-offset: -3px; }
 .folding { width: 100%; border-width: 0 0 1px; background: none; text-align: start; }
@@ -222,15 +225,16 @@ progress::-webkit-progress-value { background: var(--accent); }
 .message:empty { display: none; }
 
 /* Smaller windows. */
-@container app (max-width: 46rem) {
+/* A name goes above what is about it before they squeeze each other. */
+@container body (max-width: 62rem) {
   .item > .name { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; }
 }
-@container app (max-width: 40rem) {
+@media (max-width: 40rem) {
   .top .actions .button { width: 2.5rem; padding: 0; }
   /* Out of sight, but still the button's name. */
-  .top .actions .button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .top .actions .button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
-@container app (max-width: 33rem) {
+@media (max-width: 33rem) {
   .app { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
   .top { display: flex; flex-wrap: wrap; gap: .2rem .5rem; padding-bottom: .5rem; }
   .brand { min-height: 3.3rem; gap: .5rem; padding: 0 0 0 .5rem; }
@@ -243,7 +247,8 @@ progress::-webkit-progress-value { background: var(--accent); }
   .side { display: none; }
   .side.open { display: flex; z-index: 8; border-right: 0; }
   .item { padding-inline: .9rem .4rem; gap: .7rem; }
-  .item .tag > span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .item .status { flex: 0 1 auto; white-space: normal; }
+  .item .tag > span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .title { padding-inline: .9rem .5rem; }
   .title:has(> .push) h2 { flex: 1 0 100%; }
   .views .button { padding-inline: .45rem; }
@@ -252,7 +257,7 @@ progress::-webkit-progress-value { background: var(--accent); }
   .section > h3, .section > :is(p, .buttons, .field, .check, fieldset), .page, .notice, .unfolded > p { padding-inline: .9rem; }
 }
 /* No room for three columns: what a setting is for goes under it. */
-@container app (max-width: 46rem) {
+@media (max-width: 46rem) {
   .line { grid-template-columns: minmax(min(8rem, 50%), 1fr) auto; }
   .line > .what > .hint { grid-area: 2 / 1 / auto / -1; }
   .line > :is(.value, .buttons):last-child { grid-column: auto; text-align: end; justify-content: flex-end; }

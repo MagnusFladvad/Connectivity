@@ -38,6 +38,8 @@ pub enum Icon {
     Hourglass,
     Image,
     List,
+    /// A house: an overview, where an app starts.
+    Home,
     Lock,
     Mail,
     Menu,
@@ -85,6 +87,7 @@ impl Icon {
         Self::Hourglass,
         Self::Image,
         Self::List,
+        Self::Home,
         Self::Lock,
         Self::Mail,
         Self::Menu,
@@ -133,6 +136,7 @@ impl Icon {
             Self::Grid => "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
             Self::Hourglass => "M7 4h10M7 20h10M8 4c0 5 8 6 8 8s-8 3-8 8M16 4c0 5-8 6-8 8s8 3 8 8",
             Self::Image => "M4 5h16v14H4zM4 16l5-5 4 4 2.5-2.5L20 17M15.5 9v.1",
+            Self::Home => "M4 11l8-7 8 7v9H4z",
             Self::List => "M9 6h11M9 12h11M9 18h11M4.5 6v.1M4.5 12v.1M4.5 18v.1",
             Self::Lock => "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
             Self::Mail => "M3 6h18v13H3zM3.5 7l8.5 6.5L20.5 7",
@@ -784,7 +788,7 @@ pub fn SideEntry(
     /// Under the name of an account: which service it is.
     #[props(default)]
     service: Option<String>,
-    /// What is after the name, such as a [`StatusMark`].
+    /// What is under the name and service, such as a [`StatusMark`].
     #[props(default)]
     end: Option<Element>,
     /// What the page's script knows it by, if something can be let go over it.
@@ -823,8 +827,11 @@ pub fn SideEntry(
                         " "
                         span { class: "service", "{service}" }
                     }
+                    if let Some(end) = end {
+                        " "
+                        span { class: "under", {end} }
+                    }
                 }
-                {end}
                 if let Some(count) = count {
                     strong { class: "count", "{count}" }
                 }
