@@ -17,7 +17,8 @@
 .thing.absent, .thing.absent:hover { background: none; color: var(--quiet); }
 .thing.absent .sign { background: var(--tint); color: var(--quiet); }
 .sub { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .6rem; }
-.title .who { flex: 1; min-width: 0; }
+/* The buttons go under the name before it is cut into pieces. */
+.title .who { flex: 1 1 12rem; min-width: 0; }
 .storage { width: min(100%, 16rem); font-size: .9rem; color: var(--quiet); }
 .events li { padding: .5rem 0; border-bottom: 1px solid var(--line); }
 @container app (max-width: 46rem) { .thing .apps { display: none; } }

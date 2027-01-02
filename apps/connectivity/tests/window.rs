@@ -2,11 +2,7 @@
 //! them to the Claude app. It runs in a browser here, because nothing can press
 //! the buttons of a window.
 
-use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
-use std::time::Duration;
-
-use app_testkit::{Alone, Page, Scheme, Site};
+use app_testkit::{Alone, Desk, Page, Scheme, Site};
 use connectivity::{Backend, TestService, ui};
 
 const WINDOW: Alone = Alone {
@@ -17,18 +13,6 @@ const WINDOW: Alone = Alone {
 #[tokio::test]
 async fn be_the_window() {
     WINDOW.run(|| ui::program(Backend::default())).await;
-}
-
-/// Waits until the made-up Drive says that it was opened.
-async fn is_opened(note: &Path) {
-    let opened = async {
-        while !note.exists() {
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-    };
-    let opened = tokio::time::timeout(Duration::from_secs(20), opened).await;
-    opened.expect("Drive is opened");
-    std::fs::remove_file(note).expect("removes");
 }
 
 #[tokio::test]
@@ -89,11 +73,9 @@ async fn an_app_opens_from_the_start_page() {
     TestService::add_account(home, "someone@example.org").await;
     let service = TestService::start(home);
     // The only app that is installed: it notes that it was opened.
-    let note = home.join("opened");
-    let program = home.join("connectivity-drive");
-    let script = format!("#!/bin/sh\n: >'{}'\n", note.display());
-    std::fs::write(&program, script).expect("writes");
-    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).expect("may run");
+    let desk = Desk::new(home);
+    let drive = "echo 'asked: opened' >connectivity-drive.asked";
+    desk.program("connectivity-drive", drive);
     let site = Site::start(
         WINDOW
             .command(home)
@@ -109,14 +91,14 @@ async fn an_app_opens_from_the_start_page() {
     assert!(!page.has("button", "Open Mail").await, "it isn't installed");
     page.check("the start page of the window").await;
     page.click("button", "Open Drive").await;
-    is_opened(&note).await;
+    desk.asked("connectivity-drive").await;
     // Its name opens it too.
     page.click("button", "Drive 1 account").await;
-    is_opened(&note).await;
+    desk.asked("connectivity-drive").await;
 
     // Removed while the window is open: it says so.
     page.see("button", "Open Drive").await;
-    std::fs::remove_file(&program).expect("removes");
+    std::fs::remove_file(home.join("connectivity-drive")).expect("removes");
     page.click("button", "Open Drive").await;
     page.read("Drive is not installed on this computer.").await;
 }
