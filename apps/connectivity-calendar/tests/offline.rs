@@ -7,12 +7,11 @@ mod common;
 use std::process::Stdio;
 
 use accounts_client::{App, Failure, Way};
-use app_testkit::{Page, Scheme, Site};
+use app_testkit::{Page, Scheme, Site, asks};
 use common::WINDOW;
 use connectivity::TestService;
 use futures_util::future::join_all;
 use serde_json::{Value, json};
-use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 
 const OFFLINE: &str = "Can't reach Proton. Check your internet connection.";
@@ -58,34 +57,9 @@ impl Setup {
         (site, page)
     }
 
-    /// What the program answers an assistant that asks all of this at once.
-    async fn asks(&self, calls: &[(&str, Value)]) -> Vec<Value> {
-        let mut program = self.program();
-        program.arg("mcp").stdin(Stdio::piped());
-        let mut program = program.stdout(Stdio::piped()).spawn().expect("starts");
-        let mut input = program.stdin.take().expect("is open");
-        for (id, (tool, arguments)) in calls.iter().enumerate() {
-            let line = json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call",
-                "params": { "name": tool, "arguments": arguments } });
-            let line = format!("{line}\n");
-            input.write_all(line.as_bytes()).await.expect("writes");
-        }
-        // The end of its input ends it.
-        drop(input);
-        let output = program.wait_with_output().await.expect("ends");
-        let output = String::from_utf8(output.stdout).expect("text");
-        let mut answers: Vec<Value> = output
-            .lines()
-            .map(|line| serde_json::from_str(line).expect("one line for each"))
-            .collect();
-        assert_eq!(answers.len(), calls.len(), "{output}");
-        answers.sort_by_key(|answer| answer["id"].as_u64());
-        answers
-    }
-
     /// Why a tool doesn't work.
     async fn refuses(&self, tool: &str, arguments: Value) -> String {
-        let answer = self.asks(&[(tool, arguments)]).await.remove(0);
+        let answer = asks(self.program(), &[(tool, arguments)]).await.remove(0);
         assert_eq!(answer["result"]["isError"], true, "{tool} worked");
         said(&answer).to_owned()
     }
@@ -330,7 +304,7 @@ async fn an_assistant_goes_on_without_the_service() {
         ("search_events", words),
         ("list_invitations", json!({})),
     ];
-    let found = found.map(|call| async { setup.asks(&[call]).await.remove(0) });
+    let found = found.map(|call| async { asks(setup.program(), &[call]).await.remove(0) });
     let refused = [
         ("list_holidays", json!({})),
         ("create_event", new_event()),
@@ -385,7 +359,7 @@ async fn an_assistant_talks_to_the_program() {
         ),
     ];
     let (asked, expected): (Vec<_>, Vec<_>) = calls.into_iter().unzip();
-    for (answer, part) in setup.asks(&asked).await.iter().zip(expected) {
+    for (answer, part) in asks(setup.program(), &asked).await.iter().zip(expected) {
         assert!(said(answer).contains(part), "no {part} in {answer}");
     }
 }

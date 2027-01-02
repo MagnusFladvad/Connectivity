@@ -9,10 +9,10 @@ use std::os::unix::fs::PermissionsExt;
 use std::panic::{AssertUnwindSafe, resume_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
 use accounts_client::{AccountInfo, App};
 use app_mcp::Tools;
+pub use app_testkit::soon;
 use app_testkit::{Alone, Page, Site};
 use connectivity_calendar::mcp::CalendarTools;
 use connectivity_calendar::{
@@ -366,17 +366,6 @@ pub async fn ask(tools: &CalendarTools, tool: &str, arguments: Value) -> Result<
 pub async fn does(tools: &CalendarTools, tool: &str, arguments: Value) -> Value {
     let answer = ask(tools, tool, arguments).await;
     answer.unwrap_or_else(|problem| panic!("{tool}: {problem}"))
-}
-
-/// Waits for something that happens a little later.
-pub async fn soon(what: &str, is_so: impl AsyncFn() -> bool) {
-    for _ in 0..15 {
-        if is_so().await {
-            return;
-        }
-        tokio::time::sleep(Duration::from_secs(2)).await;
-    }
-    panic!("not in time: {what}");
 }
 
 /// A word that nothing else in the account has.
