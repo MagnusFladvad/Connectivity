@@ -22,7 +22,7 @@ use dioxus_liveview::{LiveViewPool, interpreter_glue};
 use sha2::{Digest, Sha256};
 
 use crate::look::Look;
-use crate::{Platform, Program, theme};
+use crate::{Platform, Program};
 
 /// How to serve an app.
 #[derive(Clone, Debug)]
@@ -164,7 +164,7 @@ async fn guard(State(server): State<Arc<Server>>, request: Request, next: Next) 
         return server.welcome();
     }
     if !server.has_cookie(request.headers()) {
-        return (StatusCode::UNAUTHORIZED, key_page(server.program.title)).into_response();
+        return (StatusCode::UNAUTHORIZED, key_page(&server.program)).into_response();
     }
     if !is_same_site(request.headers()) {
         return StatusCode::FORBIDDEN.into_response();
@@ -194,14 +194,15 @@ async fn enter(State(server): State<Arc<Server>>, Form(given): Form<Given>) -> R
     if server.is_key(given.key.trim()) {
         server.welcome()
     } else {
-        (StatusCode::UNAUTHORIZED, key_page(server.program.title)).into_response()
+        (StatusCode::UNAUTHORIZED, key_page(&server.program)).into_response()
     }
 }
 
 /// The page for a browser without the key.
-fn key_page(title: &str) -> Html<String> {
+fn key_page(program: &Program) -> Html<String> {
+    let title = program.title;
     document(
-        title,
+        program,
         "",
         &format!(
             "<main class=\"page\"><h1>{title}</h1>\
@@ -217,13 +218,14 @@ fn key_page(title: &str) -> Html<String> {
     )
 }
 
-fn document(title: &str, nonce: &str, body: &str) -> Html<String> {
+fn document(program: &Program, nonce: &str, body: &str) -> Html<String> {
     let look = Look::read().attribute();
+    let title = program.title;
     Html(format!(
         "<!DOCTYPE html><html lang=\"en\"{look}><head><title>{title}</title><meta charset=\"utf-8\">\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
          <style nonce=\"{nonce}\">{}</style></head><body>{body}</body></html>",
-        theme::CSS
+        program.css
     ))
 }
 
@@ -247,7 +249,7 @@ async fn page(State(server): State<Arc<Server>>) -> Response {
          img-src 'self' data: blob:; media-src 'self'; connect-src 'self'; form-action 'self'; \
          frame-src 'self'; frame-ancestors 'self'; base-uri 'none'"
     );
-    let mut response = document(server.program.title, &nonce, &body).into_response();
+    let mut response = document(&server.program, &nonce, &body).into_response();
     if let Ok(policy) = HeaderValue::from_str(&policy) {
         response
             .headers_mut()

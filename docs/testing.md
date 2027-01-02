@@ -26,7 +26,7 @@ These send nothing to Proton. They need Chromium or Chrome for the pages, found 
 | Commands and MCP | Every command and every tool of an app, by running the program. The protocol itself in `app-mcp` |
 | Connectivity's window | It opens the other apps, with a made-up one |
 | A service from before an update | It is recognized by its deleted file |
-| The windows of Drive and Calendar | They open, on a screen nobody sees (`xvfb-run` and `xdotool`) |
+| The windows of Drive and Calendar | They open, on a Wayland desktop nobody sees (`sway` without a screen) |
 | Dragging files in | On the web page, with files and folders in folders: into the open folder, and where Drive has to ask |
 | Moving files | `layout.rs`: dragging inside Drive, every shortcut, and one answer for several names. `transfers.rs` and `handed.rs`: an original goes only after all of it has arrived, and never if it was skipped, refused, stopped or changed meanwhile |
 | Opening a file | `apps/connectivity-drive/tests/opened.rs`, with stand-ins for the user's programs: the copy can only be read, and is deleted when the program closes, and the next time if Drive was stopped. It says so when no program can open the file. It needs `fusermount3` |
@@ -68,7 +68,7 @@ cargo test --workspace -- --ignored --test-threads=1
 | Inviting people, telling them about changes, answering invitations | `crates/proton-calendar/tests/live_people.rs` and `apps/connectivity-calendar/tests/live_people.rs`. They send emails: see below |
 | Deleting calendars, following a link, holidays | `crates/proton-calendar/tests/live_delete.rs`, and with the app itself `apps/connectivity-calendar/tests/live_delete.rs` |
 | The name of a followed calendar, and adding and removing holidays with the app | `crates/proton-calendar/tests/live_follow.rs`, `apps/connectivity-calendar/tests/live_holidays.rs`. The first runs right after the password. The others need no new sign-in, but room for one more calendar |
-| Calendar's commands, MCP tools and pages, and the window's own version of the pages in a browser | `apps/connectivity-calendar/tests/live*.rs` |
+| Calendar's MCP tools and pages, and the window's own version of the pages in a browser | `apps/connectivity-calendar/tests/live*.rs` |
 
 ### Someone who receives
 

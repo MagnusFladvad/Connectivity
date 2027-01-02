@@ -1,6 +1,6 @@
 # Apps
 
-Each app is one package that services plug into. `connectivity` brings every app that is ready.
+Each app is one package that services plug into. `connectivity` brings every app that is ready. Connectivity, Calendar and Drive are being worked on, and Mail and Photos are on hold.
 
 | App | Package |
 | --- | --- |

@@ -1,14 +1,15 @@
 //! Events in a list: what a search found, and invitations to answer.
 
-use app_ui::parts::{Button, Card, Look, Weight};
+use accounts_client::AccountInfo;
+use app_ui::parts::{Button, Look};
 use calendar_data::Tz;
 use dioxus::prelude::*;
 
 use super::answers::Answers;
 use super::detail::Detail;
-use super::load::use_loaded;
-use super::{Failed, Shared};
+use super::{Failed, Shared, Swatch};
 use crate::{Problem, Shown, Together, words, written};
+use app_ui::parts::{AccountTag, Notice, Row, TitleBar, letters};
 
 /// What a list shows, or that it is still read.
 #[component]
@@ -24,35 +25,32 @@ fn List(
     rsx! {
         div { class: if picked.is_some() { "calendars picked" } else { "calendars" },
             div { class: "shown",
-                div { class: "bar", h2 { "{title}" } }
+                TitleBar { title: title.clone() }
                 match &*loaded {
                     None => rsx! {
                         p { class: "loading", role: "status", "Loading…" }
                     },
                     Some(Err(problem)) => rsx! {
-                        div { class: "page", role: "alert",
-                            Card { title: "Can't show this", weight: Weight::Danger, p { "{problem}" } }
-                        }
+                        Notice { title: "Can't show this", danger: true, p { "{problem}" } }
                     },
                     Some(Ok(found)) => rsx! {
                         Failed { failed: found.failed.clone() }
                         if found.found.is_empty() && found.failed.is_empty() {
-                            div { class: "page", p { "{empty}" } }
+                            p { class: "loading", "{empty}" }
                         }
-                        ul { "aria-label": "{title}",
+                        ul { class: "found", "aria-label": "{title}",
                             for shown in found.found.clone() {
                                 li { key: "{written(&shown)}",
-                                    button {
-                                        class: "row",
-                                        r#type: "button",
-                                        "aria-current": if picked.as_ref() == Some(&shown) { "true" },
-                                        onclick: {
-                                            let shown = shown.clone();
-                                            move |_| shared.picked.set(Some(shown.clone()))
+                                    Row {
+                                        name: words::title(&shown.entry.event),
+                                        about: words::when(&shown.entry.event, zone),
+                                        mark: rsx! { Swatch { color: color_of(&shown) } },
+                                        end: rsx! {
+                                            span { class: "in-calendar", "{shown.calendar.name}" }
+                                            InAccount { account: shown.account.clone() }
                                         },
-                                        strong { "{words::title(&shown.entry.event)}" }
-                                        span { class: "quiet", "{words::when(&shown.entry.event, zone)}" }
-                                        span { class: "quiet", "{words::calendar_in(&shown.calendar, &shown.account)}" }
+                                        current: picked.as_ref() == Some(&shown),
+                                        onclick: move |()| shared.picked.set(Some(shown.clone())),
                                     }
                                 }
                             }
@@ -67,10 +65,28 @@ fn List(
     }
 }
 
+fn color_of(shown: &Shown) -> String {
+    let own = shown.entry.event.color.as_ref();
+    own.unwrap_or(&shown.calendar.color).clone()
+}
+
+/// The account something is in.
+#[component]
+fn InAccount(account: AccountInfo) -> Element {
+    let accounts = Shared::use_it().accounts;
+    let accounts = accounts.read();
+    let names: Vec<&str> = accounts.iter().map(|one| &*one.name).collect();
+    let at = accounts.iter().position(|one| one.id == account.id);
+    let mine = at.and_then(|at| letters(&names).into_iter().nth(at));
+    rsx! {
+        AccountTag { letters: mine.unwrap_or_default(), name: account.name.clone() }
+    }
+}
+
 #[component]
 pub(super) fn Results(text: ReadSignal<String>) -> Element {
     let shared = Shared::use_it();
-    let loaded = use_loaded(move |hub| {
+    let loaded = shared.use_loaded(move |hub| {
         let (text, today, zone) = (text(), shared.today(), shared.zone());
         async move {
             // The next letter may follow.
@@ -86,32 +102,28 @@ pub(super) fn Results(text: ReadSignal<String>) -> Element {
 #[component]
 pub(super) fn Invitations() -> Element {
     let shared = Shared::use_it();
-    let loaded = use_loaded(move |hub| {
+    let loaded = shared.use_loaded(move |hub| {
         let (today, zone) = (shared.today(), shared.zone());
         async move { hub.invitations(today, zone).await }
     });
     let zone = shared.zone();
     let loaded = loaded.read();
     rsx! {
-        div { class: "bar", h2 { "Invitations" } }
+        TitleBar { title: "Invitations" }
         match &*loaded {
             None => rsx! {
                 p { class: "loading", role: "status", "Loading…" }
             },
             Some(Err(problem)) => rsx! {
-                div { class: "page", role: "alert",
-                    Card { title: "Can't show this", weight: Weight::Danger, p { "{problem}" } }
-                }
+                Notice { title: "Can't show this", danger: true, p { "{problem}" } }
             },
             Some(Ok(found)) => rsx! {
                 Failed { failed: found.failed.clone() }
-                div { class: "page",
-                    if found.found.is_empty() && found.failed.is_empty() {
-                        p { "No invitation waits for your answer." }
-                    }
-                    for shown in found.found.clone() {
-                        Invitation { key: "{written(&shown)}", shown, zone }
-                    }
+                if found.found.is_empty() && found.failed.is_empty() {
+                    p { class: "loading", "No invitation waits for your answer." }
+                }
+                for shown in found.found.clone() {
+                    Invitation { key: "{written(&shown)}", shown, zone }
                 }
             },
         }
@@ -128,14 +140,14 @@ fn Invitation(shown: Shown, zone: Tz) -> Element {
     let title = words::title(event).to_owned();
     let day = event.start.seen_in(zone).date();
     rsx! {
-        section { class: "card invitation",
+        section { class: "invitation", "aria-label": "{title}",
             div {
                 h3 { "{title}" }
                 p { "{words::when(event, zone)}" }
                 p { class: "quiet", "From {from}, to {words::calendar_in(&shown.calendar, &shown.account)}" }
             }
-            Answers { shown: shown.clone() }
             div { class: "buttons",
+                Answers { shown: shown.clone() }
                 Button {
                     label: "Show in calendar",
                     about: title.clone(),

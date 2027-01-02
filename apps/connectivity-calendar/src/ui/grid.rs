@@ -2,15 +2,15 @@
 
 use app_ui::parts::{Button, Icon, Look};
 use calendar_data::{Moment, Tz};
-use chrono::{Datelike, Duration, NaiveDate};
+use chrono::{Datelike, Duration, NaiveDate, Timelike, Utc};
 use dioxus::prelude::*;
 
 use super::detail::Detail;
 use super::dialogs::Question;
-use super::load::use_loaded;
 use super::place_in_day::{columns, has_hours, is_on, place};
 use super::{Failed, Shared, safe_color};
 use crate::{Shown, View, words};
+use app_ui::parts::{Notice, TitleBar, Views};
 
 /// How many events a day of the month shows before "more".
 const MOST: usize = 3;
@@ -33,7 +33,7 @@ pub(super) fn zones() -> impl Iterator<Item = Tz> {
 #[component]
 pub(super) fn CalendarPage() -> Element {
     let mut shared = Shared::use_it();
-    let loaded = use_loaded(move |hub| {
+    let loaded = shared.use_loaded(move |hub| {
         let starts = shared.settings.read().week_starts;
         let (first, last) = (shared.view)().days((shared.day)(), starts);
         let zone = shared.zone();
@@ -63,6 +63,7 @@ pub(super) fn CalendarPage() -> Element {
         div { class: if picked.is_some() { "calendars picked" } else { "calendars" },
             div { class: "shown",
                 CalendarBar {}
+                NoCalendar {}
                 if is_loading {
                     p { class: "loading", role: "status", "Loading…" }
                 }
@@ -98,9 +99,9 @@ fn CalendarBar() -> Element {
     let starts = shared.settings.read().week_starts;
     let heading = words::heading(view, day, starts);
     let unit = view.name().to_lowercase();
+    let views = View::ALL.map(|one| (one.name().to_owned(), one.name().to_owned()));
     rsx! {
-        div { class: "bar",
-            h2 { "aria-live": "polite", "{heading}" }
+        TitleBar { title: heading, live: true,
             Button {
                 label: "Previous {unit}",
                 look: Look::Bare,
@@ -124,17 +125,39 @@ fn CalendarBar() -> Element {
             }
             Button { label: "Go to date", onclick: move |()| shared.ask(Question::GoTo) }
             span { class: "push" }
-            div { class: "views", role: "group", "aria-label": "View",
-                for one in View::ALL {
-                    button {
-                        key: "{one.name()}",
-                        class: "button bare",
-                        r#type: "button",
-                        "aria-pressed": if one == view { "true" } else { "false" },
-                        onclick: move |_| shared.view.set(one),
-                        "{one.name()}"
+            Views {
+                label: "View",
+                options: views.to_vec(),
+                chosen: view.name(),
+                onchange: move |name: String| {
+                    if let Some(view) = View::ALL.into_iter().find(|view| view.name() == name) {
+                        shared.view.set(view);
                     }
-                }
+                },
+            }
+        }
+    }
+}
+
+/// What to do first where no calendar takes events, as in a new account.
+#[component]
+fn NoCalendar() -> Element {
+    let shared = Shared::use_it();
+    let calendars = shared.calendars.read();
+    let takes_events = |(_, one): &(_, crate::Calendar)| one.takes_events();
+    let is_missing = (shared.asked)()
+        && calendars.failed.is_empty()
+        && !calendars.found.iter().any(takes_events);
+    if !is_missing {
+        return rsx! {};
+    }
+    rsx! {
+        Notice { title: "You have no calendar for your events yet",
+            p { "Make one, and you can add events to it." }
+            Button {
+                label: "New calendar",
+                look: Look::Primary,
+                onclick: move |()| shared.ask(Question::NewCalendar(None)),
             }
         }
     }
@@ -328,6 +351,7 @@ fn Days(events: Vec<Shown>) -> Element {
     rsx! {
         div { class: "days", style: "--days: {count}; --clocks: {how_many}",
             div { class: "scroll grid-of-days",
+                div { class: "top-of-days",
                 div { class: "dates",
                     div { class: "clocks", "aria-hidden": "true",
                         if how_many > 1 {
@@ -340,7 +364,7 @@ fn Days(events: Vec<Shown>) -> Element {
                         button {
                             key: "{date}",
                             r#type: "button",
-                            class: if date == chosen && count > 1 { "chosen" } else { "" },
+                            class: if date == chosen && count > 1 { "date chosen" } else { "date" },
                             "aria-label": "{words::day(date)}",
                             "aria-current": if date == today { "date" },
                             onclick: move |_| shared.show_day(date, View::Day),
@@ -355,6 +379,7 @@ fn Days(events: Vec<Shown>) -> Element {
                             WholeDays { key: "{crate::written(&shown)}", shown, first, count }
                         }
                     }
+                }
                 }
                 div { class: "hours",
                     div { class: "clocks", "aria-hidden": "true",
@@ -429,6 +454,9 @@ fn DayHours(date: NaiveDate, events: Vec<Shown>) -> Element {
                     }
                 }
             }
+            if date == shared.today() {
+                Now {}
+            }
             ul { "aria-label": "{words::day(date)}",
                 for one in placed {
                     li {
@@ -436,13 +464,36 @@ fn DayHours(date: NaiveDate, events: Vec<Shown>) -> Element {
                         style: "top: {rem(one.top)}rem; height: {rem(one.height)}rem; left: {share(one.lane, one.lanes)}%; width: {share(1, one.lanes)}%",
                         EventButton { shown: events[one.index].clone(), zone,
                             strong { "{words::title(&events[one.index].entry.event)}" }
-                            span { "{hours(&events[one.index], zone)}" }
-                            span { "{events[one.index].calendar.name}" }
+                            // A shorter one has room for its title alone.
+                            if one.height >= 45 {
+                                span { "{hours(&events[one.index], zone)}" }
+                                span { "{events[one.index].calendar.name}" }
+                            }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+/// The line that shows how far today has come.
+#[component]
+fn Now() -> Element {
+    const TICK: std::time::Duration = std::time::Duration::from_secs(30);
+    let zone = Shared::use_it().zone();
+    let mut ticks = use_signal(|| 0_u64);
+    use_future(move || async move {
+        loop {
+            tokio::time::sleep(TICK).await;
+            ticks += 1;
+        }
+    });
+    ticks.read();
+    let now = Utc::now().with_timezone(&zone);
+    let top = f64::from(now.hour() * 60 + now.minute()) / 60.0 * HOUR;
+    rsx! {
+        div { class: "now", "aria-hidden": "true", style: "top: {top}rem" }
     }
 }
 

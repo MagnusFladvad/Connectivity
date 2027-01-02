@@ -80,18 +80,26 @@ impl Hub {
         let Some(given) = given else {
             let account = self.first_account().await?;
             let calendars = self.service(&account.id).await?.calendars().await?;
-            let mut usable: Vec<Calendar> = calendars
+            let mut usable: Vec<_> = calendars
                 .into_iter()
-                .filter(|one| one.writable && one.usable)
+                .map(|one| (account.clone(), one))
+                .filter(|(_, one)| one.takes_events())
                 .collect();
             if usable.is_empty() {
-                return Err(Problem::Other(format!(
-                    "{} has no calendar for new events.",
-                    account.name
-                )));
+                // A new account has none, and another one may have.
+                let all = self.calendars(None).await?;
+                usable.extend(all.found.into_iter().filter(|(_, one)| one.takes_events()));
+                if let (true, Some((_, problem))) =
+                    (usable.is_empty(), all.failed.into_iter().next())
+                {
+                    return Err(problem);
+                }
             }
-            let default = usable.iter().position(|one| one.is_default);
-            return Ok((account, usable.swap_remove(default.unwrap_or(0))));
+            if usable.is_empty() {
+                return Err(Problem::NoCalendar);
+            }
+            let default = usable.iter().position(|(_, one)| one.is_default);
+            return Ok(usable.swap_remove(default.unwrap_or(0)));
         };
         if let Some(id) = given.strip_prefix("id:") {
             let (account, calendar) = id.split_once('/').ok_or(Problem::CalendarGone)?;
@@ -121,9 +129,9 @@ impl Hub {
             found.retain(|(_, one)| is_named(one, given));
         }
         match found.len() {
-            0 => Err(Problem::Other(format!("There is no calendar {given}."))),
+            0 => Err(Problem::other(format!("There is no calendar {given}."))),
             1 => Ok(found.swap_remove(0)),
-            _ => Err(Problem::Other(format!(
+            _ => Err(Problem::other(format!(
                 "Several calendars are called {given}. Use an id from the list of calendars."
             ))),
         }

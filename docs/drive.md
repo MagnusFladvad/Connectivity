@@ -55,6 +55,13 @@ Drag files and folders between Drive and your file explorer, in either direction
 
 Other programs get a place in memory from which they read the file. It has a name that can't be guessed and shows no list, and a file is fetched only when it is read.
 
+## Approved, and not built yet
+
+The [sketch](sketches/README.md) shows both.
+
+- **Download rules.** A file or folder can have one: always keep it on this computer, keep it after use, or free it up after use. What is in a folder follows the folder's rule unless it has its own.
+- **Folders on the computer.** A folder can be mounted, so that other programs see it as a folder on the computer, and can add, move and delete files there. What an [earlier try](nice-to-have.md#accounts-as-folders-in-the-file-explorer) taught is written down.
+
 ## Four ways to use it
 
 The terminal and the browser are [going away](architecture.md#how-an-app-is-used). The window and the assistant stay.

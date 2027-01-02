@@ -10,7 +10,7 @@ use tokio::io::BufReader;
 use tokio::net::UnixStream;
 
 use crate::program;
-use crate::protocol::{History, Tokens};
+use crate::protocol::{BrowserLogin, History, Tokens};
 use crate::{
     AccountId, AccountInfo, App, Ask, Failure, ProtonCredentials, Request, Service, SignIn,
     SignInState, Typed, read_line, socket_path, write_line,
@@ -172,6 +172,16 @@ impl Accounts {
     /// Begins a sign-in. Open its page, then ask [`Accounts::sign_in_state`].
     pub async fn begin_sign_in(&self, service: Service) -> Result<SignIn, Failure> {
         self.ask(Request::BeginSignIn(service)).await
+    }
+
+    /// The logins to a service that the user has in a browser.
+    pub async fn browser_logins(&self, service: Service) -> Result<Vec<BrowserLogin>, Failure> {
+        self.ask(Request::BrowserLogins(service)).await
+    }
+
+    /// Adds the accounts of these logins, and returns their IDs.
+    pub async fn import_logins(&self, ids: Vec<String>) -> Result<Vec<AccountId>, Failure> {
+        self.ask(Request::ImportLogins(ids)).await
     }
 
     /// Signs in with the password, and returns the sign-in's ID. Then ask

@@ -6,6 +6,14 @@ Look here before a run. Run again only what failed, what has changed since (its 
 
 Proton showed no sign of a block or a limit in any of these runs.
 
+## 2027-01-02
+
+| Commit | What | Result |
+| --- | --- | --- |
+| `2e6b1e8` | Calendar's window on a Wayland screen that nobody sees: New event and Settings at 1280, 420 and 320 pixels, through the accessibility interface | No sideways scrolling, and the choices open. Settings values changed during the check, probably because the script closed each choice by hiding it. **Not checked with a mouse or keyboard.** The values were put back |
+| `d615420` | Calendar: `the_window_saves_a_calendar`, `the_views_show_what_is_there`, and the window on a hidden screen | Both passed. New event scrolled sideways (fixed in `2e6b1e8`). With three events at the same time, their titles are too narrow to read |
+| `845d191` to `c1fd628` | Calendar in the new design, on the second test account: `live`, `live_assistant`, `live_pages`, `live_holidays`, `live_window` | All passed, after `the_window_saves_a_calendar` was corrected (it pressed Export once, under the notice of the first). Not run: `live_people` (sends emails), `live_delete` (needs the password). Found in the real window and fixed: sideways scrolling, a close button on its own line, half a line in Week |
+
 ## 2027-01-01
 
 | Commit | What | Result |

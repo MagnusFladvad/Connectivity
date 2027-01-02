@@ -1,18 +1,18 @@
 //! Every account's calendars together. When one fails, the others go on.
 
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, MutexGuard, PoisonError};
-use std::time::Instant;
+use std::ops::Deref;
+use std::path::PathBuf;
+use std::sync::Arc;
 
 use accounts_client::{AccountId, AccountInfo, Accounts, App};
+use app_core::Behind;
 use calendar_data::{Answer, Event, Role, Scope, Tz, occurrences, write_file};
 use chrono::{Duration, NaiveDate};
 use futures_util::future::join_all;
-use tokio::sync::Mutex;
 
 use crate::{
-    Calendar, CalendarId, CalendarService, Entry, Place, Problem, Settings, services, words,
+    Calendar, CalendarId, CalendarService, Entry, Place, Problem, Settings, services::Calendars,
+    words,
 };
 
 /// How far ahead invitations are looked for, in days.
@@ -55,29 +55,7 @@ impl Shown {
 }
 
 /// What several accounts answered.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Together<T> {
-    /// What they found.
-    pub found: Vec<T>,
-    /// The accounts and calendars that couldn't answer, by name, and why.
-    pub failed: Vec<(String, Problem)>,
-}
-
-impl<T> Default for Together<T> {
-    fn default() -> Self {
-        Self {
-            found: Vec::new(),
-            failed: Vec::new(),
-        }
-    }
-}
-
-impl<T> Together<T> {
-    fn add(&mut self, other: Self) {
-        self.found.extend(other.found);
-        self.failed.extend(other.failed);
-    }
-}
+pub type Together<T> = app_core::Together<T, Problem>;
 
 /// What became of an event that was copied or moved.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,139 +64,68 @@ pub struct Sent {
     pub without_people: bool,
 }
 
-/// The calendars of every account Calendar may use.
-pub struct Hub {
-    accounts: Accounts,
-    folder: PathBuf,
-    open: std::sync::Mutex<HashMap<AccountId, Arc<Mutex<Slot>>>>,
+/// The calendars of every account Calendar may use. What every app does with
+/// its accounts is in [`app_core::Hub`].
+pub struct Hub(app_core::Hub<Calendars>);
+
+impl Deref for Hub {
+    type Target = app_core::Hub<Calendars>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
 }
 
-/// An account, opened once. Each has its own slot, so that a slow one doesn't
-/// hold up the others.
-#[derive(Default)]
-struct Slot {
-    service: Option<Arc<dyn CalendarService>>,
-    /// When opening failed last, and why.
-    failed: Option<(Instant, Problem)>,
+impl Behind for Hub {
+    type Problem = Problem;
+
+    async fn connect() -> Result<Self, Problem> {
+        let hub = app_core::Hub::connect(App::Calendar, crate::data_folder(), Calendars);
+        Ok(Self(hub.await?))
+    }
+
+    fn accounts_client(&self) -> &Accounts {
+        self.0.accounts_client()
+    }
+
+    fn forget_gone(&self, accounts: &[AccountInfo]) {
+        self.0.forget_gone(accounts);
+    }
+
+    async fn refresh(&self) -> Result<bool, Problem> {
+        let answer = self
+            .ask_each(None, |_, service| async move {
+                Ok(vec![service.refresh().await?].into())
+            })
+            .await?;
+        for (name, problem) in &answer.failed {
+            tracing::info!(%name, %problem, "can't look for changes");
+        }
+        Ok(answer.found.contains(&true))
+    }
 }
 
 impl Hub {
-    /// Uses the accounts in Connectivity, and starts its service if need be.
-    pub async fn connect() -> Result<Self, Problem> {
-        let accounts = Accounts::connect(App::Calendar).await?;
-        Ok(Self::new(accounts, crate::files::data_folder()))
-    }
-
     /// Uses these accounts, and keeps the user's choices in `folder`.
     #[must_use]
     pub fn new(accounts: Accounts, folder: PathBuf) -> Self {
-        Self {
+        Self(app_core::Hub::new(
+            App::Calendar,
             accounts,
             folder,
-            open: std::sync::Mutex::default(),
-        }
-    }
-
-    /// The way to Connectivity.
-    #[must_use]
-    pub fn accounts_client(&self) -> &Accounts {
-        &self.accounts
-    }
-
-    /// The app's folder for its own files.
-    #[must_use]
-    pub fn folder(&self) -> &Path {
-        &self.folder
+            Calendars,
+        ))
     }
 
     /// The user's choices.
     #[must_use]
     pub fn settings(&self) -> Settings {
-        Settings::read(&self.folder)
-    }
-
-    /// The accounts, in the user's order.
-    pub async fn accounts(&self) -> Result<Vec<AccountInfo>, Problem> {
-        Ok(self.accounts.list().await?)
-    }
-
-    /// The account for new events if none is named: the first in the user's
-    /// order that is signed in for calendars.
-    pub async fn first_account(&self) -> Result<AccountInfo, Problem> {
-        let mut listed = self.accounts().await?;
-        let first = listed
-            .iter()
-            .position(|a| a.is_signed_in_for(App::Calendar));
-        if listed.is_empty() {
-            return Err(Problem::Account(
-                "There is no account yet. Add one in Connectivity, or let Calendar use one there."
-                    .to_owned(),
-            ));
-        }
-        Ok(listed.swap_remove(first.unwrap_or(0)))
-    }
-
-    /// The account with this name, address or ID. Two services can have the
-    /// same address, so its service may be after it: "ada@example.org (Proton)".
-    pub async fn find_account(&self, given: &str) -> Result<AccountInfo, Problem> {
-        find_account(self.accounts().await?, given)
-    }
-
-    /// An account's calendars at its service.
-    pub async fn service(&self, account: &AccountId) -> Result<Arc<dyn CalendarService>, Problem> {
-        let asked = Instant::now();
-        let slot = Arc::clone(self.slots().entry(account.clone()).or_default());
-        // Held while opening, so that two views don't open it twice.
-        let mut slot = slot.lock().await;
-        if let Some(service) = &slot.service {
-            return Ok(Arc::clone(service));
-        }
-        // Whoever waited for an attempt that failed gets its answer.
-        if let Some((when, problem)) = &slot.failed
-            && *when >= asked
-        {
-            return Err(problem.clone());
-        }
-        let opened = match self.find_account(&account.0).await {
-            Ok(account) => services::open(&self.accounts, &account).await,
-            Err(problem) => Err(problem),
-        };
-        match opened {
-            Ok(service) => {
-                slot.service = Some(Arc::clone(&service));
-                Ok(service)
-            }
-            Err(problem) => {
-                slot.failed = Some((Instant::now(), problem.clone()));
-                Err(problem)
-            }
-        }
-    }
-
-    /// Uses these calendars for an account, instead of opening it.
-    #[cfg(test)]
-    pub(crate) fn put(&self, account: &AccountId, service: Arc<dyn CalendarService>) {
-        let slot = Slot {
-            service: Some(service),
-            failed: None,
-        };
-        self.slots()
-            .insert(account.clone(), Arc::new(Mutex::new(slot)));
-    }
-
-    fn slots(&self) -> MutexGuard<'_, HashMap<AccountId, Arc<Mutex<Slot>>>> {
-        self.open.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// Forgets accounts that are gone from Connectivity.
-    pub fn forget_gone(&self, listed: &[AccountInfo]) {
-        self.slots()
-            .retain(|id, _| listed.iter().any(|account| account.id == *id));
+        Settings::read(self.folder())
     }
 
     /// Asks accounts the same, all at once: the ones in combined views, or
     /// only one.
-    async fn ask<T, F>(
+    async fn ask_each<T, F>(
         &self,
         only: Option<&AccountId>,
         question: impl Fn(AccountInfo, Arc<dyn CalendarService>) -> F,
@@ -226,30 +133,11 @@ impl Hub {
     where
         F: Future<Output = Result<Together<T>, Problem>>,
     {
-        let mut accounts = self.accounts().await?;
-        accounts.retain(|account| match only {
+        let whom = |account: &AccountInfo| match only {
             Some(id) => account.id == *id,
             None => account.in_combined,
-        });
-        let asked = accounts.into_iter().map(|account| {
-            let question = &question;
-            async move {
-                let name = account.title();
-                let answer = match self.service(&account.id).await {
-                    Ok(service) => question(account, service).await,
-                    Err(problem) => Err(problem),
-                };
-                (name, answer)
-            }
-        });
-        let mut together = Together::default();
-        for (name, answer) in join_all(asked).await {
-            match answer {
-                Ok(found) => together.add(found),
-                Err(problem) => together.failed.push((name, problem)),
-            }
-        }
-        Ok(together)
+        };
+        self.ask(whom, question).await
     }
 
     /// The calendars of all accounts, or of one.
@@ -257,12 +145,10 @@ impl Hub {
         &self,
         only: Option<&AccountId>,
     ) -> Result<Together<(AccountInfo, Calendar)>, Problem> {
-        self.ask(only, |account, service| async move {
+        self.ask_each(only, |account, service| async move {
             let calendars = service.calendars().await?.into_iter();
-            Ok(Together {
-                found: calendars.map(|one| (account.clone(), one)).collect(),
-                failed: Vec::new(),
-            })
+            let found: Vec<_> = calendars.map(|one| (account.clone(), one)).collect();
+            Ok(found.into())
         })
         .await
     }
@@ -277,7 +163,7 @@ impl Hub {
         F: Future<Output = Result<Vec<Entry>, Problem>>,
     {
         let question = &question;
-        self.ask(only, |account, service| async move {
+        self.ask_each(only, |account, service| async move {
             let calendars = service.calendars().await?.into_iter();
             let asked = calendars.filter(|one| one.shown && one.usable).map(|one| {
                 let answer = question(Arc::clone(&service), one.id.clone());
@@ -380,23 +266,6 @@ impl Hub {
         Ok(together)
     }
 
-    /// Asks every account what changed. Whether anything did. An account that
-    /// doesn't answer says so when it is looked at.
-    pub async fn refresh(&self) -> Result<bool, Problem> {
-        let answer = self
-            .ask(None, |_, service| async move {
-                Ok(Together {
-                    found: vec![service.refresh().await?],
-                    failed: Vec::new(),
-                })
-            })
-            .await?;
-        for (name, problem) in &answer.failed {
-            tracing::info!(%name, %problem, "can't look for changes");
-        }
-        Ok(answer.found.contains(&true))
-    }
-
     /// Copies an event with all its repeats to a calendar, also of another
     /// account.
     pub async fn copy(
@@ -406,7 +275,7 @@ impl Hub {
         calendar: &CalendarId,
     ) -> Result<Sent, Problem> {
         if place.entry.unreadable.is_some() {
-            return Err(Problem::Other(
+            return Err(Problem::other(
                 "Some of this event can't be read, so it can't be copied.".to_owned(),
             ));
         }
@@ -452,7 +321,7 @@ impl Hub {
         let file = write_file(&place.calendar.name, "", Tz::UTC, &family);
         let imported = to.import(calendar, &file, Tz::UTC).await?;
         match imported.left_out.into_iter().next() {
-            Some((title, why)) => Err(Problem::Other(format!("{title} was not copied: {why}"))),
+            Some((title, why)) => Err(Problem::other(format!("{title} was not copied: {why}"))),
             None => Ok(Sent { without_people }),
         }
     }
@@ -476,7 +345,7 @@ impl Hub {
             });
         }
         if place.entry.event.has_people() {
-            return Err(Problem::Other(
+            return Err(Problem::other(
                 "An event with other people can only move within its account.".to_owned(),
             ));
         }
@@ -484,7 +353,7 @@ impl Hub {
         let start = place.entry.event.start;
         let deleted = place.service.delete(from, id, start, Scope::All).await;
         deleted.map_err(|problem| {
-            Problem::Other(format!(
+            Problem::other(format!(
                 "The event was copied, but the first one is still there. {problem}"
             ))
         })?;
@@ -547,36 +416,6 @@ fn waits(entry: &Entry) -> bool {
     entry.role == Role::Guest(Answer::None) && !entry.event.cancelled
 }
 
-fn find_account(listed: Vec<AccountInfo>, given: &str) -> Result<AccountInfo, Problem> {
-    if let Some(exact) = listed.iter().find(|a| a.id.0 == given) {
-        return Ok(exact.clone());
-    }
-    let wanted = given.trim().to_lowercase();
-    let mut fitting: Vec<AccountInfo> = listed
-        .into_iter()
-        .filter(|a| {
-            let with_service = format!("{} ({})", a.email, a.service.name());
-            [&a.name, &a.email, &a.title(), &with_service]
-                .into_iter()
-                .any(|one| one.to_lowercase() == wanted)
-        })
-        .collect();
-    match fitting.len() {
-        0 => Err(Problem::Account(format!("There is no account {given}."))),
-        1 => Ok(fitting.swap_remove(0)),
-        _ => {
-            let titles: Vec<String> = fitting
-                .iter()
-                .map(|a| format!("{} ({})", a.email, a.service.name()))
-                .collect();
-            Err(Problem::Account(format!(
-                "Several accounts are called {given}. Use one of these: {}.",
-                titles.join(", ")
-            )))
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -591,33 +430,6 @@ mod tests {
             answer,
             token: None,
         }
-    }
-
-    #[test]
-    fn accounts_are_found_by_name_address_and_service() {
-        let mut named = crate::testing::account("ada");
-        named.name = "Work".to_owned();
-        let other = crate::testing::account("bob");
-        let find = |given: &str| find_account(vec![named.clone(), other.clone()], given);
-        for given in [
-            "id-ada",
-            "work",
-            "Ada@example.org",
-            "Work (Proton)",
-            "ada@example.org (proton)",
-        ] {
-            assert_eq!(find(given).expect("is found").id, named.id, "{given}");
-        }
-        assert!(find("carl").is_err());
-
-        let mut same = other.clone();
-        same.name = named.name.clone();
-        let problem = find_account(vec![named.clone(), same], "Work").expect_err("two fit");
-        assert_eq!(
-            problem.to_string(),
-            "Several accounts are called Work. Use one of these: \
-             ada@example.org (Proton), bob@example.org (Proton)."
-        );
     }
 
     #[test]

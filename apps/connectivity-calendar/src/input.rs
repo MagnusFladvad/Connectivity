@@ -8,60 +8,45 @@ use crate::draft::read_day;
 use crate::{Draft, Ending, Monthly, Problem, Rhythm};
 
 /// What to change about an event, or what a new one is like.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, clap::Args)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct Fields {
     /// Its title
-    #[arg(long)]
     pub title: Option<String>,
     /// When it starts, as "2027-01-14 18:00", or 2027-01-14 for whole days
-    #[arg(long)]
     pub start: Option<String>,
     /// When it ends, or only the time on the same day; for whole days, the last
     /// day
-    #[arg(long)]
     pub end: Option<String>,
     /// The time zone of its times, as Europe/Oslo
-    #[arg(long)]
     pub zone: Option<String>,
     /// Where it is
-    #[arg(long = "where")]
     #[serde(rename = "where")]
     pub place: Option<String>,
     /// A note
-    #[arg(long)]
     pub note: Option<String>,
     /// How often: never, day, week, month or year
-    #[arg(long)]
     pub repeat: Option<String>,
     /// Every how many of those
-    #[arg(long)]
     pub interval: Option<u32>,
     /// On which days: for weeks as mon,thu; for months date, weekday (such as
     /// the second Thursday) or last-weekday
-    #[arg(long)]
     pub on: Option<String>,
     /// The last day it can repeat, as 2027-12-31
-    #[arg(long, conflicts_with = "times")]
     pub until: Option<String>,
     /// How many times it takes place
-    #[arg(long)]
     pub times: Option<u32>,
     /// An alert, as 15m, 2h, 1d or 1w before; for whole days 1d@09:00 or
     /// 0d@09:00. With email: in front, by email. Or usual, or none. Several are
     /// allowed
-    #[arg(long = "alert")]
     pub alerts: Option<Vec<String>>,
     /// Someone to invite, by their email address. Several are allowed. They get
     /// an email
-    #[arg(long)]
     pub invite: Option<Vec<String>>,
     /// Someone who needn't come any more, by their email address. They get an
     /// email
-    #[arg(long)]
     pub uninvite: Option<Vec<String>>,
     /// A color of its own, as Fern, or none. Some services need a paid plan for it
-    #[arg(long)]
     pub color: Option<String>,
 }
 
@@ -177,7 +162,7 @@ impl Fields {
         colors: &[(&'static str, &'static str)],
     ) -> Result<Draft, Problem> {
         let start = self.start.as_deref();
-        let start = start.ok_or_else(|| Problem::Other("When does it start?".to_owned()))?;
+        let start = start.ok_or_else(|| Problem::other("When does it start?".to_owned()))?;
         let (day, _) = read_moment("Start", start)?;
         let nine = day.and_time(NaiveTime::MIN) + Duration::hours(9);
         let mut draft = Draft::new(nine, minutes, zone);
@@ -235,7 +220,7 @@ impl Fields {
                 read_moment("End", end)?
             };
             if time.is_none() != draft.all_day {
-                return Err(Problem::Other(
+                return Err(Problem::other(
                     "Start and end must both have a time, or both be whole days.".to_owned(),
                 ));
             }
@@ -284,7 +269,7 @@ impl Fields {
             || self.until.is_some()
             || self.times.is_some();
         if details && matches!(repeats.every, Rhythm::Never | Rhythm::Kept) {
-            return Err(Problem::Other(
+            return Err(Problem::other(
                 "Say how often it repeats as well: day, week, month or year.".to_owned(),
             ));
         }

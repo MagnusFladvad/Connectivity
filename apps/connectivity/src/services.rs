@@ -8,6 +8,7 @@ use accounts_client::Service;
 pub(crate) fn access(service: Service) -> &'static str {
     match service {
         Service::Proton => "Proton has no smaller access for apps like these.",
+        Service::ICloud => "iCloud has no smaller access for apps like these.",
     }
 }
 
@@ -15,6 +16,7 @@ pub(crate) fn access(service: Service) -> &'static str {
 pub(crate) fn password_use(service: Service) -> &'static str {
     match service {
         Service::Proton => "Proton gets a proof of your password, not the password itself.",
+        Service::ICloud => "No password is typed here.",
     }
 }
 
@@ -22,6 +24,7 @@ pub(crate) fn password_use(service: Service) -> &'static str {
 pub(crate) fn why_its_page(service: Service) -> &'static str {
     match service {
         Service::Proton => "A security key works only on the Proton page in your browser.",
+        Service::ICloud => "There is no sign-in on a page of iCloud.",
     }
 }
 
@@ -32,6 +35,7 @@ pub(crate) fn sign_in_page(service: Service) -> &'static str {
             "Name and password, code, security key, recovery code, second password, QR code and a \
              forgotten password."
         }
+        Service::ICloud => "Sign in to iCloud in your browser.",
     }
 }
 
@@ -41,5 +45,6 @@ pub(crate) fn settings_there(service: Service) -> &'static str {
         Service::Proton => {
             "Password, two-factor authentication, sessions, recovery, plan, preferences and import."
         }
+        Service::ICloud => "Everything about the account itself.",
     }
 }

@@ -44,22 +44,25 @@ fn every_pair_of_colours_has_enough_contrast() {
     let block = block.split('}').next().expect("a block");
     let text = [
         ("text", "page"),
-        ("text", "side"),
-        ("text", "chosen"),
-        ("text", "note"),
+        ("text", "card"),
+        ("text", "hover"),
+        ("text", "tint"),
         ("quiet", "page"),
-        ("quiet", "side"),
-        ("quiet", "chosen"),
+        ("quiet", "card"),
+        ("quiet", "hover"),
+        ("quiet", "tint"),
         ("on-accent", "accent"),
+        ("page", "text"),
         ("danger", "page"),
-        ("danger", "side"),
+        ("danger", "hover"),
+        ("danger", "tint"),
     ];
     let marks = [
         ("edge", "page"),
-        ("edge", "side"),
+        ("edge", "hover"),
         ("accent", "page"),
-        ("accent", "side"),
-        ("accent", "chosen"),
+        ("accent", "hover"),
+        ("accent", "tint"),
         ("danger", "page"),
     ];
     for (theme, dark) in [("light", false), ("dark", true)] {

@@ -28,17 +28,20 @@ impl fmt::Display for AccountId {
 pub enum Service {
     /// Proton.
     Proton,
+    /// Apple's iCloud.
+    ICloud,
 }
 
 impl Service {
     /// Every service there is a sign-in for.
-    pub const ALL: &'static [Self] = &[Self::Proton];
+    pub const ALL: &'static [Self] = &[Self::Proton, Self::ICloud];
 
     /// Its name, for the user.
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
             Self::Proton => "Proton",
+            Self::ICloud => "iCloud",
         }
     }
 
@@ -47,6 +50,7 @@ impl Service {
     pub fn website(self) -> &'static str {
         match self {
             Self::Proton => "https://account.proton.me/",
+            Self::ICloud => "https://www.icloud.com/",
         }
     }
 
@@ -55,6 +59,7 @@ impl Service {
     pub fn ways(self) -> &'static [Way] {
         match self {
             Self::Proton => &[Way::Password, Way::ServicePage],
+            Self::ICloud => &[Way::Browser],
         }
     }
 
@@ -63,7 +68,8 @@ impl Service {
     #[must_use]
     pub fn way_for(self, app: App) -> Option<Way> {
         match (self, app) {
-            (_, App::Accounts) => None,
+            // No app can use an iCloud account yet.
+            (_, App::Accounts) | (Self::ICloud, _) => None,
             // Proton lets a session from its page into Drive only
             // (docs/apis/proton.md).
             (Self::Proton, App::Drive) => Some(Way::ServicePage),
@@ -144,10 +150,12 @@ pub enum Way {
     ServicePage,
     /// With the password, typed in Connectivity.
     Password,
+    /// With the login the user already has in a browser.
+    Browser,
 }
 
 impl Way {
-    /// Both ways.
+    /// Both of Proton's ways.
     pub const ALL: &'static [Self] = &[Self::ServicePage, Self::Password];
 
     /// How the user signs in, as the end of a sentence.
@@ -156,6 +164,7 @@ impl Way {
         match self {
             Self::ServicePage => "on the service's own page",
             Self::Password => "with your password",
+            Self::Browser => "with your browser's login",
         }
     }
 }
@@ -435,7 +444,8 @@ pub enum Request {
         /// Whether to.
         on: bool,
     },
-    /// Tells the user when an account stops, or not.
+    /// Tells the user when an account stops, or not. Any app may, for the
+    /// accounts it can use.
     SetNotify {
         /// The account.
         account: AccountId,
@@ -454,6 +464,41 @@ pub enum Request {
     /// Ends an account's session at the service and forgets it. The answer is
     /// whether the service confirmed that.
     SignOut(AccountId),
+    /// The logins to a service that the user has in a browser, as
+    /// `Vec<BrowserLogin>`. Browsers are only read when this is asked.
+    BrowserLogins(Service),
+    /// Adds the accounts of these logins, by [`BrowserLogin::id`]. The answer
+    /// is their IDs. No cookie goes over the socket.
+    ImportLogins(Vec<String>),
+}
+
+/// A login to a service that the user has in a browser.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BrowserLogin {
+    /// Names it to [`Request::ImportLogins`], for as long as the service runs.
+    pub id: String,
+    /// The browser's name.
+    pub browser: String,
+    /// Which of the browser's profiles, if that needs saying.
+    pub profile: Option<String>,
+    /// The account's address, if the browser tells it.
+    pub address: Option<String>,
+    /// Whether it can be used.
+    pub state: LoginState,
+    /// Whether its account is in Connectivity already.
+    pub added: bool,
+}
+
+/// Whether a browser's login can be used.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LoginState {
+    /// It can.
+    Works,
+    /// The browser is signed out of it.
+    Ended,
+    /// The account's settings don't allow its data on the web.
+    WebAccessOff,
 }
 
 /// Why a request failed. The words are for the user.

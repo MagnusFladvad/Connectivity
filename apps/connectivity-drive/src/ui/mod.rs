@@ -45,7 +45,9 @@ use crate::{Backend, Item, ItemId, Job, Problem, Ready, Status, Transfer, writte
 /// The app, for a window or a browser.
 #[must_use]
 pub fn program(backend: Backend) -> Program {
-    Program::new("Drive", crate::APP_ID, Root).with(backend)
+    Program::new("Drive", crate::APP_ID, Root)
+        .in_the_look_before()
+        .with(backend)
 }
 
 /// An item with its account.

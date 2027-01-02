@@ -1,4 +1,4 @@
-//! The window, which is also the web page (docs/sketches, calendar-1 to -5).
+//! Calendar's window. What every window does is in [`app_ui::window`].
 
 #![allow(
     unused_qualifications,
@@ -18,20 +18,20 @@ mod keys;
 #[cfg(test)]
 mod layout;
 mod lists;
-mod load;
 mod manage;
 mod place_in_day;
 mod send;
 
-use std::sync::Arc;
+use std::ops::{Deref, DerefMut};
 use std::time::Duration;
 
 use account_guard::State;
-use accounts_client::{AccountId, AccountInfo, App};
-use app_ui::parts::{
-    Announcement, Button, Card, Check, Frame, Icon, Look, Search, SideAccount, SideEntry, Weight,
+use accounts_client::{AccountId, AccountInfo};
+use app_ui::Program;
+use app_ui::parts::{Button, Check, Frame, Icon, Look, Search, SideAccount, SideEntry, letters};
+use app_ui::window::{
+    AccountsHeading, Missing, NoAccounts, OpenConnectivity, Shows, WentWrong, Window, signal,
 };
-use app_ui::{Platform, Program, use_platform};
 use calendar_data::Tz;
 use chrono::{NaiveDate, NaiveDateTime, Timelike, Utc};
 use dioxus::prelude::*;
@@ -40,22 +40,18 @@ use self::dialogs::{Dialogs, Question};
 use self::edit::{EditPage, Editing};
 use self::grid::CalendarPage;
 use self::lists::{Invitations, Results};
-use self::load::use_loaded;
 use self::manage::SettingsPage;
 use crate::{
     Backend, Calendar, CalendarChange, Draft, Hub, Problem, Settings, Shown, Together, View,
     notices, words,
 };
 
-/// How often changes from elsewhere are looked for. Proton's web app does
-/// it this often, and no other service was measured yet.
-const LOOK: Duration = Duration::from_secs(60);
 /// How long the count of invitations waits for what the page shows.
 const COUNT_AFTER: Duration = Duration::from_secs(3);
 /// How often alerts are looked at.
 const TICK: Duration = Duration::from_secs(20);
 
-/// The app, for a window or a browser.
+/// The app.
 #[must_use]
 pub fn program(backend: Backend) -> Program {
     Program::new("Calendar", crate::APP_ID, Root).with(backend)
@@ -88,62 +84,67 @@ impl Page {
 /// The calendars of all accounts.
 type Calendars = Together<(AccountInfo, Calendar)>;
 
-/// What every part of the window shares. It belongs to the whole program: an
-/// action outlives the dialog that started it.
+/// What Calendar's window shows.
+struct CalendarWindow;
+
+impl Shows for CalendarWindow {
+    type Hub = Hub;
+    type Page = Page;
+    type Question = Question;
+
+    fn is_passing(page: &Page) -> bool {
+        matches!(page, Page::Search(_) | Page::Edit(_))
+    }
+}
+
+/// What every part of the window shares: what every app has ([`Window`]), and
+/// Calendar's own.
 #[derive(Clone, Copy)]
 struct Shared {
-    hub: Signal<Option<Arc<Hub>>>,
-    /// The accounts, kept current.
-    accounts: Signal<Vec<AccountInfo>>,
+    window: Window<CalendarWindow>,
     calendars: Signal<Calendars>,
+    /// The accounts were asked for their calendars, so that none means none.
+    asked: Signal<bool>,
     settings: Signal<Settings>,
-    page: Signal<Page>,
-    /// The page before, to go back to.
-    before: Signal<Page>,
     view: Signal<View>,
     /// The day the view is around, where new events go.
     day: Signal<NaiveDate>,
     /// The event the user picked.
     picked: Signal<Option<Shown>>,
-    question: Signal<Option<Question>>,
     /// The form's event is on its way.
     saving: Signal<bool>,
-    /// What the user did last is on its way.
-    busy: Signal<bool>,
     /// How many invitations wait for an answer.
     waiting: Signal<usize>,
-    /// Counts up when something changed, so that what is shown is read again.
-    changes: Signal<u64>,
-    /// What went wrong last.
-    problem: Signal<Option<String>>,
-    /// What went well last.
-    said: Signal<String>,
+}
+
+impl Deref for Shared {
+    type Target = Window<CalendarWindow>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.window
+    }
+}
+
+impl DerefMut for Shared {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.window
+    }
 }
 
 impl Shared {
     fn new() -> Self {
-        fn signal<T: 'static>(value: T) -> Signal<T> {
-            Signal::new_in_scope(value, ScopeId::ROOT)
-        }
-        let settings = Settings::read(&crate::files::data_folder());
+        let settings = Settings::read(&crate::data_folder());
         let today = Utc::now().with_timezone(&settings.zone()).date_naive();
         Self {
-            hub: signal(None),
-            accounts: signal(Vec::new()),
+            window: Window::new(Page::Calendar),
             calendars: signal(Together::default()),
+            asked: signal(false),
             view: signal(settings.opens_in),
             settings: signal(settings),
-            page: signal(Page::Calendar),
-            before: signal(Page::Calendar),
             day: signal(today),
             picked: signal(None),
-            question: signal(None),
             saving: signal(false),
-            busy: signal(false),
             waiting: signal(0),
-            changes: signal(0),
-            problem: signal(None),
-            said: signal(String::new()),
         }
     }
 
@@ -160,56 +161,12 @@ impl Shared {
         Utc::now().with_timezone(&self.zone()).date_naive()
     }
 
-    /// Does something, then reads again what is shown. Says `done`, or what
-    /// went wrong.
-    fn act<F>(self, done: &str, action: impl FnOnce(Arc<Hub>) -> F + 'static)
-    where
-        F: Future<Output = Result<(), Problem>> + 'static,
-    {
-        let done = done.to_owned();
-        self.act_and_say(move |hub| {
-            let action = action(hub);
-            async move { action.await.map(|()| done) }
-        });
-    }
-
-    /// The same, where the action knows what to say.
-    fn act_and_say<F>(mut self, action: impl FnOnce(Arc<Hub>) -> F + 'static)
-    where
-        F: Future<Output = Result<String, Problem>> + 'static,
-    {
-        let Some(hub) = self.hub.peek().clone() else {
-            return;
-        };
-        self.problem.set(None);
-        self.said.set(String::new());
-        self.busy.set(true);
-        dioxus::core::spawn_forever(async move {
-            match action(hub).await {
-                Ok(done) => self.said.set(done),
-                Err(problem) => self.problem.set(Some(problem.to_string())),
-            }
-            self.busy.set(false);
-            self.refresh();
-        });
-    }
-
-    fn refresh(mut self) {
-        *self.changes.write() += 1;
-    }
-
+    /// Shows another page, without the event that was picked on this one.
     fn go(mut self, page: Page) {
-        let now = self.page.peek().clone();
-        if now == page {
-            return;
+        if *self.page.peek() != page {
+            self.picked.set(None);
         }
-        if !matches!(now, Page::Search(_) | Page::Edit(_)) {
-            self.before.set(now);
-        }
-        self.picked.set(None);
-        self.problem.set(None);
-        self.said.set(String::new());
-        self.page.set(page);
+        self.window.go(page);
     }
 
     fn back(self) {
@@ -230,14 +187,6 @@ impl Shared {
         self.picked.set(None);
         let day = self.view.peek().turn(*self.day.peek(), forward);
         self.day.set(day);
-    }
-
-    fn ask(mut self, question: Question) {
-        self.question.set(Some(question));
-    }
-
-    fn say(mut self, text: impl Into<String>) {
-        self.said.set(text.into());
     }
 
     /// Opens the form for a new event on the day that is shown.
@@ -275,48 +224,10 @@ impl Shared {
             };
             match opened.await {
                 Ok(editing) => self.go(Page::Edit(Box::new(editing))),
+                Err(Problem::NoCalendar) => self.ask(Question::FirstCalendar),
                 Err(why) => problem.set(Some(why.to_string())),
             }
         });
-    }
-}
-
-/// Keeps the accounts current. If the service ends, it's started again.
-async fn follow_accounts(backend: Backend, mut shared: Shared) {
-    loop {
-        let watched = async {
-            let hub = backend.hub().await?;
-            let mut watcher = hub.accounts_client().watch().await?;
-            shared.hub.set(Some(Arc::clone(&hub)));
-            shared.problem.set(None);
-            loop {
-                let accounts = watcher.next().await?;
-                hub.forget_gone(&accounts);
-                shared.accounts.set(accounts);
-                shared.refresh();
-            }
-        };
-        let watched: Result<std::convert::Infallible, Problem> = watched.await;
-        match watched {
-            Ok(never) => match never {},
-            Err(problem) => shared.problem.set(Some(problem.to_string())),
-        }
-        tokio::time::sleep(Duration::from_secs(3)).await;
-    }
-}
-
-/// Looks for changes from elsewhere.
-async fn follow_changes(shared: Shared) {
-    loop {
-        tokio::time::sleep(LOOK).await;
-        let Some(hub) = shared.hub.peek().clone() else {
-            continue;
-        };
-        match hub.refresh().await {
-            Ok(true) => shared.refresh(),
-            Ok(false) => {}
-            Err(problem) => tracing::info!(%problem, "can't look for changes"),
-        }
     }
 }
 
@@ -342,25 +253,21 @@ async fn follow_alerts(shared: Shared) {
 fn Root() -> Element {
     let mut shared = use_context_provider(Shared::new);
     let backend = use_context::<Backend>();
-    let platform = use_platform();
-    use_future(move || follow_accounts(backend.clone(), shared));
-    use_future(move || follow_changes(shared));
+    shared.window.use_it(&backend);
     use_future(move || keys::follow(shared));
-    use_future(move || async move {
-        // A browser may be far from the computer that this runs on.
-        if platform == Platform::Desktop {
-            follow_alerts(shared).await;
-        }
-    });
-    let calendars = use_loaded(move |hub| async move { hub.calendars(None).await });
+    use_future(move || follow_alerts(shared));
+    let calendars = shared.use_loaded(move |hub| async move { hub.calendars(None).await });
     use_effect(move || {
-        if let Some(Ok(found)) = &*calendars.read()
-            && *shared.calendars.peek() != *found
-        {
-            shared.calendars.set(found.clone());
+        if let Some(Ok(found)) = &*calendars.read() {
+            if *shared.calendars.peek() != *found {
+                shared.calendars.set(found.clone());
+            }
+            if !*shared.asked.peek() {
+                shared.asked.set(true);
+            }
         }
     });
-    let invitations = use_loaded(move |hub| {
+    let invitations = shared.use_loaded(move |hub| {
         let (today, zone) = (shared.today(), shared.zone());
         async move {
             // Counting reads half a year of events. What the user looks at is
@@ -384,6 +291,7 @@ fn Root() -> Element {
         style { {include_str!("calendar.css")} }
         Frame {
             title: "Calendar",
+            icon: Icon::Calendar,
             search: rsx! {
                 Search {
                     label: "Search events",
@@ -401,27 +309,9 @@ fn Root() -> Element {
             side: rsx! { Side {} },
             place: page.place(),
             dialog: question,
-            Announcement { text: (shared.said)() }
-            if let Some(problem) = (shared.problem)() {
-                ProblemCard { problem }
-            }
+            said: (shared.said)(),
+            WentWrong { problem: shared.problem }
             PageShown { page }
-        }
-    }
-}
-
-/// What went wrong, and what the user can do.
-#[component]
-fn ProblemCard(problem: String) -> Element {
-    let mut shared = Shared::use_it();
-    rsx! {
-        div { class: "page", role: "alert",
-            Card { title: "That did not work", weight: Weight::Danger,
-                p { "{problem}" }
-                div { class: "buttons",
-                    Button { label: "Close", icon: Icon::Close, onclick: move |()| shared.problem.set(None) }
-                }
-            }
         }
     }
 }
@@ -430,20 +320,12 @@ fn ProblemCard(problem: String) -> Element {
 #[component]
 fn Failed(failed: Vec<(String, Problem)>) -> Element {
     let shared = Shared::use_it();
-    if failed.is_empty() {
-        return rsx! {};
-    }
+    let failed: Vec<(String, String)> = failed
+        .into_iter()
+        .map(|(name, problem)| (name, problem.to_string()))
+        .collect();
     rsx! {
-        div { class: "page", role: "alert",
-            Card { title: "Something is missing here", weight: Weight::Danger,
-                for (name , problem) in failed {
-                    p { key: "{name}", "{name}: {problem}" }
-                }
-                div { class: "buttons",
-                    Button { label: "Try again", onclick: move |()| shared.refresh() }
-                }
-            }
-        }
+        Missing { failed, onretry: move |()| shared.refresh() }
     }
 }
 
@@ -457,7 +339,9 @@ fn PageShown(page: Page) -> Element {
         };
     }
     if shared.accounts.read().is_empty() {
-        return rsx! { NoAccounts {} };
+        return rsx! {
+            NoAccounts { app: "Calendar", problem: shared.problem }
+        };
     }
     match page {
         Page::Calendar => rsx! { CalendarPage {} },
@@ -466,43 +350,6 @@ fn PageShown(page: Page) -> Element {
         Page::Search(text) => rsx! { Results { text } },
         Page::Edit(editing) => rsx! { EditPage { key: "{editing.key}", editing: *editing } },
         Page::Settings => rsx! { SettingsPage {} },
-    }
-}
-
-#[component]
-fn NoAccounts() -> Element {
-    rsx! {
-        div { class: "page",
-            h2 { "Your calendars in every account" }
-            Card { title: "No accounts yet", weight: Weight::Strong,
-                p { "Add an account in Connectivity, and its calendars appear here. If it is there already, let Calendar use it." }
-                ManageAccounts { primary: true }
-            }
-        }
-    }
-}
-
-/// Opens Connectivity, which is on the computer Calendar runs on.
-#[component]
-fn ManageAccounts(#[props(default)] primary: bool) -> Element {
-    let mut shared = Shared::use_it();
-    if use_platform() == Platform::Web {
-        return rsx! {
-            p { class: "quiet", "Manage accounts in Connectivity." }
-        };
-    }
-    rsx! {
-        div { class: "buttons",
-            Button {
-                label: "Manage accounts",
-                look: if primary { Look::Primary } else { Look::Bare },
-                onclick: move |()| {
-                    if let Err(error) = App::Accounts.open() {
-                        shared.problem.set(Some(format!("Can't open Connectivity: {error}")));
-                    }
-                },
-            }
-        }
     }
 }
 
@@ -523,6 +370,7 @@ fn Actions() -> Element {
         Button {
             label: "Settings",
             icon: Icon::Settings,
+            current: (shared.page)() == Page::Settings,
             onclick: move |()| shared.go(Page::Settings),
         }
     }
@@ -562,30 +410,30 @@ fn Side() -> Element {
     let accounts = shared.accounts.read().clone();
     let calendars = shared.calendars.read().found.clone();
     let folded = shared.settings.read().folded.clone();
-    if accounts.is_empty() {
-        return rsx! {
-            ManageAccounts {}
-        };
-    }
+    let names: Vec<&str> = accounts.iter().map(|account| &*account.name).collect();
+    let marks = letters(&names);
     rsx! {
         ul {
             SideEntry {
                 label: "Calendar",
+                icon: Icon::Calendar,
                 current: page == Page::Calendar,
                 onclick: move |()| shared.go(Page::Calendar),
             }
             SideEntry {
                 label: "Invitations",
+                icon: Icon::Mail,
                 current: page == Page::Invitations,
                 count: Some((shared.waiting)()).filter(|waiting| *waiting > 0),
                 onclick: move |()| shared.go(Page::Invitations),
             }
         }
-        h2 { "Accounts" }
-        for account in accounts {
+        AccountsHeading { problem: shared.problem }
+        for (account , mark) in accounts.into_iter().zip(marks) {
             SideAccount {
                 key: "{account.id}",
                 name: account.name.clone(),
+                mark,
                 service: words::service(&account),
                 open: !folded.contains(&account.id.0),
                 ontoggle: {
@@ -593,12 +441,38 @@ fn Side() -> Element {
                     move |()| fold(shared, &id)
                 },
                 badge: (account.state != State::Active).then(|| "Stopped".to_owned()),
+                if has_none(shared, &account) {
+                    div { class: "calendar none",
+                        span { class: "quiet", "No calendar yet" }
+                        Button {
+                            label: "New calendar",
+                            about: "in {account.name}",
+                            onclick: {
+                                let account = account.clone();
+                                move |()| shared.ask(Question::NewCalendar(Some(account.clone())))
+                            },
+                        }
+                    }
+                }
                 for (_ , calendar) in calendars.iter().filter(|(of, _)| of.id == account.id).cloned() {
                     CalendarCheck { key: "{calendar.id.0}", account: account.id.clone(), calendar }
                 }
             }
         }
+        OpenConnectivity { problem: shared.problem }
     }
+}
+
+/// Whether an account answered, and has no calendar at all.
+fn has_none(shared: Shared, account: &AccountInfo) -> bool {
+    let calendars = shared.calendars.read();
+    let has_one = calendars.found.iter().any(|(of, _)| of.id == account.id);
+    let failed = calendars
+        .failed
+        .iter()
+        .any(|(name, _)| *name == account.title());
+    // One that isn't in combined views wasn't asked.
+    (shared.asked)() && account.in_combined && !has_one && !failed
 }
 
 /// A calendar at the side, with its color.

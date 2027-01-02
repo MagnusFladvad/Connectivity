@@ -280,6 +280,13 @@ async fn only_accounts_changes_accounts() {
     assert_eq!(drive_app.sign_out(&id).await, Err(Failure::NotAllowed));
     assert_eq!(drive_app.resume(&id).await, Err(Failure::NotAllowed));
     assert_eq!(drive_app.set_name(&id, "x").await, Err(Failure::NotAllowed));
+    // The choice that is in every app's settings.
+    assert_eq!(drive_app.set_notify(&id, false).await, Ok(()));
+    let accounts = setup.as_app(App::Accounts);
+    let taken = accounts.set_access(&id, App::Drive, false).await;
+    assert_eq!(taken, Ok(()));
+    let refused = drive_app.set_notify(&id, true).await;
+    assert_eq!(refused, Err(Failure::NotAllowed));
     assert!(drive_app.begin_sign_in(Service::Proton).await.is_err());
     let typed = Typed("x".to_owned());
     let refused = drive_app

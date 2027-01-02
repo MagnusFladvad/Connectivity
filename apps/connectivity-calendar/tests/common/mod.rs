@@ -5,24 +5,24 @@
 // Each test program uses its own part of this.
 #![allow(dead_code)]
 
+use std::os::unix::fs::PermissionsExt;
 use std::panic::{AssertUnwindSafe, resume_unwind};
-use std::path::PathBuf;
-use std::process::Stdio;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
 use accounts_client::{AccountInfo, App};
 use app_mcp::Tools;
-use app_testkit::Site;
+pub use app_testkit::soon;
+use app_testkit::{Alone, Page, Site};
 use connectivity_calendar::mcp::CalendarTools;
 use connectivity_calendar::{
-    Calendar, CalendarId, CalendarService, Event, Hub, Kind, Moment, Settings, Shown, Tz,
-    UsualChange, written_calendar,
+    Backend, Calendar, CalendarId, CalendarService, Event, Hub, Kind, Moment, Settings, Shown, Tz,
+    UsualChange, ui, words, written_calendar,
 };
 use futures_util::FutureExt;
 use proton_testkit::{TestAccount, test_calendar, with_second_calendar};
 use serde_json::{Value, json};
-use tokio::io::AsyncWriteExt;
+use tokio::process::Command;
 
 /// Where the tests are, wherever the computer is.
 pub const ZONE: Tz = Tz::Europe__Oslo;
@@ -30,6 +30,65 @@ pub const ZONE: Tz = Tz::Europe__Oslo;
 /// A calendar for everyone, from its maker.
 pub const LINK: &str = "https://calendar.google.com/calendar/ical/\
     en.norwegian%23holiday%40group.v.calendar.google.com/public/basic.ics";
+
+/// The window, in a second run of this program.
+pub const WINDOW: Alone = Alone {
+    test: "common::be_the_window",
+};
+
+/// Not a test: [`WINDOW`] runs it.
+#[tokio::test]
+async fn be_the_window() {
+    WINDOW.run(|| ui::program(Backend::default())).await;
+}
+
+/// The window's environment. Downloads go to a folder of the test, and nothing
+/// opens on the user's desktop.
+pub struct Window {
+    pub home: PathBuf,
+}
+
+impl Window {
+    pub fn new(home: &Path) -> Self {
+        let config = home.join("config");
+        std::fs::create_dir_all(&config).expect("makes");
+        let downloads = home.join("Downloads");
+        let set = format!("XDG_DOWNLOAD_DIR=\"{}\"\n", downloads.display());
+        std::fs::write(config.join("user-dirs.dirs"), set).expect("writes");
+        // Programs that only note what they were asked to open.
+        for name in ["xdg-open", "connectivity"] {
+            let note = home.join(format!("{name}.asked"));
+            let script = format!("#!/bin/sh\necho \"asked: $1\" >'{}'\n", note.display());
+            let program = home.join(name);
+            std::fs::write(&program, script).expect("writes");
+            let mode = std::fs::Permissions::from_mode(0o755);
+            std::fs::set_permissions(program, mode).expect("may run");
+        }
+        Self {
+            home: home.to_owned(),
+        }
+    }
+
+    pub fn command(&self) -> Command {
+        let path = std::env::var("PATH").expect("a path");
+        let mut command = WINDOW.command(&self.home);
+        command
+            .env("PATH", format!("{}:{path}", self.home.display()))
+            .env("XDG_CONFIG_HOME", self.home.join("config"))
+            .env("XDG_DATA_HOME", self.home.join("data"));
+        command
+    }
+
+    /// What a program was asked to open, once it was.
+    pub async fn asked(&self, name: &str) -> String {
+        let note = self.home.join(format!("{name}.asked"));
+        let read = || std::fs::read_to_string(&note).unwrap_or_default();
+        soon("the program is asked", async || read().ends_with('\n')).await;
+        let asked = read();
+        let asked = asked.trim().strip_prefix("asked:").expect("a note");
+        asked.trim().to_owned()
+    }
+}
 
 /// The test's own places: one at Proton, one on this computer.
 pub struct Live {
@@ -126,8 +185,6 @@ async fn opened(account: &TestAccount) -> (Arc<Hub>, Arc<dyn CalendarService>, t
     let hub = local.path().join("hub");
     for folder in [
         hub.clone(),
-        local.path().join("data/connectivity/calendar"),
-        local.path().join("web/connectivity/calendar"),
         local.path().join("window/data/connectivity/calendar"),
     ] {
         settings.write(&folder).expect("the settings are stored");
@@ -246,52 +303,39 @@ impl Live {
         }
     }
 
-    /// Runs the program as in a terminal.
-    pub async fn output(&self, words: &[&str]) -> std::process::Output {
-        let mut program = tokio::process::Command::new(env!("CARGO_BIN_EXE_connectivity-calendar"))
-            .args(words)
-            .current_dir(self.local.path())
-            .env("XDG_DATA_HOME", self.local.path().join("data"))
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .expect("starts");
-        let mut input = program.stdin.take().expect("is open");
-        let _ = input.shutdown().await;
-        drop(input);
-        program.wait_with_output().await.expect("ends")
-    }
-
-    /// What a command that works prints.
-    pub async fn says(&self, words: &[&str]) -> String {
-        let output = self.output(words).await;
-        let errors = String::from_utf8_lossy(&output.stderr);
-        assert!(output.status.success(), "{}: {errors}", words[0]);
-        String::from_utf8(output.stdout).expect("text")
-    }
-
-    /// What a command answers a script.
-    pub async fn json(&self, words: &[&str]) -> Value {
-        let text = self.says(&[&["--json"], words].concat()).await;
-        serde_json::from_str(&text).expect("JSON")
-    }
-
-    /// Why a command doesn't work.
-    pub async fn refuses(&self, words: &[&str]) -> String {
-        let output = self.output(words).await;
-        assert!(!output.status.success(), "{} worked", words[0]);
-        String::from_utf8(output.stderr).expect("text")
-    }
-
-    /// The web page's program.
+    /// The app's window, in a process of its own.
     pub async fn site(&self) -> Site {
-        Site::start(
-            tokio::process::Command::new(env!("CARGO_BIN_EXE_connectivity-calendar"))
-                .args(["web", "--address", "127.0.0.1:0"])
-                .env("XDG_DATA_HOME", self.local.path().join("web")),
-        )
-        .await
+        Site::start(&mut self.window().command()).await
+    }
+
+    /// The places of that window.
+    pub fn window(&self) -> Window {
+        Window::new(&self.local.path().join("window"))
+    }
+
+    /// What a button in the settings that adds something to the account says.
+    pub fn more(&self, label: &str) -> String {
+        format!("{label} in {}", self.account.title())
+    }
+
+    /// Unfolds a calendar in the settings, by its name.
+    pub async fn unfold(&self, page: &Page, name: &str) {
+        let all = self.calendars().await;
+        let one = all.iter().find(|one| one.name == name).expect("is there");
+        let button = format!("{name} {}", words::about(one));
+        page.click("button", &button).await;
+    }
+
+    /// An assistant of this test.
+    pub fn tools(&self) -> CalendarTools {
+        CalendarTools::new(Arc::clone(&self.hub))
+    }
+
+    /// An assistant in another program, which knows nothing of this one.
+    pub async fn other_tools(&self) -> CalendarTools {
+        let account = TestAccount::alone(App::Calendar).await;
+        let hub = Hub::new(account.accounts.clone(), self.local.path().join("hub"));
+        CalendarTools::new(Arc::new(hub))
     }
 
     /// Writes a file on this computer.
@@ -324,23 +368,12 @@ pub async fn does(tools: &CalendarTools, tool: &str, arguments: Value) -> Value 
     answer.unwrap_or_else(|problem| panic!("{tool}: {problem}"))
 }
 
-/// Waits for something that happens a little later.
-pub async fn soon(what: &str, is_so: impl AsyncFn() -> bool) {
-    for _ in 0..15 {
-        if is_so().await {
-            return;
-        }
-        tokio::time::sleep(Duration::from_secs(2)).await;
-    }
-    panic!("not in time: {what}");
-}
-
 /// A word that nothing else in the account has.
 pub fn new_word() -> String {
     format!("w{:08x}", rand::random::<u32>())
 }
 
-/// The titles and starts in a listing of a tool or command.
+/// The titles and starts in a listing of a tool.
 pub fn listed(answer: &Value) -> Vec<(&str, &str)> {
     let events = answer["events"].as_array().expect("events").iter();
     let text = |value: &'static str, one| -> &str {

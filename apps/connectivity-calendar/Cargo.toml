@@ -1,6 +1,6 @@
 [package]
 name = "connectivity-calendar"
-description = "Your calendars in every account: the window, the web version, the command line and the MCP server"
+description = "Your calendars in every account: the window and the MCP server"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,13 +12,12 @@ publish.workspace = true
 [dependencies]
 account-guard.workspace = true
 accounts-client.workspace = true
+app-core.workspace = true
 app-mcp.workspace = true
 app-ui.workspace = true
 async-trait.workspace = true
-axum.workspace = true
 calendar-data.workspace = true
 chrono.workspace = true
-clap.workspace = true
 dioxus = { workspace = true, features = ["document"] }
 dirs.workspace = true
 futures-util.workspace = true
@@ -26,13 +25,11 @@ iana-time-zone.workspace = true
 proton-api.workspace = true
 proton-auth.workspace = true
 proton-calendar.workspace = true
-rpassword.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
-tracing-subscriber.workspace = true
 
 [dev-dependencies]
 app-testkit.workspace = true

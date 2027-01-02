@@ -1,10 +1,8 @@
 //! Calendar: the calendars of every account in one place.
 
 mod acts;
-mod backend;
 pub mod described;
 mod draft;
-pub mod files;
 mod hub;
 pub mod input;
 pub mod mcp;
@@ -21,7 +19,8 @@ pub mod ui;
 pub mod words;
 
 pub use acts::{is_repeating, read_calendar_file};
-pub use backend::Backend;
+/// The app behind its window.
+pub type Backend = app_core::Backend<Hub>;
 pub use calendar_data::{Alert, Answer, By, Event, Moment, Person, Role, Scope, Told, Tz};
 pub use draft::{Draft, Ending, Monthly, Repeats, Rhythm};
 pub use hub::{Hub, Sent, Shown, Together};
@@ -43,3 +42,10 @@ pub const ENTRY: app_ui::package::Entry = app_ui::package::Entry {
     keywords: "events;appointments;schedule;calendar;",
     icon: include_str!("icon.svg"),
 };
+
+/// The app's folder for what it stores. Nothing from the calendars is ever in
+/// it.
+#[must_use]
+pub fn data_folder() -> std::path::PathBuf {
+    app_core::files::data_folder("calendar")
+}
