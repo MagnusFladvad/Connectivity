@@ -16,6 +16,7 @@ publish = false
 proton-rpgp = "0.9.0"
 proton-srp = "0.8.4"
 
+aes = { version = "0.9", features = ["zeroize"] }
 aes-gcm = "0.11"
 # Cleans the HTML of mails.
 ammonia = "4"
@@ -23,6 +24,7 @@ async-trait = "0.1"
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio", "multipart", "ws", "form"] }
 base64 = "0.23"
 bytes = "1"
+cbc = { version = "0.2", features = ["zeroize"] }
 chromiumoxide = "0.9.1"
 chrono = { version = "0.4.42", default-features = false, features = ["clock", "serde", "std"] }
 chrono-tz = "0.10.4"
@@ -40,6 +42,8 @@ gtk = "0.18"
 iana-time-zone = "0.1.65"
 hex = "0.4.3"
 hmac = "0.13"
+# Firefox packs its session file with it.
+lz4_flex = "0.11.7"
 # Newer ones need a newer Rust than ours.
 mail-builder = { version = "0.4", default-features = false }
 mail-parser = { version = "0.11", features = ["full_encoding"] }
@@ -47,7 +51,10 @@ nix = { version = "0.32", default-features = false, features = ["user", "socket"
 # Shows an opened file to other programs, and tells which have it open. Rust only: it needs the system's `fusermount3`, no C library.
 fuser = "0.23"
 oo7 = { version = "0.7.3", default-features = false, features = ["tokio", "native_crypto"] }
+pbkdf2 = { version = "0.13", default-features = false, features = ["hmac"] }
 rand = "0.10"
+# Reads the cookie databases of the browsers on this computer.
+rusqlite = { version = "0.44", features = ["bundled"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "rustls-tls", "http2", "stream"] }
 # How often events repeat (RFC 5545).
 rrule = "0.14.0"
@@ -75,8 +82,10 @@ app-core = { path = "crates/app-core" }
 app-mcp = { path = "crates/app-mcp" }
 app-testkit = { path = "crates/app-testkit" }
 app-ui = { path = "crates/app-ui" }
+browser-login = { path = "crates/browser-login" }
 calendar-data = { path = "crates/calendar-data" }
 connectivity = { path = "apps/connectivity" }
+icloud-auth = { path = "crates/icloud-auth" }
 proton-api = { path = "crates/proton-api" }
 proton-auth = { path = "crates/proton-auth" }
 proton-calendar = { path = "crates/proton-calendar" }

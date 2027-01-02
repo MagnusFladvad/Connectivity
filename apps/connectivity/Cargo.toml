@@ -12,25 +12,25 @@ publish.workspace = true
 [dependencies]
 account-guard.workspace = true
 accounts-client.workspace = true
+app-core.workspace = true
 app-mcp.workspace = true
 app-ui.workspace = true
 async-trait.workspace = true
-axum.workspace = true
-clap.workspace = true
+browser-login.workspace = true
 dioxus.workspace = true
+icloud-auth.workspace = true
 nix.workspace = true
 oo7.workspace = true
 proton-api.workspace = true
 proton-auth.workspace = true
 rand.workspace = true
-rpassword.workspace = true
 serde.workspace = true
 serde_json = { workspace = true, features = ["preserve_order"] }
 thiserror.workspace = true
 tokio = { workspace = true, features = ["signal"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
-zeroize.workspace = true
+zeroize = { workspace = true, features = ["serde"] }
 
 [dev-dependencies]
 app-testkit.workspace = true

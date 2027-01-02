@@ -3,6 +3,7 @@
 //! the user, who has to look at the account in the browser first.
 
 use accounts_client::{AccountId, AccountInfo, Accounts, App};
+use app_mcp::arguments::{self, required};
 use app_mcp::{Kind, Tool, Tools};
 use async_trait::async_trait;
 use serde_json::{Value, json};
@@ -13,31 +14,21 @@ use crate::words;
 pub struct AccountTools;
 
 fn account_argument() -> Value {
-    json!({ "type": "string", "description": "The account's id from list_accounts" })
+    arguments::text("The account's id from list_accounts")
 }
 
 fn app_argument() -> Value {
     json!({ "type": "string", "enum": App::USERS })
 }
 
+/// What every app says about an account, and what only Connectivity knows.
 fn described(account: &AccountInfo) -> Value {
-    json!({
-        "id": account.id,
-        "service": account.service.name(),
-        "name": account.name,
-        "address": account.email,
-        "state": words::state(account.service, account.state),
-        "usable": account.state == account_guard::State::Active,
-        "apps": account.apps,
-        "in_combined_views": account.in_combined,
-        "used_bytes": account.profile.used_space,
-        "all_bytes": account.profile.max_space,
-    })
-}
-
-/// A required argument. The server has checked that it's there.
-fn argument<T: serde::de::DeserializeOwned>(arguments: &Value, name: &str) -> Result<T, String> {
-    serde_json::from_value(arguments[name].clone()).map_err(|error| format!("{name}: {error}"))
+    let mut described = app_core::described::account(account);
+    described["state"] = json!(words::state(account.service, account.state));
+    described["apps"] = json!(account.apps);
+    described["used_bytes"] = json!(account.profile.used_space);
+    described["all_bytes"] = json!(account.profile.max_space);
+    described
 }
 
 #[async_trait]
@@ -51,9 +42,7 @@ impl Tools for AccountTools {
     }
 
     fn instructions(&self) -> &'static str {
-        "The accounts the user signed in to for the Connectivity apps. An account that is not \
-         usable is paused to protect it, or needs a new sign-in: tell the user, who resumes it or \
-         signs in in Connectivity. Never try to work around a pause."
+        app_mcp::instructions!("The accounts the user signed in to for the Connectivity apps.")
     }
 
     fn list(&self) -> Vec<Tool> {
@@ -121,7 +110,7 @@ async fn run(tool: &str, arguments: &Value) -> Result<Value, String> {
         let listed: Vec<Value> = listed.iter().map(described).collect();
         return Ok(json!({ "accounts": listed }));
     }
-    let account: AccountId = argument(arguments, "account")?;
+    let account: AccountId = required(arguments, "account")?;
     let done = match tool {
         "get_account_history" => {
             let events = accounts
@@ -141,17 +130,17 @@ async fn run(tool: &str, arguments: &Value) -> Result<Value, String> {
             return Ok(json!({ "history": lines }));
         }
         "rename_account" => {
-            let name: String = argument(arguments, "name")?;
+            let name: String = required(arguments, "name")?;
             accounts.set_name(&account, &name).await
         }
         "set_app_access" => {
-            let app = argument(arguments, "app")?;
-            let allowed = argument(arguments, "allowed")?;
+            let app = required(arguments, "app")?;
+            let allowed = required(arguments, "allowed")?;
             accounts.set_access(&account, app, allowed).await
         }
         "set_combined_views" => {
             accounts
-                .set_combined(&account, argument(arguments, "shown")?)
+                .set_combined(&account, required(arguments, "shown")?)
                 .await
         }
         "pause_account" => accounts.pause(&account).await,

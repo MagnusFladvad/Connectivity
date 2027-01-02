@@ -1,4 +1,5 @@
-//! The window, which is also the web page (docs/sketches, connectivity-1 to -3 and -7).
+//! The window (docs/sketches, connectivity-1 to -7). What every window does is in
+//! [`app_ui::window`].
 
 #![allow(
     unused_qualifications,
@@ -7,31 +8,34 @@
 
 mod account;
 mod home;
+mod import;
 mod password;
 mod questions;
 mod settings;
 mod sign_in;
 
+use std::ops::{Deref, DerefMut};
+
 use account_guard::State;
 use accounts_client::{AccountId, AccountInfo, Accounts, App, Failure, Service, Way};
+use app_core::Behind;
 use app_ui::Program;
-use app_ui::parts::{
-    Announcement, Button, Card, Frame, Icon, Look, Menu, MenuEntry, Search, SideEntry, Weight,
-};
+use app_ui::parts::{Button, Frame, Icon, Look, Search, SideEntry, Status, StatusMark, letters};
+use app_ui::window::{AccountsHeading, Shows, WentWrong, Window, signal};
 use dioxus::prelude::*;
 
-use crate::claude;
+use crate::{Backend, Desk, claude, words};
 
 use self::account::AccountPage;
 use self::home::Home;
 use self::questions::{Question, Questions};
 use self::settings::SettingsPage;
-use self::sign_in::SignIn;
+use self::sign_in::{AddAccount, SignIn};
 
-/// The app, for a window or a browser.
+/// The app's window.
 #[must_use]
-pub fn program() -> Program {
-    Program::new("Connectivity", crate::APP_ID, Root).in_the_look_before()
+pub fn program(backend: Backend) -> Program {
+    Program::new("Connectivity", crate::APP_ID, Root).with(backend)
 }
 
 /// What the page shows.
@@ -41,6 +45,8 @@ enum Page {
     Home,
     /// One account.
     Account(AccountId),
+    /// Choosing the service of a new account.
+    Add,
     /// Signing in to an account, at a service and in one way; to one that is
     /// there already, if named.
     SignIn(Option<AccountId>, Service, Way),
@@ -50,7 +56,7 @@ enum Page {
 
 impl Page {
     /// Adding an account at a service.
-    fn add(service: Service) -> Self {
+    fn at(service: Service) -> Self {
         Self::SignIn(None, service, service.ways()[0])
     }
 
@@ -61,56 +67,79 @@ impl Page {
     }
 }
 
+/// What Connectivity's window shows.
+struct Accounting;
+
+impl Shows for Accounting {
+    type Hub = Desk;
+    type Page = Page;
+    type Question = Question;
+
+    fn is_passing(page: &Page) -> bool {
+        matches!(page, Page::Add | Page::SignIn(..))
+    }
+}
+
 /// What every part of the window shares.
 #[derive(Clone, Copy)]
 struct Shared {
-    /// The connection, once there is one.
-    client: Signal<Option<Accounts>>,
-    /// The accounts, kept current.
-    accounts: Signal<Vec<AccountInfo>>,
-    page: Signal<Page>,
-    question: Signal<Option<Question>>,
-    /// What went wrong last.
-    problem: Signal<Option<String>>,
-    /// What went well last, for screen readers.
-    said: Signal<String>,
+    window: Window<Accounting>,
+    /// What the user looks for on the start page.
+    wanted: Signal<String>,
     /// Whether the Claude app may use the apps.
     claude: Signal<claude::State>,
 }
 
+impl Deref for Shared {
+    type Target = Window<Accounting>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.window
+    }
+}
+
+impl DerefMut for Shared {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.window
+    }
+}
+
 impl Shared {
+    fn new() -> Self {
+        Self {
+            window: Window::new(Page::Home),
+            wanted: signal(String::new()),
+            claude: signal(claude::state()),
+        }
+    }
+
     fn use_it() -> Self {
         use_context()
     }
 
-    /// Does something with the accounts, and shows what went wrong.
-    fn act<F>(mut self, done: &str, action: impl FnOnce(Accounts) -> F + 'static)
+    /// The way to the service, once there is one.
+    fn client(self) -> Option<Accounts> {
+        let hub = self.hub.peek().clone();
+        hub.map(|hub| hub.accounts_client().clone())
+    }
+
+    /// Does something with the accounts, and shows how it went.
+    fn act<F>(self, done: &str, action: impl FnOnce(Accounts) -> F + 'static)
     where
         F: Future<Output = Result<(), Failure>> + 'static,
     {
-        let Some(client) = self.client.peek().clone() else {
-            return;
-        };
-        self.problem.set(None);
-        self.said.set(String::new());
-        let done = done.to_owned();
-        // Not tied to the dialog that asked, which closes at once.
-        dioxus::core::spawn_forever(async move {
-            match action(client).await {
-                Ok(()) => self.said.set(done),
-                Err(failure) => self.problem.set(Some(failure.to_string())),
-            }
+        self.window.act(done, |desk| {
+            let action = action(desk.accounts_client().clone());
+            async move { Ok(action.await?) }
         });
     }
 
     /// Shows how something on this computer went.
-    fn done(mut self, text: &str, result: std::io::Result<()>) {
+    fn done(self, text: &str, result: std::io::Result<()>) {
+        self.hush();
         match result {
-            Ok(()) => {
-                self.problem.set(None);
-                self.said.set(text.to_owned());
-            }
-            Err(error) => self.problem.set(Some(error.to_string())),
+            Ok(()) => self.say(text),
+            Err(error) => self.fail(error.to_string()),
         }
     }
 
@@ -118,155 +147,84 @@ impl Shared {
         self.accounts.read().iter().find(|a| &a.id == id).cloned()
     }
 
+    /// An account's letter, decided among all of them.
+    fn letters(self, id: &AccountId) -> String {
+        let accounts = self.accounts.read();
+        let names: Vec<&str> = accounts.iter().map(|one| one.name.as_str()).collect();
+        let at = accounts.iter().position(|one| &one.id == id);
+        at.map(|at| letters(&names).swap_remove(at))
+            .unwrap_or_default()
+    }
+
+    /// Shows another page, and forgets what was looked for.
     fn go(mut self, page: Page) {
-        self.page.set(page);
-        self.problem.set(None);
+        self.wanted.set(String::new());
+        self.window.go(page);
     }
 
     /// Opens an app's window.
-    fn open(mut self, app: App) {
-        self.problem.set(None);
+    fn open(self, app: App) {
+        self.hush();
         if let Err(error) = app.open() {
-            let text = format!("Can't open {}: {error}", app.name());
-            self.problem.set(Some(text));
+            self.fail(format!("Can't open {}: {error}", app.name()));
         }
-    }
-
-    fn ask(mut self, question: Question) {
-        self.question.set(Some(question));
-    }
-}
-
-/// Keeps the list current for as long as the window is open. If the service
-/// ends, it's started again.
-async fn follow(mut shared: Shared) {
-    loop {
-        let failure = match watch(&mut shared).await {
-            Ok(never) => match never {},
-            Err(failure) => failure,
-        };
-        shared.problem.set(Some(failure.to_string()));
-        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
-    }
-}
-
-async fn watch(shared: &mut Shared) -> Result<std::convert::Infallible, Failure> {
-    let client = Accounts::connect(App::Accounts).await?;
-    let mut watcher = client.watch().await?;
-    shared.client.set(Some(client));
-    shared.problem.set(None);
-    loop {
-        let accounts = watcher.next().await?;
-        shared.accounts.set(accounts);
     }
 }
 
 #[component]
 fn Root() -> Element {
-    // They belong to the whole program, since `act` outlives any part of it.
-    let shared = use_context_provider(|| Shared {
-        client: Signal::new_in_scope(None, ScopeId::ROOT),
-        accounts: Signal::new_in_scope(Vec::new(), ScopeId::ROOT),
-        page: Signal::new_in_scope(Page::Home, ScopeId::ROOT),
-        question: Signal::new_in_scope(None, ScopeId::ROOT),
-        problem: Signal::new_in_scope(None, ScopeId::ROOT),
-        said: Signal::new_in_scope(String::new(), ScopeId::ROOT),
-        claude: Signal::new_in_scope(claude::state(), ScopeId::ROOT),
-    });
-    use_future(move || follow(shared));
-    let mut wanted = use_signal(String::new);
+    let mut shared = use_context_provider(Shared::new);
+    shared.window.use_it(&use_context::<Backend>());
     let page = (shared.page)();
-    let accounts = (shared.accounts)();
-    let mut services: Vec<Service> = accounts.iter().map(|a| a.service).collect();
-    services.sort_by_key(|service| service.name());
-    services.dedup();
-
-    let actions = rsx! {
-        Button {
-            label: "Add account",
-            look: Look::Primary,
-            icon: Icon::Add,
-            onclick: move |()| shared.go(Page::add(Service::ALL[0])),
-        }
-        Button {
-            label: "Refresh",
-            look: Look::Bare,
-            icon: Icon::Refresh,
-            icon_only: true,
-            onclick: move |()| refresh(shared),
-        }
-        if !services.is_empty() {
-            Menu { label: "Open in browser",
-                for service in services {
-                    MenuEntry { key: "{service:?}", label: service.name(), href: service.website() }
-                }
-            }
-        }
-        Button {
-            label: "Settings",
-            icon: Icon::Settings,
-            onclick: move |()| shared.go(Page::Settings),
-        }
-    };
-    let side = rsx! {
-        ul {
-            SideEntry {
-                label: "Home",
-                current: page == Page::Home,
-                onclick: move |()| shared.go(Page::Home),
-            }
-        }
-        if !accounts.is_empty() {
-            h2 { "Accounts" }
-            ul {
-                for account in accounts.iter().cloned() {
-                    SideEntry {
-                        key: "{account.id}",
-                        label: account.name.clone(),
-                        service: about(&account),
-                        icon: if account.state == State::Active { Icon::Person } else { Icon::Warning },
-                        current: page == Page::Account(account.id.clone()),
-                        onclick: move |()| shared.go(Page::Account(account.id.clone())),
-                    }
-                }
-            }
-        }
-    };
     let question = (shared.question)().map(|question| rsx! { Questions { question } });
+    let adding = page == Page::Add || matches!(page, Page::SignIn(None, ..));
     rsx! {
+        style { {include_str!("connectivity.css")} }
         Frame {
             title: "Connectivity",
-            place: "{shared.page:?}",
+            icon: Icon::Grid,
+            place: "{page:?}",
             search: rsx! {
                 Search {
                     label: "Search apps and accounts",
-                    value: wanted(),
+                    value: (shared.wanted)(),
                     oninput: move |text| {
-                        wanted.set(text);
                         shared.go(Page::Home);
+                        shared.wanted.set(text);
                     },
                 }
             },
-            actions,
-            side,
-            dialog: question,
-            Announcement { text: (shared.said)() }
-            if let Some(problem) = (shared.problem)() {
-                div { class: "page", role: "alert",
-                    Card { title: "That did not work", weight: Weight::Danger,
-                        p { "{problem}" }
-                    }
+            actions: rsx! {
+                Button {
+                    label: "Add account",
+                    look: Look::Primary,
+                    icon: Icon::Add,
+                    current: adding,
+                    onclick: move |()| shared.go(Page::Add),
                 }
-            }
+                Button {
+                    label: "Settings",
+                    icon: Icon::Settings,
+                    current: page == Page::Settings,
+                    onclick: move |()| shared.go(Page::Settings),
+                }
+            },
+            side: rsx! { Side {} },
+            dialog: question,
+            said: (shared.said)(),
+            WentWrong { problem: shared.problem }
             match page {
                 Page::Home => rsx! {
-                    Home { wanted: wanted() }
+                    Home {}
                 },
                 Page::Account(id) => rsx! {
                     AccountPage { key: "{id}", id }
                 },
                 Page::Settings => rsx! {
                     SettingsPage {}
+                },
+                Page::Add => rsx! {
+                    AddAccount {}
                 },
                 Page::SignIn(again, service, way) => rsx! {
                     SignIn { key: "{again:?} {service:?} {way:?}", again, service, way }
@@ -276,18 +234,63 @@ fn Root() -> Element {
     }
 }
 
-/// What goes under an account's name at the side.
-fn about(account: &AccountInfo) -> String {
-    let about = account.subtitle();
-    if account.state == State::Active {
-        about
-    } else {
-        format!("{about}. Stopped")
+/// The entries at the side.
+#[component]
+fn Side() -> Element {
+    let shared = Shared::use_it();
+    let page = (shared.page)();
+    rsx! {
+        ul {
+            SideEntry {
+                label: "Home",
+                icon: Icon::Home,
+                current: page == Page::Home,
+                onclick: move |()| shared.go(Page::Home),
+            }
+        }
+        AccountsHeading { problem: shared.problem, onadd: move |()| shared.go(Page::Add) }
+        ul {
+            for account in (shared.accounts)() {
+                SideEntry {
+                    key: "{account.id}",
+                    label: account.name.clone(),
+                    mark: shared.letters(&account.id),
+                    service: account.subtitle(),
+                    end: (account.state != State::Active).then(|| rsx! { Standing { account: account.clone() } }),
+                    current: page == Page::Account(account.id.clone()),
+                    onclick: move |()| shared.go(Page::Account(account.id.clone())),
+                }
+            }
+        }
+    }
+}
+
+/// How an account stands, as its mark and word.
+#[component]
+fn Standing(
+    account: AccountInfo,
+    /// Also says since when.
+    #[props(default)]
+    whole: bool,
+) -> Element {
+    let (status, words) = match account.state {
+        State::Paused { since, .. } if whole => (
+            Status::Paused,
+            format!("Paused since {}", words::time(since)),
+        ),
+        State::Paused { .. } => (Status::Paused, "Paused".to_owned()),
+        State::SignIn => (Status::Failed, "Sign in again".to_owned()),
+        State::Active if account.waiting_until.is_some() => (Status::Waiting, "Waiting".to_owned()),
+        State::Active => (Status::Here, "Signed in".to_owned()),
+    };
+    rsx! {
+        StatusMark { status, words }
     }
 }
 
 /// Reads the profiles of the accounts that may be used again.
-fn refresh(shared: Shared) {
+fn refresh(shared: &Shared) {
+    let shared = *shared;
     let ids: Vec<AccountId> = shared
         .accounts
         .peek()

@@ -72,7 +72,7 @@ impl Registry {
     /// Writes the list.
     pub fn save(&self, folder: &Path) -> io::Result<()> {
         let bytes = serde_json::to_vec_pretty(self).map_err(io::Error::other)?;
-        files::write_private(&Self::path(folder), &bytes)
+        app_core::files::write_private(&Self::path(folder), &bytes)
     }
 
     /// An account.

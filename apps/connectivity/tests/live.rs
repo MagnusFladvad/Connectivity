@@ -5,9 +5,19 @@ use std::time::Duration;
 
 use account_guard::{Reason, Refusal, State};
 use accounts_client::{AccountInfo, App, Failure, Service, SignInState};
-use app_testkit::{Page, Scheme, Site};
+use app_testkit::{Alone, Page, Scheme, Site};
+use connectivity::{Backend, ui};
 use proton_testkit::TestAccount;
-use tokio::process::Command;
+
+const WINDOW: Alone = Alone {
+    test: "be_the_window",
+};
+
+/// Not a test: another runs it, in an environment of its own.
+#[tokio::test]
+async fn be_the_window() {
+    WINDOW.run(|| ui::program(Backend::default())).await;
+}
 
 #[tokio::test]
 #[ignore = "calls Proton, on the test account"]
@@ -122,41 +132,21 @@ async fn a_sign_in_waits_for_approval_and_can_be_given_up() {
 
 #[tokio::test]
 #[ignore = "calls Proton, on the test account"]
-async fn the_terminal_pauses_checks_and_resumes() {
-    let account = TestAccount::find(App::Accounts).await;
-    let id = account.info.id.0.clone();
-    let run = async |command: &str| {
-        let output = Command::new(env!("CARGO_BIN_EXE_connectivity"))
-            .args([command, &id])
-            .output()
-            .await
-            .expect("runs");
-        assert!(output.status.success(), "{command} failed");
-        String::from_utf8(output.stdout).expect("text")
-    };
-    run("pause").await;
-    let resumed = run("resume").await;
-    assert!(resumed.contains("works again"));
-    let history = run("history").await;
-    let last = history.trim_end().lines().last().expect("a history");
-    assert!(last.contains("HTTP 200, code 1000"), "{last}");
-}
-
-#[tokio::test]
-#[ignore = "calls Proton, on the test account"]
 async fn the_page_pauses_checks_and_resumes() {
     let account = TestAccount::find(App::Accounts).await;
     let folder = tempfile::tempdir().expect("a folder");
     let site = Site::start(
-        Command::new(env!("CARGO_BIN_EXE_connectivity"))
-            .args(["web", "--address", "127.0.0.1:0"])
+        WINDOW
+            .command(folder.path())
             .env("XDG_DATA_HOME", folder.path()),
     )
     .await;
     let page = Page::open(site.link(), Scheme::Light).await;
+    page.see("heading", "Your accounts").await;
+    page.click("button", "Refresh").await;
+    page.read("The accounts are up to date.").await;
     page.click("button", &at_the_side(&account.info)).await;
     page.see("heading", &account.info.name).await;
-    page.click("button", "Refresh").await;
     page.click("button", "Pause").await;
     page.see("heading", "This account is paused").await;
     page.click("button", "Resume").await;
@@ -166,6 +156,8 @@ async fn the_page_pauses_checks_and_resumes() {
     page.gone("heading", "This account is paused").await;
     page.see("button", "Pause").await;
     assert!(!page.has("heading", "That did not work").await);
+    page.click("button", "Show history").await;
+    page.read("HTTP 200, code 1000").await;
 }
 
 /// What a screen reader calls the account at the side.

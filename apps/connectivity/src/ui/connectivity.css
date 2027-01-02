@@ -1,0 +1,33 @@
+/* What only Connectivity has: rows of apps and accounts, and the sign-in. Not
+   `.entry`: that is at the side. */
+.text { display: flex; flex-direction: column; align-items: flex-start; gap: .65rem; padding: .8rem 1.2rem 1rem; border-bottom: 1px solid var(--line); }
+.text.narrow { max-width: 40rem; border-bottom: 0; }
+.text .field, .text .logins { width: 100%; }
+.text .points { display: flex; flex-direction: column; gap: .3rem; padding-left: 1.1rem; list-style: disc; }
+.text .box { background: none; border: 0; border-radius: 0; box-shadow: inset 3px 0 0 var(--edge); padding: .1rem 0 .1rem .9rem; }
+.thing { display: flex; align-items: center; gap: .9rem; min-height: 3rem; padding: .2rem 1.2rem; border-bottom: 1px solid var(--line); }
+.thing:hover { background: var(--hover); }
+.thing .open { flex: 1; min-width: 0; align-self: stretch; padding: .25rem 0; border: 0; background: none; text-align: start; font-weight: 600; overflow-wrap: anywhere; }
+.thing small { display: block; font-weight: 400; font-size: .92rem; color: var(--quiet); }
+.thing .apps { flex: 0 1 13rem; }
+.thing .state { flex: 0 0 8.5rem; }
+.thing .do { flex: 0 0 5.5rem; display: flex; justify-content: flex-end; }
+.thing .sign { display: grid; place-items: center; flex: none; width: 2rem; height: 2rem; border-radius: 3px; background: var(--accent); color: var(--on-accent); }
+.thing.app-row { min-height: 3.6rem; }
+.thing.absent, .thing.absent:hover { background: none; color: var(--quiet); }
+.thing.absent .sign { background: var(--tint); color: var(--quiet); }
+.sub { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .6rem; }
+/* The buttons go under the name before it is cut into pieces. */
+.title .who { flex: 1 1 12rem; min-width: 0; }
+.storage { width: min(100%, 16rem); font-size: .9rem; color: var(--quiet); }
+.events li { padding: .5rem 0; border-bottom: 1px solid var(--line); }
+@container app (max-width: 46rem) { .thing .apps { display: none; } }
+@container app (max-width: 33rem) {
+  .thing { padding-inline: .9rem; }
+  .thing .state { flex: none; }
+  .thing .state.fine, .thing .way { display: none; }
+}
+/* The buttons come right after the name, also on a wide page. */
+.line > .order { display: flex; }
+/* "Paused since" and a time is longer than a narrow window with wide letters. */
+.title .who .status { flex: 0 1 auto; white-space: normal; }
