@@ -185,6 +185,33 @@ impl<S: Shows> Window<S> {
         self.said.set(text.into());
     }
 
+    /// Copies a text, and says `done` once it worked.
+    pub fn copy(self, text: &str, done: impl Into<String>) {
+        // The page may be refused the clipboard; the second way works without.
+        let script = format!(
+            "const text = {};
+            try {{ await navigator.clipboard.writeText(text); }} catch {{
+                const field = document.createElement('textarea');
+                field.value = text;
+                document.body.append(field);
+                field.select();
+                const copied = document.execCommand('copy');
+                field.remove();
+                if (!copied) {{ return false; }}
+            }}
+            return true;",
+            serde_json::json!(text)
+        );
+        let done = done.into();
+        dioxus::core::spawn_forever(async move {
+            if let Ok(serde_json::Value::Bool(true)) = document::eval(&script).await {
+                self.say(done);
+            } else {
+                self.fail("It can't be copied here.");
+            }
+        });
+    }
+
     /// Says that something went wrong.
     pub fn fail(mut self, problem: impl Into<String>) {
         self.problem.set(Some(problem.into()));

@@ -43,7 +43,7 @@ use futures_util::StreamExt;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, Command};
 
-pub use show::{Alone, show};
+pub use show::{Alone, show, window_opens};
 
 /// Whether something is there but can't be used now.
 fn is_off(node: &AxNode) -> bool {
