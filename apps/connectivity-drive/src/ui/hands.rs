@@ -248,11 +248,8 @@ pub(super) fn drag(mut shared: Shared, event: &DragEvent, here: &Here) {
         Vec::new()
     });
     let what = names(&items);
-    let hint = if files::hears_ctrl_outside() {
-        "Hold Ctrl to copy"
-    } else {
-        "To copy, hold Ctrl before you leave Drive"
-    };
+    // On Wayland no program hears the keyboard over another's window.
+    let hint = "To copy, hold Ctrl before you leave Drive";
     let given = places.clone();
     let Some(over) = files::drag(files::Dragged {
         places,

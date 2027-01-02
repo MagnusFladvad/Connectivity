@@ -95,6 +95,8 @@ What a second service needs as well, such as sending and pacing calls, moves out
 
 An app has a window and an MCP server, and nothing else. Both call the same functions. Connectivity is the app where users sign in, and the others get their accounts from it.
 
+**On Linux, the apps are for Wayland only.** No code, feature or test of ours is for X11, and the window is not tried any other way. The window framework (Dioxus) still links two libraries made for X11, which the apps never use on Wayland.
+
 **Only Connectivity handles logins and credentials.** It signs in, reads a browser's login, asks for a password and renews a session. Every other app gets from it what a call needs, and never asks for a login or a password, looks for one, or keeps one. A way of signing in is written once, for every app: the browser sign-in for iCloud too.
 
 **Still to remove:** today's apps also have a web page and a command line. Those go from each app as it moves onto the shared code, and from its page in these docs with it. The page tests still need the pages in a browser, so showing them there stays as a tool for tests, and isn't in the installed apps.

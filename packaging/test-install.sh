@@ -14,7 +14,7 @@ readme=$(dirname "$0")/../README.md
 mkdir /tmp/work
 pacman-key --init
 pacman-key --populate
-pacman -Syu --noconfirm --needed desktop-file-utils fish python sudo xorg-server-xvfb
+pacman -Syu --noconfirm --needed desktop-file-utils fish python sudo sway
 
 # The README's commands. No input, so a question fails.
 mapfile -t commands < <(sed -n '/^```bash$/,/^```$/{/^```/!p}' "$readme")
@@ -75,8 +75,12 @@ for app in "${apps[@]}"; do
   pacman -Qlq "$app" | grep -q "^/usr/share/licenses/$app/."
 
   # Its window stays open until the time is up (exit code 124).
-  code=0
-  HOME=/tmp/work timeout 20 xvfb-run -a dbus-run-session "$app" || code=$?
+  # On a Wayland desktop that nobody sees.
+  screen=$(mktemp -d)
+  echo "exec sh -c 'timeout 20 dbus-run-session $app; echo \$? >$screen/code; swaymsg exit'" >"$screen/config"
+  HOME=/tmp/work XDG_RUNTIME_DIR=$screen WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 \
+    WLR_RENDERER=pixman timeout 60 sway -c "$screen/config"
+  code=$(cat "$screen/code")
   [ $code -eq 124 ] || { echo "$app closed by itself ($code)."; exit 1; }
 
   # Its MCP server answers.

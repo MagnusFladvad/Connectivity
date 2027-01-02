@@ -2,9 +2,10 @@
 //! It runs on a screen that nobody sees, and the browser is a program that only
 //! notes what it was asked to open.
 
+use std::ffi::OsStr;
 use std::os::unix::fs::PermissionsExt;
-use std::process::Command;
 
+use app_testkit::on_wayland;
 use app_ui::Program;
 use app_ui::parts::LinkButton;
 use dioxus::prelude::*;
@@ -19,10 +20,10 @@ fn root() -> Element {
     }
 }
 
-/// Clicks on the link, the first thing in the window, until something opens.
-const CLICK: &str = "\"$0\" & window=$!; for _ in $(seq 100); do sleep 0.2; \
-    id=$(xdotool search --class '^org.example.window$' | tail -n 1); \
-    [ -n \"$id\" ] && xdotool mousemove --window \"$id\" 60 20 click 1; \
+/// Presses Tab and Enter, which is the link, the first thing in the window,
+/// until something opens.
+const PRESS: &str = "\"$1\" & window=$!; for _ in $(seq 100); do sleep 0.2; shown org.example.window || continue; \
+    wtype -k Tab -k Return; \
     for _ in 1 2 3 4 5; do [ -s \"$NOTE\" ] && kill $window && exit 0; sleep 0.1; done; done; kill $window; exit 1";
 
 fn main() {
@@ -36,23 +37,21 @@ fn main() {
     std::fs::write(&program, script).expect("writes");
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).expect("may run");
     let path = std::env::var("PATH").expect("a path");
-    let clicked = Command::new("xvfb-run")
-        .args(["-a", "sh", "-c", CLICK])
-        .arg(std::env::current_exe().expect("this program"))
-        .env(VARIABLE, "1")
-        .env("NOTE", &note)
-        .env("PATH", format!("{}:{path}", folder.path().display()))
-        .env("XDG_DATA_HOME", folder.path())
-        .env("XDG_CONFIG_HOME", folder.path())
-        .env_remove("BROWSER")
-        .env_remove("WAYLAND_DISPLAY")
-        .output();
-    let Ok(clicked) = clicked else {
-        eprintln!("NOT TESTED: the window, because there is no xvfb-run");
+    let path = format!("{}:{path}", folder.path().display());
+    let variables = [
+        (VARIABLE, OsStr::new("1")),
+        ("NOTE", note.as_os_str()),
+        ("PATH", OsStr::new(&path)),
+        ("XDG_DATA_HOME", folder.path().as_os_str()),
+        ("XDG_CONFIG_HOME", folder.path().as_os_str()),
+        ("BROWSER", OsStr::new("")),
+    ];
+    let this = std::env::current_exe().expect("this program");
+    let runtime = tokio::runtime::Runtime::new().expect("a runtime");
+    let Some(clicked) = runtime.block_on(on_wayland(PRESS, &this, &variables)) else {
         return;
     };
-    let errors = String::from_utf8_lossy(&clicked.stderr);
-    assert!(clicked.status.success(), "nothing opened: {errors}");
+    clicked.unwrap_or_else(|errors| panic!("nothing opened: {errors}"));
     let opened = std::fs::read_to_string(note).expect("a note");
     assert_eq!(opened.trim(), PAGE);
     println!("a link opens in the browser: ok");
