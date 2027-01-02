@@ -1,7 +1,8 @@
-//! Fails when something new has no test. It only looks for the name of each
-//! tool, operation and control in the tests; what the tests do with
-//! it is for people to judge.
+//! Fails when something new has no test (`app_testkit::coverage`).
 
+use app_testkit::coverage::{
+    Excused, controls, operations, tools, untested_controls, untested_operations, untested_tools,
+};
 use connectivity_calendar::mcp::CalendarTools;
 
 /// Every test that uses the app.
@@ -18,7 +19,11 @@ const TESTS: &str = concat!(
 );
 
 /// What no test uses, and why. `docs/testing.md` says so too.
-const UNTESTED: &[(&str, &str)] = &[
+const UNTESTED: Excused = &[
+    (
+        "export",
+        "its tool is `export_calendar`, which the tests use",
+    ),
     (
         "Invitation address",
         "it is only there for an account with several addresses",
@@ -32,50 +37,19 @@ const UNTESTED: &[(&str, &str)] = &[
     ("Saving…", "it shows only for a moment"),
 ];
 
-fn untested(names: impl IntoIterator<Item = String>, uses: impl Fn(&str) -> bool) -> Vec<String> {
-    let excused = |name: &str| UNTESTED.iter().any(|(one, _)| *one == name);
-    let names = names.into_iter();
-    names.filter(|name| !uses(name) && !excused(name)).collect()
-}
-
-fn in_quotes(name: &str) -> bool {
-    TESTS.contains(&format!("\"{name}\""))
-}
-
 const NONE: Vec<String> = Vec::new();
 
 #[tokio::test]
 async fn every_tool_is_used() {
-    let ask = r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#;
-    let answer = app_mcp::answer(&CalendarTools::default(), ask).await;
-    let answer = answer.expect("answers");
-    let tools = answer["result"]["tools"].as_array().expect("a list").iter();
-    let names = tools.map(|tool| tool["name"].as_str().expect("a name").to_owned());
-    assert_eq!(untested(names, in_quotes), NONE);
+    let names = tools(&CalendarTools::default()).await;
+    assert_eq!(untested_tools(names, TESTS, UNTESTED), NONE);
 }
 
 #[test]
 fn every_operation_is_used() {
-    let service = include_str!("../src/service.rs");
-    let (_, service) = service
-        .split_once("pub trait CalendarService")
-        .expect("the trait");
-    let names: Vec<String> = service
-        .split("fn ")
-        .skip(1)
-        .filter_map(|rest| Some(rest.split_once('(')?.0.to_owned()))
-        .collect();
+    let names = operations(include_str!("../src/service.rs"), "CalendarService");
     assert!(names.len() > 20, "{names:?}");
-    // By itself, or through the tool whose name starts with it.
-    let is_called = |name: &str| {
-        let uses = [
-            format!(".{name}("),
-            format!("\"{name}\""),
-            format!("\"{name}_"),
-        ];
-        uses.iter().any(|one| TESTS.contains(one))
-    };
-    assert_eq!(untested(names, is_called), NONE);
+    assert_eq!(untested_operations(names, TESTS, UNTESTED), NONE);
 }
 
 #[test]
@@ -87,32 +61,9 @@ fn every_control_is_used() {
         include_str!("../src/ui/manage.rs"),
         include_str!("../src/ui/mod.rs"),
     );
-    // One name for each `label:`, or two for `if … { "…" } else { "…" }`.
-    let mut names: Vec<String> = Vec::new();
-    for label in pages.split("label: ").skip(1) {
-        let line = label.lines().next().unwrap_or_default();
-        if let Some(rest) = line.strip_prefix('"') {
-            names.extend(rest.split('"').next().map(ToOwned::to_owned));
-        } else if line.starts_with("if ") {
-            names.extend(line.split('"').skip(1).step_by(2).map(ToOwned::to_owned));
-        }
-    }
-    names.sort();
-    names.dedup();
+    let names = controls(pages);
     assert!(names.len() > 60, "{names:?}");
-    // A name with something of the user's in it: the words before that.
-    let is_used = |name: &str| match name.split_once('{') {
-        // Some have what they are for after it, as "Edit {calendar}".
-        None => {
-            let with = |word: &str| TESTS.contains(&format!("\"{name} {word}{{"));
-            in_quotes(name) || ["", "in ", "into "].into_iter().any(with)
-        }
-        Some(("", after)) => after
-            .split_once('}')
-            .is_some_and(|(_, end)| TESTS.contains(end)),
-        Some((before, _)) => TESTS.contains(&format!("\"{before}")),
-    };
-    assert_eq!(untested(names, is_used), NONE);
+    assert_eq!(untested_controls(names, TESTS, UNTESTED), NONE);
 }
 
 #[test]

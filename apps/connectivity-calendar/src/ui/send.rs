@@ -1,38 +1,9 @@
-//! Files that go in and out, and copying.
+//! Files that go in and out.
 
 use dioxus::prelude::*;
 
-use app_core::files;
-
-use super::Shared;
 use crate::{Problem, words};
-
-/// Copies a text. Says so once it worked.
-pub(super) fn copy(shared: Shared, text: &str, done: &'static str) {
-    // The page may be refused the clipboard; the second way works without.
-    let script = format!(
-        "const text = {};
-        try {{ await navigator.clipboard.writeText(text); }} catch {{
-            const field = document.createElement('textarea');
-            field.value = text;
-            document.body.append(field);
-            field.select();
-            const copied = document.execCommand('copy');
-            field.remove();
-            if (!copied) {{ return false; }}
-        }}
-        return true;",
-        serde_json::json!(text)
-    );
-    let mut problem = shared.problem;
-    dioxus::core::spawn_forever(async move {
-        if let Ok(serde_json::Value::Bool(true)) = document::eval(&script).await {
-            shared.say(done);
-        } else {
-            problem.set(Some("It can't be copied here.".to_owned()));
-        }
-    });
-}
+use app_core::files;
 
 /// Saves a calendar's file in the user's folder for downloads. Says where it is.
 pub(super) fn save(calendar: &str, text: &str, unreadable: usize) -> Result<String, Problem> {

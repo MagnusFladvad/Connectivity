@@ -12,7 +12,6 @@ mod common;
 use app_testkit::{Page, Scheme, Site};
 use common::{Window, event, live, soon, time};
 use connectivity::TestService;
-use tokio::process::Command;
 
 #[tokio::test]
 async fn the_window_opens_accounts() {
@@ -32,30 +31,15 @@ async fn the_window_opens_accounts() {
 /// The real window, on a screen that nobody sees.
 #[tokio::test]
 async fn the_window_opens() {
-    const LOOK: &str = "\"$0\" & for _ in $(seq 100); do \
-        xdotool search --class '^io.github.magnusfladvad.connectivity.calendar$' && kill $! && exit 0; sleep 0.2; done; exit 1";
     let folder = tempfile::tempdir().expect("a folder");
     let service = TestService::start(folder.path());
-    let looked = Command::new("xvfb-run")
-        .args([
-            "-a",
-            "sh",
-            "-c",
-            LOOK,
-            env!("CARGO_BIN_EXE_connectivity-calendar"),
-        ])
-        .env("CONNECTIVITY_ACCOUNTS_SOCKET", service.socket())
-        .env("XDG_DATA_HOME", folder.path())
-        .env_remove("WAYLAND_DISPLAY")
-        .kill_on_drop(true)
-        .output()
-        .await;
-    let Ok(looked) = looked else {
-        eprintln!("NOT TESTED: the window, because there is no xvfb-run");
-        return;
-    };
-    let errors = String::from_utf8_lossy(&looked.stderr);
-    assert!(looked.status.success(), "no window: {errors}");
+    app_testkit::window_opens(
+        env!("CARGO_BIN_EXE_connectivity-calendar"),
+        "io.github.magnusfladvad.connectivity.calendar",
+        service.socket(),
+        folder.path(),
+    )
+    .await;
 }
 
 #[tokio::test]
