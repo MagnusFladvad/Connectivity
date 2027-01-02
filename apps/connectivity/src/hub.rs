@@ -128,7 +128,8 @@ fn new_id() -> String {
 
 fn limits(service: Service) -> Limits {
     match service {
-        Service::Proton => Limits::PROTON,
+        // iCloud gets Proton's careful limits until its own are written.
+        Service::Proton | Service::ICloud => Limits::PROTON,
     }
 }
 
@@ -335,7 +336,7 @@ impl Hub {
     /// Where Proton is for sessions of a kind.
     fn proton(&self, way: Way) -> &str {
         match way {
-            Way::ServicePage => &self.config.proton,
+            Way::ServicePage | Way::Browser => &self.config.proton,
             Way::Password => &self.config.proton_mail,
         }
     }
@@ -602,6 +603,12 @@ impl Hub {
                 let hub = hub.upgrade().ok_or(Failure::Gone)?;
                 match service {
                     Service::Proton => proton::sign_in(&hub, user, &address, password).await,
+                    Service::ICloud => {
+                        drop((user, address, password));
+                        Err(Failure::Invalid(
+                            "iCloud takes no password here.".to_owned(),
+                        ))
+                    }
                 }
             },
         ));
