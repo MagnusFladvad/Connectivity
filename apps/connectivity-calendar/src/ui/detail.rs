@@ -6,7 +6,7 @@ use dioxus::prelude::*;
 use super::answers::Answers;
 use super::dialogs::Question;
 use super::edit::Editing;
-use super::{Page, Shared, send};
+use super::{Page, Shared};
 use crate::{Draft, Shown, words};
 
 /// A name and what it says. Nothing without a text.
@@ -123,7 +123,7 @@ pub(super) fn Detail(shown: Shown) -> Element {
                         label: "Copy addresses",
                         onclick: {
                             let addresses = addresses.join(", ");
-                            move |()| send::copy(shared, &addresses, "The addresses are copied.")
+                            move |()| shared.copy(&addresses, "The addresses are copied.")
                         },
                     }
                 }

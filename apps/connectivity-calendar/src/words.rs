@@ -329,6 +329,17 @@ pub fn kind(calendar: &Calendar) -> String {
     }
 }
 
+/// What a calendar is, and whether new events go there.
+#[must_use]
+pub fn about(calendar: &Calendar) -> String {
+    let kind = kind(calendar);
+    if calendar.is_default {
+        format!("{kind}, for new events")
+    } else {
+        kind
+    }
+}
+
 /// The heading of a view, such as "11 to 17 January 2027".
 #[must_use]
 pub fn heading(view: View, day: NaiveDate, starts: Weekday) -> String {

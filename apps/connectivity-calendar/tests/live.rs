@@ -10,8 +10,9 @@
 mod common;
 
 use calendar_data::Scope;
-use common::{ZONE, day, event, live, new_word, these, time};
+use common::{ZONE, day, does, event, live, new_word, these, time};
 use connectivity_calendar::{Moment, Problem};
+use serde_json::json;
 
 #[tokio::test]
 #[ignore = "calls Proton, on the test account"]
@@ -74,8 +75,9 @@ async fn a_change_that_someone_else_overtook_is_refused() {
         // Another program, which knows nothing of this one.
         let id = seen.entry.id.clone();
         let written = format!("{}/{}", s.id(), id.0);
-        s.says(&["change", &written, "--title", "Longer trip"])
-            .await;
+        let other = s.other_tools().await;
+        let change = json!({ "event": written, "title": "Longer trip" });
+        does(&other, "change_event", change).await;
         let mut changed = seen.entry.event.clone();
         changed.title = "Shorter trip".to_owned();
         let start = seen.entry.event.start;

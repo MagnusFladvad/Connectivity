@@ -1,24 +1,12 @@
 //! What Calendar knows as JSON, for scripts and assistants alike.
 
 use accounts_client::AccountInfo;
+use app_core::described::failed;
 use calendar_data::{Alert, Moment, Role, Tz};
 use serde_json::{Value, json};
 
 use crate::input::written_alert;
 use crate::{Calendar, Kind, Shown, Together, Usual, words, written, written_calendar};
-
-/// An account.
-#[must_use]
-pub fn account(account: &AccountInfo) -> Value {
-    json!({
-        "id": account.id,
-        "name": account.name,
-        "address": account.email,
-        "service": account.service.name(),
-        "usable": account.state == account_guard::State::Active,
-        "in_combined_views": account.in_combined,
-    })
-}
 
 /// A calendar.
 #[must_use]
@@ -52,13 +40,6 @@ pub fn calendars(answer: &Together<(AccountInfo, Calendar)>) -> Value {
         "calendars": found.map(|(of, one)| calendar(of, one)).collect::<Vec<_>>(),
         "failed": failed(answer),
     })
-}
-
-fn failed<T>(answer: &Together<T>) -> Value {
-    let failed = answer.failed.iter();
-    failed
-        .map(|(name, problem)| json!({ "name": name, "problem": problem.to_string() }))
-        .collect()
 }
 
 /// A start or an end: a day, or a time with its offset.

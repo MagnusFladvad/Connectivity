@@ -15,16 +15,20 @@ const VARIABLE: &str = "CONNECTIVITY_TEST_WINDOW";
 const PAGE: &str = "https://example.org/puzzle?methods=captcha&token=a%2Fb";
 
 fn root() -> Element {
+    use_effect(|| {
+        document::eval("setTimeout(() => document.querySelector('a').click(), 500)");
+    });
     rsx! {
         LinkButton { label: "Open the page", href: PAGE }
     }
 }
 
-/// Presses Tab and Enter, which is the link, the first thing in the window,
-/// until something opens.
-const PRESS: &str = "\"$1\" & window=$!; for _ in $(seq 100); do sleep 0.2; shown org.example.window || continue; \
-    wtype -k Tab -k Return; \
-    for _ in 1 2 3 4 5; do [ -s \"$NOTE\" ] && kill $window && exit 0; sleep 0.1; done; done; kill $window; exit 1";
+/// Waits until something was opened. The page clicks its link itself: the
+/// desktop of the test has no pointer, and which widget has the keyboard
+/// differs between versions of the libraries.
+const WAIT: &str = "\"$1\" >&2 & window=$!; for _ in $(seq 300); do \
+    [ -s \"$NOTE\" ] && kill $window && exit 0; sleep 0.2; done; \
+    swaymsg -t get_tree | grep app_id; kill $window; exit 1";
 
 fn main() {
     if std::env::var_os(VARIABLE).is_some() {
@@ -48,7 +52,7 @@ fn main() {
     ];
     let this = std::env::current_exe().expect("this program");
     let runtime = tokio::runtime::Runtime::new().expect("a runtime");
-    let Some(clicked) = runtime.block_on(on_wayland(PRESS, &this, &variables)) else {
+    let Some(clicked) = runtime.block_on(on_wayland(WAIT, &this, &variables)) else {
         return;
     };
     clicked.unwrap_or_else(|errors| panic!("nothing opened: {errors}"));

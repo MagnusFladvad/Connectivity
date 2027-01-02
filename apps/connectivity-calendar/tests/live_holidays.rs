@@ -8,12 +8,9 @@
 
 mod common;
 
-use std::sync::Arc;
-
 use app_testkit::{Page, Scheme};
 use common::{Live, added, does, ids, with_cleaning};
 use connectivity_calendar::Kind;
-use connectivity_calendar::mcp::CalendarTools;
 use serde_json::json;
 
 /// A country whose holidays the account doesn't have, with its only language.
@@ -30,27 +27,12 @@ async fn country(s: &Live) -> (String, String) {
 
 #[tokio::test]
 #[ignore = "calls Proton, on the test account"]
-async fn the_terminal_adds_and_removes_holidays() {
-    with_cleaning(async |s| {
-        let before = ids(s).await;
-        let (country, _) = country(s).await;
-        s.says(&["add-holidays", &country, "--color", "Fern"]).await;
-        let new = added(s, &before).await;
-        assert_eq!((new.len(), new[0].1), (1, Kind::Holidays));
-        s.says(&["rm-calendar", &new[0].0, "--yes"]).await;
-        assert_eq!(added(s, &before).await, []);
-    })
-    .await;
-}
-
-#[tokio::test]
-#[ignore = "calls Proton, on the test account"]
 async fn an_assistant_adds_and_removes_holidays() {
     with_cleaning(async |s| {
-        let tools = CalendarTools::new(Arc::clone(&s.hub));
+        let tools = s.tools();
         let before = ids(s).await;
         let (country, language) = country(s).await;
-        let add = json!({ "country": country, "language": language });
+        let add = json!({ "country": country, "language": language, "color": "Fern" });
         does(&tools, "add_holidays", add).await;
         let new = added(s, &before).await;
         assert_eq!((new.len(), new[0].1), (1, Kind::Holidays));
@@ -70,13 +52,14 @@ async fn the_page_adds_and_removes_holidays() {
         let page = Page::open(site.link(), Scheme::Light).await;
         page.click("button", "Settings").await;
         let (country, language) = country(s).await;
-        page.click("button", "Public holidays").await;
+        page.click("button", &s.more("Public holidays")).await;
         page.set("combobox", "Country", &format!("{country}, {language}"))
             .await;
         page.click("button", "Add holidays").await;
         page.read("The holidays are added.").await;
         let new = added(s, &before).await;
         assert_eq!((new.len(), new[0].1), (1, Kind::Holidays));
+        s.unfold(&page, &new[0].0).await;
         page.click("button", &format!("Remove {}", new[0].0)).await;
         page.click("button", "Remove").await;
         page.gone("checkbox", &new[0].0).await;
