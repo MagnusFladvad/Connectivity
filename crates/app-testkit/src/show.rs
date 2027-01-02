@@ -75,3 +75,31 @@ impl Alone {
         web.run().await.expect("serves");
     }
 }
+
+/// Starts the real window on a screen that nobody sees, and closes it once it
+/// is there. `app_id` is what the desktop knows it by. Without `xvfb-run`
+/// nothing is tested, and it says so.
+///
+/// # Panics
+///
+/// If no window appears.
+pub async fn window_opens(program: &str, app_id: &str, socket: &Path, data: &Path) {
+    let look = format!(
+        "\"$0\" & for _ in $(seq 100); do xdotool search --class '^{app_id}$' && kill $! && exit 0; \
+         sleep 0.2; done; exit 1"
+    );
+    let looked = Command::new("xvfb-run")
+        .args(["-a", "sh", "-c", &look, program])
+        .env("CONNECTIVITY_ACCOUNTS_SOCKET", socket)
+        .env("XDG_DATA_HOME", data)
+        .env_remove("WAYLAND_DISPLAY")
+        .kill_on_drop(true)
+        .output()
+        .await;
+    let Ok(looked) = looked else {
+        eprintln!("NOT TESTED: the window, because there is no xvfb-run");
+        return;
+    };
+    let errors = String::from_utf8_lossy(&looked.stderr);
+    assert!(looked.status.success(), "no window: {errors}");
+}
