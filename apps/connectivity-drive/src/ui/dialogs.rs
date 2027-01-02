@@ -4,13 +4,14 @@ use accounts_client::AccountInfo;
 use app_ui::parts::{Button, Dialog, Icon, Look, Picture, TextField};
 use dioxus::prelude::*;
 
+use super::ask::{MountDialog, RuleDialog};
 use super::detail::Details;
-use super::load::{by_account, settle, use_loaded};
+use super::load::{by_account, settle};
 use super::manage::Versions;
 use super::share::SharePage;
 use super::upload::Upload;
 use super::{Here, Page, Shared, hands, upload};
-use crate::{Computer, IfTaken, ItemId, Job, Problem};
+use crate::{Computer, IfTaken, ItemId, Job, Problem, Spot};
 
 /// What the app asks.
 #[derive(Clone, Debug, PartialEq)]
@@ -33,6 +34,11 @@ pub(super) enum Question {
     RenameComputer(AccountInfo, Computer),
     RemoveComputer(AccountInfo, Computer),
     StopSharing(Here),
+    /// The download rule of these, with their names. Of none: a new rule.
+    Rule(Vec<(Spot, String)>),
+    /// Where this is mounted, with its name and whether it is a folder. Without
+    /// one, something is picked.
+    Mount(Option<(Spot, String, bool)>),
 }
 
 #[component]
@@ -56,6 +62,8 @@ pub fn Dialogs(question: Question) -> Element {
             rsx! { RemoveComputer { account, computer } }
         }
         Question::StopSharing(here) => rsx! { StopSharing { here } },
+        Question::Rule(items) => rsx! { RuleDialog { items } },
+        Question::Mount(one) => rsx! { MountDialog { one } },
     }
 }
 
@@ -120,15 +128,13 @@ impl Target {
         }
     }
 
-    /// What the page's script calls a place to drop things on.
-    pub fn called(shared: Shared, key: &str) -> Option<Self> {
-        let shown = shared.shown.peek();
-        let folder = shown
-            .iter()
-            .find(|here| here.item.is_folder() && here.key() == key);
-        let accounts = shared.accounts.peek();
-        let account = || accounts.iter().find(|one| one.id.0 == key).map(Self::top);
-        folder.map(Self::of).or_else(account)
+    /// Where a rule or a mount for it belongs.
+    pub fn spot(&self) -> Spot {
+        let id = self.account.id.clone();
+        match self.folders.last() {
+            Some((folder, _)) => Spot::Item(id, folder.clone()),
+            None => Spot::Account(id),
+        }
     }
 
     /// The name of the folder alone.
@@ -145,10 +151,10 @@ impl Target {
         }
     }
 
-    pub async fn folder(&self, ready: &crate::Ready) -> Result<ItemId, Problem> {
+    pub async fn folder(&self, drive: &crate::Drive) -> Result<ItemId, Problem> {
         match self.folders.last() {
             Some((id, _)) => Ok(id.clone()),
-            None => Ok(ready.hub.files(&self.account.id).await?.top()),
+            None => Ok(drive.hub.files(&self.account.id).await?.top()),
         }
     }
 }
@@ -159,14 +165,14 @@ pub(super) fn PickFolder(target: Signal<Option<Target>>) -> Element {
     let shared = Shared::use_it();
     let mut target = target;
     let accounts = shared.accounts.read().clone();
-    let folders = use_loaded(move |ready| {
+    let folders = shared.use_loaded(move |drive| {
         let target = target();
         async move {
             let Some(target) = target else {
                 return Ok(Vec::new());
             };
-            let folder = target.folder(&ready).await?;
-            let files = ready.hub.files(&target.account.id).await?;
+            let folder = target.folder(&drive).await?;
+            let files = drive.hub.files(&target.account.id).await?;
             let mut inside = files.list(&folder).await?;
             inside.retain(crate::Item::is_folder);
             inside.sort_by_key(|item| item.name.to_lowercase());
@@ -250,9 +256,9 @@ fn NewFolder() -> Element {
             return;
         };
         let name = name();
-        shared.act("The folder is made.", async move |ready| {
-            let folder = target.folder(&ready).await?;
-            let files = ready.hub.files(&target.account.id).await?;
+        shared.act("The folder is made.", async move |drive| {
+            let folder = target.folder(&drive).await?;
+            let files = drive.hub.files(&target.account.id).await?;
             files.create_folder(&folder, &name).await.map(|_| ())
         });
         close(shared);
@@ -284,8 +290,8 @@ fn Rename(here: Here) -> Element {
     let mut name = use_signal(|| here.item.name.clone());
     let rename = move |()| {
         let (account, id, name) = (here.account.id.clone(), here.item.id.clone(), name());
-        shared.act("Renamed.", async move |ready| {
-            ready.hub.files(&account).await?.rename(&id, &name).await
+        shared.act("Renamed.", async move |drive| {
+            drive.hub.files(&account).await?.rename(&id, &name).await
         });
         close(shared);
     };
@@ -349,7 +355,7 @@ fn SendTo(items: Vec<Here>, moves: bool) -> Element {
             },
             PickFolder { target }
             if elsewhere {
-                p { class: "box",
+                p { class: "warning",
                     "To another account, only the files and folders themselves are copied. Older versions, sharing, links and online documents stay behind."
                     if moves {
                         " The original goes to the trash once everything is copied. Online documents stay where they are."
@@ -378,10 +384,10 @@ fn DeleteForever(items: Vec<Here>) -> Element {
     let delete = move |()| {
         // Only the items shown, never "everything in the trash".
         let groups = by_account(&items);
-        shared.act("Deleted forever.", async move |ready| {
+        shared.act("Deleted forever.", async move |drive| {
             for (account, ids) in groups {
                 settle(
-                    ready
+                    drive
                         .hub
                         .files(&account.id)
                         .await?
@@ -421,8 +427,8 @@ fn Leave(here: Here) -> Element {
     let leave = move |()| {
         let (account, id) = (here.account.id.clone(), here.item.id.clone());
         shared.go(Page::Shared);
-        shared.act("It is not shared with you any more.", async move |ready| {
-            ready.hub.files(&account).await?.leave(&id).await
+        shared.act("It is not shared with you any more.", async move |drive| {
+            drive.hub.files(&account).await?.leave(&id).await
         });
         close(shared);
     };
@@ -491,14 +497,15 @@ fn Taken(id: u64) -> Element {
         ("New version", "Keeps the old content as a version")
     };
     let mut again = move |choice| {
-        if let Some(ready) = shared.ready.peek().as_ref() {
+        let drive = shared.hub.peek().clone();
+        if let Some(drive) = drive {
             if for_all() {
-                ready.transfers.answer_all(batch, choice);
+                drive.transfers.answer_all(batch, choice);
             } else {
-                ready.transfers.try_again(id, Some(choice));
+                drive.transfers.try_again(id, Some(choice));
             }
             // Else the next question would be about what is answered.
-            shared.transfers.set(ready.transfers.list());
+            shared.transfers.set(drive.transfers.list());
         }
         close(shared);
     };
@@ -523,7 +530,7 @@ fn Taken(id: u64) -> Element {
                 p { class: "quiet", "\"New version\" replaces the content of the file that is there, and keeps the old content as an older version." }
             }
             if others > 0 {
-                label { class: "tick",
+                label { class: "check",
                     input {
                         r#type: "checkbox",
                         checked: for_all(),
@@ -546,8 +553,8 @@ fn RenameComputer(account: AccountInfo, computer: Computer) -> Element {
     let mut name = use_signal(|| computer.name.clone());
     let rename = move |()| {
         let (account, id, name) = (account.id.clone(), computer.id.clone(), name());
-        shared.act("Renamed.", async move |ready| {
-            ready
+        shared.act("Renamed.", async move |drive| {
+            drive
                 .hub
                 .files(&account)
                 .await?
@@ -582,8 +589,8 @@ fn RemoveComputer(account: AccountInfo, computer: Computer) -> Element {
     let in_account = account.title();
     let remove = move |()| {
         let (account, id) = (account.id.clone(), computer.id.clone());
-        shared.act("The computer is removed.", async move |ready| {
-            ready.hub.files(&account).await?.remove_computer(&id).await
+        shared.act("The computer is removed.", async move |drive| {
+            drive.hub.files(&account).await?.remove_computer(&id).await
         });
         close(shared);
     };
@@ -606,8 +613,8 @@ fn StopSharing(here: Here) -> Element {
     let name = here.item.name.clone();
     let stop = move |()| {
         let (account, id) = (here.account.id.clone(), here.item.id.clone());
-        shared.act("Only you can open it now.", async move |ready| {
-            ready.hub.files(&account).await?.stop_sharing(&id).await
+        shared.act("Only you can open it now.", async move |drive| {
+            drive.hub.files(&account).await?.stop_sharing(&id).await
         });
         close(shared);
     };

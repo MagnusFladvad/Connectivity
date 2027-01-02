@@ -1,13 +1,13 @@
 //! Who can open an item.
 
-use app_ui::parts::{Button, Card, Choice, Dialog, Look, Switch, TextField, Weight};
+use app_ui::parts::{Button, Choice, Dialog, Look, Section, Switch, TextField};
+use app_ui::window::WentWrong;
 use app_ui::words;
 use dioxus::prelude::*;
 
 use super::dialogs::close;
-use super::load::use_loaded;
 use super::manage::waiting;
-use super::{Here, Problems, Question, Shared, send};
+use super::{Here, Question, Shared};
 use crate::{Access, Invite, LinkSettings, Person, PublicLink, Role, Sharing, described};
 
 fn roles() -> Vec<(String, String)> {
@@ -28,11 +28,11 @@ fn role(value: &str) -> Role {
 #[component]
 pub fn SharePage(here: Here) -> Element {
     let shared = Shared::use_it();
-    let read = use_loaded({
+    let read = shared.use_loaded({
         let here = here.clone();
-        move |ready| {
+        move |drive| {
             let (account, id) = (here.account.id.clone(), here.item.id.clone());
-            async move { ready.hub.files(&account).await?.sharing(&id).await }
+            async move { drive.hub.files(&account).await?.sharing(&id).await }
         }
     });
     let answer = read.read();
@@ -61,13 +61,13 @@ pub fn SharePage(here: Here) -> Element {
                 Button { label: "Close", onclick: move |()| close(shared) }
             },
             p { class: "quiet", "From {here.account.title()}" }
-            Problems {}
+            WentWrong { problem: shared.problem }
             if let Some(sharing) = sharing {
+                InviteSomeone { here: here.clone() }
                 People { here: here.clone(), sharing: sharing.clone() }
-                InviteCard { here: here.clone() }
-                // Another card once there is a link, or none any more.
+                // Another section once there is a link, or none any more.
                 for link in [sharing.link] {
-                    LinkCard { key: "{link.is_some()}", here: here.clone(), link }
+                    PublicLinkOf { key: "{link.is_some()}", here: here.clone(), link }
                 }
             } else {
                 {waiting(answer.as_ref())}
@@ -77,7 +77,7 @@ pub fn SharePage(here: Here) -> Element {
 }
 
 #[component]
-fn InviteCard(here: Here) -> Element {
+fn InviteSomeone(here: Here) -> Element {
     let shared = Shared::use_it();
     let mut email = use_signal(String::new);
     let mut may = use_signal(|| "view".to_owned());
@@ -92,8 +92,8 @@ fn InviteCard(here: Here) -> Element {
         };
         let (account, id) = (here.account.id.clone(), here.item.id.clone());
         let (invited, was_invited) = tokio::sync::oneshot::channel();
-        shared.act("Invited.", async move |ready| {
-            ready
+        shared.act("Invited.", async move |drive| {
+            drive
                 .hub
                 .files(&account)
                 .await?
@@ -102,7 +102,7 @@ fn InviteCard(here: Here) -> Element {
             let _ = invited.send(());
             Ok(())
         });
-        // Kept if it fails, so that nothing has to be typed again. The card
+        // Kept if it fails, so that nothing has to be typed again. The dialog
         // may be gone before the answer comes, and this goes with it.
         spawn(async move {
             if was_invited.await.is_ok() {
@@ -112,7 +112,7 @@ fn InviteCard(here: Here) -> Element {
         });
     };
     rsx! {
-        Card { title: "Invite someone", weight: Weight::Strong,
+        Section { title: "Invite someone",
             TextField {
                 label: "Email",
                 kind: "email",
@@ -148,7 +148,7 @@ fn InviteCard(here: Here) -> Element {
 #[component]
 fn People(here: Here, sharing: Sharing) -> Element {
     rsx! {
-        Card { title: "People with access",
+        Section { title: "People with access",
             if sharing.people.is_empty() {
                 p { class: "quiet", "Nobody else." }
             }
@@ -178,8 +178,8 @@ fn PersonLine(here: Here, person: Person) -> Element {
             chosen: described::role(person.role),
             onchange: move |value: String| {
                 let (account, id, person) = change();
-                shared.act("Changed.", async move |ready| {
-                    ready.hub.files(&account).await?.set_role(&id, &person, role(&value)).await
+                shared.act("Changed.", async move |drive| {
+                    drive.hub.files(&account).await?.set_role(&id, &person, role(&value)).await
                 });
             },
         }
@@ -193,8 +193,8 @@ fn PersonLine(here: Here, person: Person) -> Element {
                         hint: "Gives {person.email} access",
                         onclick: move |()| {
                             let (account, id, person) = let_in();
-                            shared.act("They have access.", async move |ready| {
-                                ready.hub.files(&account).await?.let_in(&id, &person).await
+                            shared.act("They have access.", async move |drive| {
+                                drive.hub.files(&account).await?.let_in(&id, &person).await
                             });
                         },
                     }
@@ -205,8 +205,8 @@ fn PersonLine(here: Here, person: Person) -> Element {
                         hint: "Sends {person.email} the invitation again",
                         onclick: move |()| {
                             let (account, id, person) = again();
-                            shared.act("The invitation is sent again.", async move |ready| {
-                                ready.hub.files(&account).await?.invite_again(&id, &person).await
+                            shared.act("The invitation is sent again.", async move |drive| {
+                                drive.hub.files(&account).await?.invite_again(&id, &person).await
                             });
                         },
                     }
@@ -217,8 +217,8 @@ fn PersonLine(here: Here, person: Person) -> Element {
                     hint: "Ends the access of {person.email}",
                     onclick: move |()| {
                         let (account, id, person) = remove();
-                        shared.act("Removed.", async move |ready| {
-                            ready.hub.files(&account).await?.remove_person(&id, &person).await
+                        shared.act("Removed.", async move |drive| {
+                            drive.hub.files(&account).await?.remove_person(&id, &person).await
                         });
                     },
                 }
@@ -229,14 +229,14 @@ fn PersonLine(here: Here, person: Person) -> Element {
 
 fn set_link(shared: Shared, here: &Here, settings: LinkSettings, done: &str) {
     let (account, id) = (here.account.id.clone(), here.item.id.clone());
-    shared.act(done, async move |ready| {
-        let files = ready.hub.files(&account).await?;
+    shared.act(done, async move |drive| {
+        let files = drive.hub.files(&account).await?;
         files.set_link(&id, &settings).await.map(|_| ())
     });
 }
 
 #[component]
-fn LinkCard(here: Here, link: Option<PublicLink>) -> Element {
+fn PublicLinkOf(here: Here, link: Option<PublicLink>) -> Element {
     let shared = Shared::use_it();
     let is_folder = here.item.is_folder();
     let turn = {
@@ -251,14 +251,14 @@ fn LinkCard(here: Here, link: Option<PublicLink>) -> Element {
                 set_link(shared, &here, settings, "Anyone with the link can view it.");
             } else {
                 let (account, id) = (here.account.id.clone(), here.item.id.clone());
-                shared.act("The link does not work any more.", async move |ready| {
-                    ready.hub.files(&account).await?.remove_link(&id).await
+                shared.act("The link does not work any more.", async move |drive| {
+                    drive.hub.files(&account).await?.remove_link(&id).await
                 });
             }
         }
     };
     rsx! {
-        Card { title: "Link",
+        Section { title: "Link",
             Switch {
                 label: "Anyone with the link",
                 hint: "A link that is turned on again has another address.",
@@ -266,14 +266,14 @@ fn LinkCard(here: Here, link: Option<PublicLink>) -> Element {
                 onchange: turn,
             }
             if let Some(link) = link {
-                p { class: "box link", "{link.url}" }
+                p { class: "link", "{link.url}" }
                 div { class: "buttons",
                     Button {
                         label: "Copy link",
                         look: Look::Primary,
                         onclick: {
                             let url = link.url.clone();
-                            move |()| send::copy(shared, &url, "The link is copied.")
+                            move |()| shared.window.copy(&url, "The link is copied.")
                         },
                     }
                 }

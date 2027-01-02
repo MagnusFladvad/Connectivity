@@ -17,9 +17,6 @@ pub enum Problem {
     /// The name can't be used.
     #[error("The name can't be empty or contain a slash.")]
     BadName,
-    /// The item is gone.
-    #[error("It is not there any more. Someone may have moved or deleted it.")]
-    Gone,
     /// The service makes the account's drive only when its own page is opened
     /// for the first time.
     #[error("This account has no drive yet. Open it once in the browser to set it up.")]
@@ -27,15 +24,6 @@ pub enum Problem {
     /// The item changed since it was shown.
     #[error("It changed in the meantime. Refresh and try again.")]
     Changed,
-    /// The service can't be reached.
-    #[error("Can't reach {0}. Check your internet connection.")]
-    Offline(&'static str),
-    /// The account is paused, or the user must sign in again.
-    #[error("{0}")]
-    Account(String),
-    /// The account has no room left.
-    #[error("The account has no storage left.")]
-    Full,
     /// Only files can be used here.
     #[error("That works only for files.")]
     NotAFile,
@@ -60,22 +48,34 @@ pub enum Problem {
     /// The user stopped it.
     #[error("Cancelled.")]
     Cancelled,
+    /// What can go wrong in every app.
+    #[error(transparent)]
+    Common(#[from] app_core::Problem),
+}
+
+impl Problem {
+    /// The item, or what else was meant, is gone.
+    pub(crate) const GONE: Self = Self::Common(app_core::Problem::Gone);
+
+    /// Something without a kind of its own.
+    pub(crate) fn other(text: impl Into<String>) -> Self {
+        app_core::Problem::Other(text.into()).into()
+    }
+
     /// A file on this computer can't be used.
-    #[error("Can't use the file on this computer: {0}")]
-    Local(String),
-    /// Anything else.
-    #[error("{0}")]
-    Other(String),
+    pub(crate) fn local(why: impl Into<String>) -> Self {
+        app_core::Problem::Local(why.into()).into()
+    }
 }
 
 impl From<Failure> for Problem {
     fn from(failure: Failure) -> Self {
-        Self::Account(failure.to_string())
+        Self::Common(failure.into())
     }
 }
 
 impl From<std::io::Error> for Problem {
     fn from(error: std::io::Error) -> Self {
-        Self::Local(error.to_string())
+        Self::Common(error.into())
     }
 }

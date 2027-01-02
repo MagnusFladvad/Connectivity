@@ -1,5 +1,5 @@
 //! Inviting people from every side of the app, on the test account
-//! (`docs/testing.md`). It sends five emails to someone who agreed to get them.
+//! (`docs/testing.md`). It sends four emails to someone who agreed to get them.
 //! That person never has to answer, and nothing is done as them.
 
 #![allow(
@@ -14,7 +14,7 @@ use std::sync::Arc;
 use app_testkit::{Page, Scheme};
 use common::{Live, ask, does, live, soon};
 use connectivity_drive::mcp::DriveTools;
-use connectivity_drive::{Access, Invite, Person, Problem, Role};
+use connectivity_drive::{Access, Drive, Invite, Person, Problem, Role};
 use proton_testkit::receiver_address;
 use serde_json::json;
 
@@ -31,7 +31,7 @@ async fn an_assistant_invites_someone() {
         return;
     };
     live(async |s| {
-        let a = &DriveTools::new(Arc::clone(&s.hub));
+        let a = &DriveTools::new(Drive::new(Arc::clone(&s.hub)));
         let trip = s.make("Trip").await;
         let item = s.path("/Trip");
         let invite = json!({
@@ -67,39 +67,6 @@ async fn an_assistant_invites_someone() {
             let refused = s.files.invite(&trip.id, &invite).await;
             assert_eq!(refused, Err(Problem::BadEmail), "{bad}");
         }
-    })
-    .await;
-}
-
-#[tokio::test]
-#[ignore = "calls Proton, on the test account"]
-async fn someone_is_invited_from_the_terminal() {
-    let Some(email) = receiver_address() else {
-        return;
-    };
-    live(async |s| {
-        s.make("Trip").await;
-        let trip = s.path("/Trip");
-        let words = [
-            "share",
-            &trip,
-            &email,
-            "view",
-            "--message",
-            "This is a test.",
-            "--name-in-email",
-        ];
-        assert_eq!(s.says(&words).await, "Invited.\n");
-        assert_eq!(
-            s.says(&["share", &trip, &email, "edit"]).await,
-            "Changed.\n"
-        );
-        let sharing = s.says(&["sharing", &trip]).await;
-        assert!(sharing.contains("edit, invited"));
-        assert_eq!(s.says(&["unshare", &trip, &email]).await, "Removed.\n");
-        assert_eq!(s.says(&["sharing", &trip]).await, "Only you can open it.\n");
-        let again = s.refuses(&["unshare", &trip, &email]).await;
-        assert!(again.starts_with("It is not shared with"));
     })
     .await;
 }

@@ -10,6 +10,8 @@ Proton showed no sign of a block or a limit in any of these runs.
 
 | Commit | What | Result |
 | --- | --- | --- |
+| `0643a1f` | Drive on the first test account: `live`, `live_mount` (a folder always kept and mounted: reading, adding and deleting there, and a file added elsewhere), `live_assistant` | All passed: 14 of 14, 1 of 1, 6 of 6. Nothing stayed mounted. `live_window` was not run: the computer has no `sway` |
+| `0643a1f` | Drive's window on a hidden KWin screen, wide, 420 px and wide again, dark only | Usable; the rule column moves under the name when narrow. **Looks:** at 420 px a column's switch in Settings drops to its own line. No rule or mount was added by hand, and light mode was not looked at |
 | `45a3e0e` | Connectivity: `live`, on the first test account, after adding iCloud | 6 of 6, all passed |
 | `f880681` | iCloud, the user's own account, look only: `icloud-auth`'s `live`, which reads the browser's login and makes two calls | Passed. 1 login read, signed in, 33 services, address, name and both storage numbers there. Apple set 12 cookies anew; they were not written back. Not checked afterwards: that the browser is still signed in. Not tried: the import in the real window |
 | `ee2ab65` | Connectivity: `live`, on the first test account, with the sign-in it already had | 6 of 6 run, all passed. `a_sign_in_waits_for_approval_and_can_be_given_up` not run: the sign-in code did not change |

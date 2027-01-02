@@ -1,6 +1,8 @@
 //! What Drive knows as JSON, for scripts and assistants alike.
 
 use accounts_client::AccountInfo;
+pub use app_core::described::account;
+use app_core::described::failed;
 use app_ui::words;
 use chrono::{DateTime, SecondsFormat};
 use serde_json::{Value, json};
@@ -47,19 +49,6 @@ pub fn version_times(versions: &[Version]) -> Vec<String> {
         .collect()
 }
 
-/// An account.
-#[must_use]
-pub fn account(account: &AccountInfo) -> Value {
-    json!({
-        "id": account.id,
-        "name": account.name,
-        "address": account.email,
-        "service": account.service.name(),
-        "usable": account.state == account_guard::State::Active,
-        "in_combined_views": account.in_combined,
-    })
-}
-
 /// An item.
 #[must_use]
 pub fn item(account: &AccountInfo, item: &Item) -> Value {
@@ -94,16 +83,9 @@ pub fn items(of: &AccountInfo, listed: &[Item]) -> Value {
 
 /// Items of several accounts, and the accounts that failed.
 #[must_use]
-pub fn together(answer: &Together<Item>) -> Value {
+pub fn together(answer: &Together<(AccountInfo, Item)>) -> Value {
     let listed: Vec<Value> = answer.found.iter().map(|(of, one)| item(of, one)).collect();
     json!({ "items": listed, "failed_accounts": failed(answer) })
-}
-
-fn failed<T>(answer: &Together<T>) -> Vec<Value> {
-    let failed = answer.failed.iter();
-    failed
-        .map(|(of, problem)| json!({ "account": of.name, "problem": problem.to_string() }))
-        .collect()
 }
 
 /// What happened to each item.
@@ -173,7 +155,7 @@ pub fn sharing(sharing: &Sharing) -> Value {
 
 /// Invitations to several accounts.
 #[must_use]
-pub fn invitations(answer: &Together<Invitation>) -> Value {
+pub fn invitations(answer: &Together<(AccountInfo, Invitation)>) -> Value {
     let listed: Vec<Value> = answer
         .found
         .iter()

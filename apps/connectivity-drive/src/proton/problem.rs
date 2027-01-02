@@ -1,5 +1,6 @@
 //! What Proton's errors mean for the user.
 
+use app_core::sentence;
 use proton_api::ApiError;
 use proton_drive::DriveError;
 
@@ -14,38 +15,21 @@ impl From<DriveError> for Problem {
                 existing: existing.map(|id| ItemId::new("", id.as_str())),
             },
             DriveError::OutOfSync { .. } => Self::Changed,
-            DriveError::NotFound(_) => Self::Gone,
+            DriveError::NotFound(_) => Self::GONE,
             DriveError::NoDrive => Self::NoDrive,
             DriveError::NotAFile => Self::NotAFile,
             DriveError::NotAFolder => Self::NotAFolder,
             DriveError::IsRoot => Self::TopFolder,
             DriveError::NotOwner => Self::NotOwner,
             DriveError::AlreadyInvited(email) => Self::AlreadyInvited(email),
-            DriveError::Io(error) => Self::Local(error.to_string()),
-            other => {
-                let text = other.to_string();
-                let mut letters = text.chars();
-                let first = letters.next().map(|c| c.to_uppercase().to_string());
-                Self::Other(format!(
-                    "{}{}.",
-                    first.unwrap_or_default(),
-                    letters.as_str()
-                ))
-            }
+            DriveError::Io(error) => error.into(),
+            other => Self::other(sentence(&other)),
         }
     }
 }
 
 impl From<ApiError> for Problem {
     fn from(error: ApiError) -> Self {
-        match error {
-            _ if error.is_offline() => Self::Offline("Proton"),
-            _ if error.is_out_of_space() => Self::Full,
-            _ if error.is_not_found() => Self::Gone,
-            ApiError::Stopped(refusal) => Self::Account(refusal.to_string()),
-            ApiError::LoginRequired => Self::Account(format!("{error}.")),
-            ApiError::Api { message, .. } => Self::Other(format!("Proton said: {message}")),
-            other => Self::Other(other.to_string()),
-        }
+        Self::Common(error.into())
     }
 }

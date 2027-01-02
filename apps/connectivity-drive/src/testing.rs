@@ -10,8 +10,9 @@ use accounts_client::{AccountId, AccountInfo, Profile, Service, Way};
 use tokio::io::{AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 use crate::{
-    Access, Computer, Content, DriveService, Each, Invitation, Invite, Item, ItemId, Kind,
-    LinkSettings, Person, Problem, PublicLink, Role, SavedLink, Sharing, Storage, Version,
+    Access, Change, Changes, Computer, Content, DriveService, Each, Invitation, Invite, Item,
+    ItemId, Kind, LinkSettings, Person, Problem, PublicLink, Role, SavedLink, Sharing, Storage,
+    Version,
 };
 
 /// An item with this name, and an ID made of it.
@@ -27,6 +28,7 @@ pub(crate) fn item(name: &str, kind: Kind) -> Item {
         created: 0,
         deleted: None,
         shared: false,
+        version: (kind == Kind::File).then(|| "1".to_owned()),
         media_type: None,
         checksum: None,
         has_thumbnail: false,
@@ -64,8 +66,16 @@ pub(crate) struct Samples {
     pub(crate) left_trash: Mutex<Vec<ItemId>>,
     /// The folder and the name of what was moved or renamed.
     pub(crate) placed: Mutex<HashMap<ItemId, (ItemId, String)>>,
+    /// What to tell as changed.
+    pub(crate) changes: Mutex<Vec<Change>>,
     /// While every name is read.
     pub(crate) reading: std::sync::atomic::AtomicBool,
+    /// Nothing can be reached.
+    pub(crate) is_offline: std::sync::atomic::AtomicBool,
+    /// The place where the feed of changes was left is unknown, once.
+    pub(crate) is_lost: std::sync::atomic::AtomicBool,
+    /// What was asked for: the lists and the downloads.
+    pub(crate) asked: Mutex<Vec<(&'static str, ItemId)>>,
     /// Its drive was never opened.
     pub(crate) is_unopened: bool,
 }
@@ -76,6 +86,30 @@ pub(crate) const LONG: &str = "Minutes of the annual general meeting of the neig
 impl Samples {
     fn added(&self) -> MutexGuard<'_, Vec<(Item, Vec<u8>)>> {
         self.added.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Notes a change, as if it came from elsewhere.
+    pub(crate) fn changed(&self, change: Change) {
+        let changes = &self.changes;
+        let mut changes = changes.lock().unwrap_or_else(PoisonError::into_inner);
+        changes.push(change);
+    }
+
+    /// Notes a question, and fails while nothing can be reached.
+    fn ask(&self, what: &'static str, id: &ItemId) -> Result<(), Problem> {
+        let mut asked = self.asked.lock().unwrap_or_else(PoisonError::into_inner);
+        asked.push((what, id.clone()));
+        if self.is_offline.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(Problem::from(app_core::Problem::Offline("Samples")));
+        }
+        Ok(())
+    }
+
+    /// How often this was asked about an item.
+    pub(crate) fn times(&self, what: &str, id: &ItemId) -> usize {
+        let asked = self.asked.lock().unwrap_or_else(PoisonError::into_inner);
+        let same = asked.iter().filter(|one| one.0 == what && one.1 == *id);
+        same.count()
     }
 
     fn left_trash(&self) -> MutexGuard<'_, Vec<ItemId>> {
@@ -151,7 +185,7 @@ impl Samples {
 /// The size of every made-up file.
 const SIZE: u64 = 1_234_567;
 
-const NOT_HERE: Problem = Problem::Gone;
+const NOT_HERE: Problem = Problem::GONE;
 
 #[async_trait::async_trait]
 impl DriveService for Samples {
@@ -159,6 +193,7 @@ impl DriveService for Samples {
         ItemId::new("my", "top")
     }
     async fn item(&self, id: &ItemId) -> Result<Item, Problem> {
+        self.ask("item", id)?;
         if *id == self.top() {
             let mut top = item("top", Kind::Folder);
             top.parent = None;
@@ -171,6 +206,7 @@ impl DriveService for Samples {
         if self.is_unopened {
             return Err(Problem::NoDrive);
         }
+        self.ask("list", folder)?;
         let top = self.top();
         let mut items = self.all();
         // Every folder that was not added has the same in it.
@@ -179,6 +215,20 @@ impl DriveService for Samples {
             one.parent.as_ref() == Some(folder) || (is_everywhere && folder.scope == "my")
         });
         Ok(items)
+    }
+    async fn changes(&self, since: Option<&str>) -> Result<Changes, Problem> {
+        self.ask("changes", &self.top())?;
+        let once = std::sync::atomic::Ordering::SeqCst;
+        if since.is_some() && self.is_lost.swap(false, once) {
+            return Err(Problem::other("There is no such place.".to_owned()));
+        }
+        let changes = self.changes.lock().unwrap_or_else(PoisonError::into_inner);
+        let from = since.map_or(Ok(changes.len()), str::parse);
+        Ok(Changes {
+            changes: changes[from.unwrap_or(0)..].to_vec(),
+            next: changes.len().to_string(),
+            everything: false,
+        })
     }
     async fn above(&self, id: &ItemId) -> Result<Vec<Item>, Problem> {
         let mut path = Vec::new();
@@ -256,7 +306,7 @@ impl DriveService for Samples {
         mut content: Content,
     ) -> Result<Item, Problem> {
         if name.starts_with("refused") {
-            return Err(Problem::Full);
+            return Err(app_core::Problem::Full.into());
         }
         self.is_free(folder, name).await?;
         let mut bytes = Vec::new();
@@ -280,7 +330,14 @@ impl DriveService for Samples {
         let found = added.iter_mut().find(|(one, _)| one.id == *id);
         let (one, now) = found.ok_or(NOT_HERE)?;
         one.size = Some(bytes.len() as u64);
+        let version = one.version.as_deref().and_then(|now| now.parse().ok());
+        one.version = Some((version.unwrap_or(0_u32) + 1).to_string());
         *now = bytes;
+        self.changed(Change {
+            id: id.clone(),
+            parent: one.parent.clone(),
+            gone: false,
+        });
         Ok(())
     }
     async fn download(
@@ -290,10 +347,22 @@ impl DriveService for Samples {
         out: &mut (dyn AsyncWrite + Send + Unpin),
     ) -> Result<(), Problem> {
         let added = self.added().iter().find(|(one, _)| one.id == *id).cloned();
-        if let Some((_, content)) = added {
-            out.write_all(&content).await?;
+        // What began arrives in part, also when nothing can be reached.
+        let asked = self.ask("download", id);
+        if let Some((one, content)) = added {
+            let (start, rest) = content.split_at(content.len() / 2);
+            out.write_all(start).await?;
+            asked?;
+            if one.name.starts_with("endless") {
+                std::future::pending::<()>().await;
+            }
+            if one.name.starts_with("slow") {
+                tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            }
+            out.write_all(rest).await?;
             return Ok(());
         }
+        asked?;
         let text = "A line of text that is long enough to need several lines. ".repeat(20);
         out.write_all(text.as_bytes()).await?;
         // One that never ends, to see how far it is.
@@ -377,7 +446,7 @@ impl DriveService for Samples {
         Err(NOT_HERE)
     }
     async fn set_link(&self, id: &ItemId, _: &LinkSettings) -> Result<PublicLink, Problem> {
-        self.sharing(id).await?.link.ok_or(Problem::Gone)
+        self.sharing(id).await?.link.ok_or(Problem::GONE)
     }
     async fn remove_link(&self, _: &ItemId) -> Result<(), Problem> {
         Err(NOT_HERE)

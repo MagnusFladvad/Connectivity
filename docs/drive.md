@@ -2,7 +2,7 @@
 
 `connectivity-drive` shows the files of every account in one place. So far it has Proton Drive. You sign in with [Connectivity](connectivity.md). The pages follow the [sketches](sketches/README.md).
 
-**It is new.** It has been tested on the real Proton with one test account, and with a second one that only received. [What is tested](testing.md).
+**It is new.** It has been tested on the real Proton with one test account, and with a second one that only received. Download rules and mounting have had one test on it. [What is tested](testing.md).
 
 ## What it does
 
@@ -16,7 +16,7 @@
 - **Moving files** between Drive and your file explorer, by dragging or with the keyboard. [How](#moving-files)
 - **Transfers:** see what is on its way, and stop it or try again. If a name is taken, you choose what happens; nothing is replaced without asking.
 
-Drive does not sync a folder on this computer. How long versions are kept, emails about shared files and imports from other services open on Proton's page. So do Proton documents, because they exist only there.
+Drive does not sync a folder on this computer; see [Download rules](#download-rules) and [Mounting](#mounting). How long versions are kept, emails about shared files and imports from other services open on Proton's page. So do Proton documents, because they exist only there.
 
 ### Opening a file
 
@@ -29,8 +29,6 @@ A press on a file in the window opens it in your default program for it. While D
 ### Adding files
 
 Press "Upload" and choose them. If you drag more in while it asks, they are added to the list.
-
-The web page also has "Download", because a browser can't open files in your own programs.
 
 ### Moving files
 
@@ -51,29 +49,50 @@ Drag files and folders between Drive and your file explorer, in either direction
 - **Online documents,** such as Proton Docs, stay where they are.
 - **On Wayland,** hold Ctrl before the pointer leaves Drive's window. After that, Drive isn't told of the key.
 - **GNOME Files copies** what is dragged to it, and the original stays in Drive. Cut and paste moves there too.
-- **The web page** takes files that are dragged in, and copies them. A browser can't move files out.
 
 Other programs get a place in memory from which they read the file. It has a name that can't be guessed and shows no list, and a file is fetched only when it is read.
 
-## Approved, and not built yet
+### Download rules
 
-The [sketch](sketches/README.md) shows both.
+A rule says what stays on this computer. Every file, folder and account can have one, and "/" always has one, which is "Free up after use" until you change it. The nearest rule on the way up counts.
 
-- **Download rules.** A file or folder can have one: always keep it on this computer, keep it after use, or free it up after use. What is in a folder follows the folder's rule unless it has its own.
-- **Folders on the computer.** A folder can be mounted, so that other programs see it as a folder on the computer, and can add, move and delete files there. What an [earlier try](nice-to-have.md#accounts-as-folders-in-the-file-explorer) taught is written down.
+| Rule | What happens to the copy |
+| --- | --- |
+| Always keep | Fetched now and kept up to date |
+| Keep after use | Stays after you have opened it |
+| Free up after use | Deleted when the program closes |
 
-## Four ways to use it
+Set rules from a file's or folder's menu, or in Settings, where all of them are listed.
 
-The terminal and the browser are [going away](architecture.md#how-an-app-is-used). The window and the assistant stay.
+### Mounting
+
+"/", an account, a folder or a file can be mounted at a place on this computer, so that other programs can read, add, change and delete files there. Set it from the menu or in Settings.
+
+**Mounts work only while Drive runs,** as a window or for an assistant. The same goes for keeping files up to date.
+
+Where a mount differs from an ordinary folder:
+
+- Temporary files such as `*.part` and `*.swp` stay on this computer and are gone when it is unmounted, also your own.
+- Deleting a file whose changes haven't been sent yet puts only the older version in Drive's trash.
+- A power cut can lose what was just written, unless the program made sure it was saved.
+- A file that a program replaces long after writing the new one can turn into a new item in Drive, and the old one goes to the trash.
+- A file left half written by a program that was stopped is sent as it is.
+- An upload you stop is sent again with the next change, or the next time Drive starts.
+- Names that appear twice, or that this computer can't use, can only be read.
+- A folder with online documents in it can't be deleted.
+
+### Columns
+
+In Settings, choose which columns the list of files shows and in what order.
+
+## Two ways to use it
 
 | Way | How |
 | --- | --- |
 | Window | Open Connectivity Drive from the application launcher |
-| Terminal | `connectivity-drive --help` lists the commands |
-| Browser | `connectivity-drive web` prints a link. [How the link works](connectivity.md#in-a-browser-or-on-your-own-server) |
 | AI assistant (MCP) | Let the assistant run `connectivity-drive mcp` |
 
-In the terminal and for an assistant, an item is written in one of three ways:
+An assistant writes an item in one of three ways:
 
 | Written as | Means |
 | --- | --- |
@@ -83,7 +102,7 @@ In the terminal and for an assistant, an item is written in one of three ways:
 
 ### With an AI assistant
 
-The assistant can do what you can, except sign in and resume a paused account. Deleting for good, inviting, making links and answering invitations are marked, so that an assistant asks you first. Whether it does is up to the assistant.
+The assistant can do what you can, except sign in, resume a paused account and choose columns. Deleting for good, inviting, making links and answering invitations are marked, so that an assistant asks you first. Whether it does is up to the assistant.
 
 ## Where things are kept
 
@@ -93,8 +112,7 @@ Everything is in `~/.local/share/connectivity/drive`, readable only by you:
 | --- | --- |
 | What search uses. Names are stored as Proton encrypted them | `index-….json` |
 | A number that marks this computer's unfinished uploads | `install-id` |
-| The key of the web page | `web-key` |
 | That you have been told once that copies are deleted | `told-of-closing` |
-| Files on their way to or from a browser. They are **not encrypted**. Copies older than a day are deleted when Drive starts | `received`, `packed` |
+| Rules, mounts and columns | `settings.json` |
 
 Files that are open are in `/run/user/…/connectivity/drive-open`, which is in memory.

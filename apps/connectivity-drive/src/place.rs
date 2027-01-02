@@ -37,7 +37,7 @@ impl Hub {
                 let found = self.find_account(account).await.map_err(|problem| {
                     let mut text = problem.to_string();
                     let _ = write!(text, " For a name with a colon, start with /.");
-                    Problem::Account(text)
+                    Problem::from(app_core::Problem::Account(text))
                 })?;
                 (found, &path[account.len() + 1..])
             }
@@ -47,7 +47,7 @@ impl Hub {
     }
 
     async fn by_id(&self, id: &str) -> Result<Place, Problem> {
-        let (account, item) = id.split_once('/').ok_or(Problem::Gone)?;
+        let (account, item) = id.split_once('/').ok_or(Problem::GONE)?;
         let account = self.find_account(account).await?;
         let files = self.files(&account.id).await?;
         let item = files.item(&item.parse()?).await?;
@@ -63,13 +63,13 @@ impl Hub {
         let mut item = files.item(&files.top()).await?;
         for name in names {
             if !item.is_folder() {
-                return Err(Problem::Other(format!("{} is not a folder.", item.name)));
+                return Err(Problem::other(format!("{} is not a folder.", item.name)));
             }
             let inside = files.list(&item.id).await?;
             item = inside
                 .into_iter()
                 .find(|item| item.name == *name)
-                .ok_or_else(|| Problem::Other(format!("There is no {name} in {}.", item.name)))?;
+                .ok_or_else(|| Problem::other(format!("There is no {name} in {}.", item.name)))?;
         }
         Ok(Place {
             account,
@@ -101,7 +101,7 @@ impl Hub {
             return if place.item.deleted.is_some() {
                 Ok(place)
             } else {
-                Err(Problem::Other(format!(
+                Err(Problem::other(format!(
                     "{} is not in the trash.",
                     place.item.name
                 )))
@@ -118,10 +118,10 @@ impl Hub {
                 files,
                 item,
             }),
-            (None, _) => Err(Problem::Other(format!(
+            (None, _) => Err(Problem::other(format!(
                 "There is no {wanted} in the trash."
             ))),
-            _ => Err(Problem::Other(format!(
+            _ => Err(Problem::other(format!(
                 "Several items in the trash are called {wanted}. Use the ID."
             ))),
         }

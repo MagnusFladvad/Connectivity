@@ -171,7 +171,7 @@ impl Inner {
             return Ok(shown.at.clone());
         }
         let no_fuse = |error: std::io::Error| {
-            Problem::Other(format!(
+            Problem::other(format!(
                 "Files can't be given to other programs. Drive needs the system's FUSE (the \
                  package fuse3) for it. ({error})"
             ))
@@ -305,9 +305,9 @@ impl Inner {
             .ok_or(Errno::ENOENT)
     }
 
-    /// Whether a file turned out to have another size than the service said,
-    /// which can be when it doesn't know. From now on the right one is told.
-    fn corrects_size(&self, number: u64, fetch: &Fetch) -> bool {
+    /// Tells the right size from now on. The service can have said another one,
+    /// when it doesn't know. Returns how many bytes the file really has.
+    fn corrects_size(&self, number: u64, fetch: &Fetch) -> u64 {
         let size = fetch.state.borrow().0;
         let at = usize::try_from(number - 2).unwrap_or(usize::MAX);
         if let Some(Node {
@@ -317,7 +317,7 @@ impl Inner {
         {
             item.size = Some(size);
         }
-        size != fetch.size
+        size
     }
 
     /// The items that were handed out with this one.
@@ -387,8 +387,8 @@ impl Inner {
 /// How the system tells it to a program.
 fn failed(problem: &Problem) -> Errno {
     match problem {
-        Problem::Gone => Errno::ENOENT,
-        Problem::Offline(_) => Errno::EHOSTUNREACH,
+        Problem::Common(app_core::Problem::Gone) => Errno::ENOENT,
+        Problem::Common(app_core::Problem::Offline(_)) => Errno::EHOSTUNREACH,
         _ => Errno::EIO,
     }
 }
@@ -642,13 +642,22 @@ impl Filesystem for Files {
         let inner = Arc::clone(&self.inner);
         self.runtime.spawn(async move {
             match fetch.read(offset, size).await {
-                Ok((_, true)) if inner.corrects_size(number.0, &fetch) => {
-                    // The program was told another size, and could wait for the
-                    // rest for ever. It is right the next time.
-                    reply.error(Errno::EIO);
-                }
                 Ok((bytes, is_last)) => {
+                    let real = if is_last {
+                        inner.corrects_size(number.0, &fetch)
+                    } else {
+                        fetch.size
+                    };
+                    if real > fetch.size {
+                        // A program that reads only as much as it was told would
+                        // take a part for the whole. It is right the next time.
+                        return reply.error(Errno::EIO);
+                    }
+                    // With fewer bytes than it was told, a program just comes to
+                    // the end: all that there is has arrived. But it may think
+                    // that something is missing, so the original can't go yet.
                     if is_last
+                        && real == fetch.size
                         && let Some((_, arrived)) = inner.together(number.0)
                         && let Some(Node {
                             what: What::Item(_, item),
@@ -833,15 +842,46 @@ mod tests {
     async fn a_wrong_size_is_corrected() {
         let at = tempfile::tempdir().expect("a folder");
         let (handed, files, account) = handed(at.path());
-        let mut one = add(&files, &files.top(), "a.txt").await;
-        one.size = Some(700_000);
+        let one = add(&files, &files.top(), "a.txt").await;
+        for (told, is_less) in [(Some(700_000), true), (Some(2), false), (None, false)] {
+            let one = Item {
+                size: told,
+                ..one.clone()
+            };
+            let places = handed.hand_out(&[(account.clone(), one)], true);
+            let place = places.expect("hands out").remove(0);
+            program(move || {
+                let first = std::fs::read(&place);
+                if is_less {
+                    // All there is, and then the end: no program waits for more.
+                    assert_eq!(first.expect("reads"), b"a.txt");
+                } else {
+                    assert!(first.is_err());
+                }
+                assert!(std::fs::remove_file(&place).is_err());
+                assert_eq!(place.metadata().expect("is there").len(), 5);
+                assert_eq!(std::fs::read(&place).expect("reads"), b"a.txt");
+            })
+            .await;
+        }
+        assert!(gone(&files).is_empty());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_broken_download_never_looks_whole() {
+        let at = tempfile::tempdir().expect("a folder");
+        let (handed, files, account) = handed(at.path());
+        let one = add(&files, &files.top(), "a.txt").await;
+        // Nobody has it any more.
+        files.added.lock().expect("is free").clear();
         let places = handed.hand_out(&[(account, one)], true);
         let place = places.expect("hands out").remove(0);
         program(move || {
-            assert!(std::fs::read(&place).is_err());
+            use std::io::Read;
+            let mut file = std::fs::File::open(&place).expect("opens");
+            let mut text = Vec::new();
+            assert!(file.read_to_end(&mut text).is_err());
             assert!(std::fs::remove_file(&place).is_err());
-            assert_eq!(place.metadata().expect("is there").len(), 5);
-            assert_eq!(std::fs::read(&place).expect("reads"), b"a.txt");
         })
         .await;
         assert!(gone(&files).is_empty());

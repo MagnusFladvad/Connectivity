@@ -84,7 +84,7 @@ impl Index {
         let reading = tokio::spawn(async move { index.read_now(&drive, pick).await });
         reading
             .await
-            .map_err(|error| Problem::Other(error.to_string()))?
+            .map_err(|error| Problem::other(error.to_string()))?
     }
 
     async fn read_now<T>(
@@ -158,7 +158,7 @@ impl Index {
             cursor: known.cursor.clone(),
             details: known.nodes.values().map(|(_, raw)| raw.clone()).collect(),
         };
-        crate::files::write_private(file, &serde_json::to_vec(&stored)?)
+        app_core::files::write_private(file, &serde_json::to_vec(&stored)?)
     }
 }
 

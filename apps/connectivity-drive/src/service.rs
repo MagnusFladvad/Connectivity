@@ -50,7 +50,7 @@ impl FromStr for ItemId {
             Some((scope, item)) if !scope.is_empty() && !item.is_empty() => {
                 Ok(Self::new(scope, item))
             }
-            _ => Err(Problem::Gone),
+            _ => Err(Problem::GONE),
         }
     }
 }
@@ -93,6 +93,9 @@ pub struct Item {
     pub deleted: Option<i64>,
     /// Whether it is shared by link or with people.
     pub shared: bool,
+    /// Which content it has now, for files: another one after each change of
+    /// it. `None` if the service doesn't tell.
+    pub version: Option<String>,
     /// The kind of content, such as `image/png`.
     pub media_type: Option<String>,
     /// The SHA-1 checksum of its content, if the uploader stored one.
@@ -289,6 +292,28 @@ pub struct Storage {
     pub total: u64,
 }
 
+/// Something that changed at the service.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Change {
+    /// What.
+    pub id: ItemId,
+    /// The folder it is in now, if the service said.
+    pub parent: Option<ItemId>,
+    /// Whether it is deleted, or in the trash.
+    pub gone: bool,
+}
+
+/// What changed since some time.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Changes {
+    /// The changes, oldest first.
+    pub changes: Vec<Change>,
+    /// Where to go on from the next time.
+    pub next: String,
+    /// Too much changed to tell: everything must be read again.
+    pub everything: bool,
+}
+
 /// What happened to each of several items.
 pub type Each = Vec<(ItemId, Result<(), Problem>)>;
 
@@ -303,6 +328,11 @@ pub trait DriveService: Send + Sync {
 
     /// What is in a folder, in no order.
     async fn list(&self, folder: &ItemId) -> Result<Vec<Item>, Problem>;
+
+    /// What changed in the account's own files `since` the `next` of an earlier
+    /// answer. Without it, only where to start from. It tells nothing of what
+    /// others share.
+    async fn changes(&self, since: Option<&str>) -> Result<Changes, Problem>;
 
     /// The folders above an item, from the top.
     async fn above(&self, id: &ItemId) -> Result<Vec<Item>, Problem>;

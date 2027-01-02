@@ -1,13 +1,13 @@
 //! Everything about an item, in a dialog.
 
-use app_ui::parts::{Button, Dialog};
-use app_ui::{Platform, use_platform, words};
+use app_ui::parts::{Button, Dialog, Status, StatusMark};
+use app_ui::window::WentWrong;
+use app_ui::words;
 use dioxus::prelude::*;
 
 use super::dialogs::close;
-use super::listing::{Local, kind, use_local};
-use super::load::use_loaded;
-use super::{Here, Problems, Shared};
+use super::rows::{kind, use_local};
+use super::{Here, Shared};
 use crate::{Kind, Sharing};
 
 #[component]
@@ -16,12 +16,12 @@ pub fn Details(here: Here) -> Element {
     let item = here.item.clone();
     let mut show_checksum = use_signal(|| false);
     let local = use_local(&here);
-    let place = use_loaded({
+    let place = shared.use_loaded({
         let here = here.clone();
-        move |ready| {
+        move |drive| {
             let here = here.clone();
             async move {
-                let files = ready.hub.files(&here.account.id).await?;
+                let files = drive.hub.files(&here.account.id).await?;
                 let above = files.above(&here.item.id).await?;
                 let is_own = above.first().is_some_and(|first| first.id == files.top());
                 let mut names = vec![here.account.title()];
@@ -40,12 +40,10 @@ pub fn Details(here: Here) -> Element {
         None => "…".to_owned(),
     };
     let is_file = item.kind == Kind::File;
-    let is_here = match local() {
-        Some(Local::Open) => "Yes, until you close it",
-        Some(Local::Coming(_, _, word)) => word,
-        None => "No, only online",
-    };
-    let on_web = use_platform() == Platform::Web;
+    let (status, words_of_it) = local().map_or_else(
+        || (Status::Online, Status::Online.words()),
+        |local| local.mark(),
+    );
     rsx! {
         Dialog {
             title: item.name.clone(),
@@ -53,9 +51,9 @@ pub fn Details(here: Here) -> Element {
             actions: rsx! {
                 Button { label: "Close", onclick: move |()| close(shared) }
             },
-            Problems {}
+            WentWrong { problem: shared.problem }
             if !item.verified {
-                p { class: "box", "Drive could not prove who made this item. Open it only if you expected it." }
+                p { class: "warning", "Drive could not prove who made this item. Open it only if you expected it." }
             }
             dl { class: "facts",
                 div { dt { "Kind" } dd { "{kind(&item)}" } }
@@ -67,8 +65,8 @@ pub fn Details(here: Here) -> Element {
                 if let Some(deleted) = item.deleted {
                     div { dt { "Deleted" } dd { "{words::time(deleted)}" } }
                 } else {
-                    if is_file && !on_web {
-                        div { dt { "On this computer" } dd { "{is_here}" } }
+                    if is_file {
+                        div { dt { "Status" } dd { StatusMark { status, words: words_of_it } } }
                     }
                     div { dt { "Place" } dd { "{place}" } }
                     div { dt { "Who can see it" } dd { SharedWith { here } } }
@@ -105,10 +103,11 @@ fn who(sharing: &Sharing) -> String {
 
 #[component]
 fn SharedWith(here: Here) -> Element {
+    let shared = Shared::use_it();
     let is_others = here.item.parent.is_none();
-    let sharing = use_loaded(move |ready| {
+    let sharing = shared.use_loaded(move |drive| {
         let (account, id) = (here.account.id.clone(), here.item.id.clone());
-        async move { ready.hub.files(&account).await?.sharing(&id).await }
+        async move { drive.hub.files(&account).await?.sharing(&id).await }
     });
     let text = match &*sharing.read() {
         _ if is_others => "Someone shares it with you".to_owned(),

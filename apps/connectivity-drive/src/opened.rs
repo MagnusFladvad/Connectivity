@@ -108,7 +108,7 @@ impl Opener {
         let program = self
             .program
             .as_ref()
-            .ok_or_else(|| Problem::Local("Drive's program is gone.".to_owned()))?;
+            .ok_or_else(|| Problem::local("Drive's program is gone.".to_owned()))?;
         let mut command = Command::new(program);
         command
             .arg("opened")
@@ -127,7 +127,7 @@ impl Opener {
             return Ok(Opened { child });
         }
         let _ = child.wait().await;
-        Err(Problem::Other(
+        Err(Problem::other(
             "The file can't be shown to other programs. Drive needs the system's FUSE (the \
              package fuse3) for it."
                 .to_owned(),
@@ -140,7 +140,7 @@ impl Opened {
     pub(crate) async fn closed(mut self) -> Result<(), Problem> {
         let status = self.child.wait().await?;
         if status.code() == Some(i32::from(NO_PROGRAM)) {
-            return Err(Problem::Local(
+            return Err(Problem::local(
                 "there is no program to open it with".to_owned(),
             ));
         }

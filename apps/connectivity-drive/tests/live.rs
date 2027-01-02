@@ -60,7 +60,10 @@ async fn files_are_named_moved_copied_and_deleted() {
         s.files.delete_forever(&two[1..]).await.expect("deletes");
         assert_eq!(s.names(top).await, ["Letters", "copy.txt"]);
         assert!(s.names(&letters.id).await.is_empty());
-        assert_eq!(s.files.item(&file.id).await, Err(Problem::Gone));
+        assert_eq!(
+            s.files.item(&file.id).await,
+            Err(app_core::Problem::Gone.into())
+        );
     })
     .await;
 }
@@ -259,8 +262,8 @@ async fn what_cannot_be_done_says_why() {
         let read = f
             .download(&file, Some("no such version"), &mut Vec::new())
             .await;
-        assert_eq!(read, Err(Problem::Gone));
-        assert_eq!(f.leave(&folder).await, Err(Problem::Gone));
+        assert_eq!(read, Err(app_core::Problem::Gone.into()));
+        assert_eq!(f.leave(&folder).await, Err(app_core::Problem::Gone.into()));
         assert_eq!(s.text(&file).await, "a", "nothing of this changed it");
         assert_eq!(f.search("  ").await, Ok(Vec::new()));
     })
@@ -320,7 +323,10 @@ async fn a_computer_is_renamed_and_removed() {
                 assert_eq!(s.files.rename_computer(id, "").await, Err(Problem::BadName));
                 s.files.remove_computer(id).await.expect("removes");
                 assert_eq!(find().await, None);
-                assert_eq!(s.files.remove_computer(id).await, Err(Problem::Gone));
+                assert_eq!(
+                    s.files.remove_computer(id).await,
+                    Err(app_core::Problem::Gone.into())
+                );
             })
             .await;
     })

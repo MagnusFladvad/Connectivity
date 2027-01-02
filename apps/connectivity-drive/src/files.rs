@@ -1,44 +1,7 @@
-//! Files on this computer: where the app keeps its own, and safe names for
-//! what it downloads.
+//! Safe names for what is downloaded to this computer.
 
 use std::collections::HashSet;
-use std::io::Write;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
-
-/// The app's folder for what it stores: `$XDG_DATA_HOME/connectivity/drive`.
-#[must_use]
-pub fn data_folder() -> PathBuf {
-    let set = std::env::var_os("XDG_DATA_HOME").filter(|value| !value.is_empty());
-    let base = set.map_or_else(
-        || {
-            let home = std::env::var_os("HOME").unwrap_or_default();
-            PathBuf::from(home).join(".local/share")
-        },
-        PathBuf::from,
-    );
-    base.join("connectivity/drive")
-}
-
-/// Replaces a file with `bytes`, whole or not at all, for the user's eyes only.
-pub(crate) fn write_private(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let folder = file.parent().unwrap_or(Path::new("."));
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(folder)?;
-    // Several apps may write at once, each to its own.
-    let part = file.with_extension(format!("{}.part", std::process::id()));
-    let mut out = std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&part)?;
-    out.write_all(bytes)?;
-    out.sync_all()?;
-    std::fs::rename(&part, file)
-}
 
 /// The name a downloaded item gets on this computer. Someone else may have
 /// chosen its name, so it must not lead out of the folder.
@@ -187,24 +150,6 @@ mod tests {
         assert_eq!(
             free_path(folder.path(), "a.txt", false),
             folder.path().join("a (3).txt")
-        );
-    }
-
-    #[test]
-    fn stored_files_are_for_the_user_only() {
-        use std::os::unix::fs::PermissionsExt;
-        let folder = tempfile::tempdir().expect("a folder");
-        let file = folder.path().join("deep/index.json");
-        write_private(&file, b"one").expect("writes");
-        write_private(&file, b"two").expect("replaces");
-        assert_eq!(std::fs::read(&file).expect("reads"), b"two");
-        let mode = file.metadata().expect("is there").permissions().mode();
-        assert_eq!(mode & 0o777, 0o600);
-        assert_eq!(
-            std::fs::read_dir(file.parent().expect("a folder"))
-                .expect("reads")
-                .count(),
-            1
         );
     }
 }

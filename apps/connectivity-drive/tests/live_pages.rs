@@ -12,6 +12,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use app_testkit::{Page, Scheme, Site};
+use common::drops::take_drops;
 use common::{Live, content, live, new_word, soon};
 use connectivity_drive::{LinkSettings, Role, described};
 
@@ -27,7 +28,7 @@ async fn open(s: &Live, scheme: Scheme) -> (Site, Page) {
 /// Goes from the accounts to the test's folder.
 async fn enter(s: &Live, page: &Page) {
     page.click("button", "All files").await;
-    let account = format!("{}, {}", s.account.name, s.account.service.name());
+    let account = format!("{} {}", s.account.name, s.account.service.name());
     page.click("button", &account).await;
     page.see("heading", &s.account.name).await;
     page.click("button", &s.folder.name).await;
@@ -67,7 +68,7 @@ async fn files_are_shown_renamed_and_deleted() {
         s.file(&s.folder.id, "notes.txt", "What is in the notes")
             .await;
         let (_site, page) = open(s, Scheme::Light).await;
-        page.see("link", "notes.txt").await;
+        page.see("button", "notes.txt").await;
         page.check("a folder").await;
         keep(&page, "folder-light").await;
 
@@ -82,7 +83,7 @@ async fn files_are_shown_renamed_and_deleted() {
         page.check("renaming").await;
         page.write("textbox", "New name", "plan.txt").await;
         page.press("Enter").await;
-        page.see("link", "plan.txt").await;
+        page.see("button", "plan.txt").await;
 
         page.click("button", "Grid").await;
         page.check("the grid").await;
@@ -92,20 +93,20 @@ async fn files_are_shown_renamed_and_deleted() {
         page.check("moving").await;
         page.click("button", "Cancel").await;
         choose(&page, "plan.txt", "Delete").await;
-        page.gone("link", "plan.txt").await;
+        page.gone("button", "plan.txt").await;
         page.read("plan.txt is in the trash.").await;
         assert_eq!(s.names(&s.folder.id).await, ["Pictures"]);
         page.click("button", "Undo").await;
-        page.see("link", "plan.txt").await;
+        page.see("button", "plan.txt").await;
     })
     .await;
 }
 
 #[tokio::test]
 #[ignore = "calls Proton, on the test account"]
-async fn a_file_is_uploaded_from_the_browser() {
+async fn files_are_uploaded_from_the_page() {
     live(async |s| {
-        let file = s.write("from browser.txt", b"sent");
+        let file = s.write("from here.txt", b"sent");
         let (_site, page) = open(s, Scheme::Dark).await;
         page.click("button", "Upload").await;
         page.see("dialog", "Upload").await;
@@ -113,28 +114,25 @@ async fn a_file_is_uploaded_from_the_browser() {
         keep(&page, "upload-dark").await;
         page.choose("upload-files", &file).await;
         page.click("button", "Start upload").await;
-        page.see("link", "from browser.txt").await;
+        page.see("button", "from here.txt").await;
         keep(&page, "folder-dark").await;
         transfers(&page).await;
-        page.see("heading", "from browser.txt").await;
+        page.see("heading", "from here.txt").await;
         page.check("transfers").await;
 
         s.write("Trip/Inner/a.txt", b"a");
         s.write("Trip/b.txt", b"b");
         enter(s, &page).await;
-        page.click("button", "Upload").await;
-        page.see("dialog", "Upload").await;
-        page.choose("upload-folder", &s.local.path().join("Trip"))
-            .await;
-        page.click("button", "Start upload").await;
+        take_drops(&page).await;
+        page.drop_in(&[&s.local.path().join("Trip")]).await;
         page.click("button", "Trip").await;
         page.see("heading", "Trip").await;
         page.click("button", "Inner").await;
-        page.see("link", "a.txt").await;
+        page.see("button", "a.txt").await;
 
         // Dragged in, into the folder that is open.
         page.drop_in(&[&s.write("dropped.txt", b"dropped")]).await;
-        page.see("link", "dropped.txt").await;
+        page.see("button", "dropped.txt").await;
     })
     .await;
 }
@@ -171,7 +169,7 @@ async fn a_link_is_made() {
 async fn in_order(page: &Page, names: &[&str]) {
     let names = serde_json::json!(names);
     let script = format!(
-        "(() => {{ const rows = [...document.querySelectorAll('.item .name > :first-child')]
+        "(() => {{ const rows = [...document.querySelectorAll('.file .name > :first-child')]
             .map((row) => row.innerText);
         return JSON.stringify(rows) === JSON.stringify({names}); }})()"
     );
@@ -207,8 +205,6 @@ async fn several_files_are_used_together() {
         page.click("checkbox", "Select a.txt").await;
         page.click("checkbox", "Select b.txt").await;
         page.read("2 selected").await;
-        let link = page.attribute("link", "Download", "href").await;
-        assert_eq!(link.expect("an address").matches("item=").count(), 2);
 
         page.click("button", "Copy").await;
         page.see("dialog", "Copy 2 items").await;
@@ -228,7 +224,7 @@ async fn several_files_are_used_together() {
         page.click("checkbox", "Select c.txt").await;
         page.read("2 selected").await;
         page.click("button", "Delete").await;
-        page.gone("link", "c.txt").await;
+        page.gone("button", "c.txt").await;
         in_order(&page, &["Letters", "a.txt"]).await;
 
         // To the folder above, and back.
@@ -319,13 +315,13 @@ async fn one_file_has_every_action() {
         choose(&page, "notes.txt", "Copy").await;
         page.see("dialog", "Copy notes.txt").await;
         page.click("button", "Copy here").await;
-        page.see("link", "notes (2).txt").await;
+        page.see("button", "notes (2).txt").await;
         choose(&page, "notes (2).txt", "Move").await;
         page.see("dialog", "Move notes (2).txt").await;
         page.click("button", "Letters").await;
         page.read("No folders in it.").await;
         page.click("button", "Move here").await;
-        page.gone("link", "notes (2).txt").await;
+        page.gone("button", "notes (2).txt").await;
         in_order(&page, &["Letters", "dot.png", "notes.txt"]).await;
 
         // Tiles show the thumbnail, or the kind of file.
@@ -349,25 +345,6 @@ async fn one_file_has_every_action() {
         choose(&page, "notes.txt", "Copy link").await;
         page.read("The link is copied.").await;
         assert!(s.files.item(&file.id).await.expect("asks").shared);
-    })
-    .await;
-}
-
-#[tokio::test]
-#[ignore = "calls Proton, on the test account"]
-async fn files_are_shown_by_their_kind() {
-    live(async |s| {
-        s.picture("dot.png").await;
-        s.file(&s.folder.id, "page.html", "<h1>A page</h1>").await;
-        s.file(&s.folder.id, "data.bin", "0").await;
-        let (_site, page) = open(s, Scheme::Light).await;
-        // What a browser can show opens in a tab, and the rest is saved.
-        for (name, is_shown) in [("dot.png", true), ("page.html", true), ("data.bin", false)] {
-            page.see("link", name).await;
-            let address = page.attribute("link", name, "href").await;
-            let address = address.expect("an address");
-            assert_eq!(address.contains("show=1"), is_shown, "{name}");
-        }
     })
     .await;
 }
@@ -430,6 +407,7 @@ async fn a_saved_link_is_shown_and_forgotten() {
         page.click("button", "Shared").await;
         page.see("heading", "Saved links").await;
         page.read(&s.folder.name).await;
+        page.see("link", "Open").await;
         page.check("shared with me").await;
         // "Forget" of another one is not this test's to use.
         if already.is_empty() {
@@ -462,14 +440,10 @@ async fn versions_are_shown_and_restored() {
         page.read("Current").await;
         page.check("versions").await;
         keep(&page, "versions-dark").await;
-        // Newest first: the first link is for the current one.
-        for (label, shows) in [("Open", true), ("Download", false)] {
-            let link = page.attribute("link", label, "href").await;
-            let link = link.expect("an address");
-            assert!(link.contains(versions[0].id.trim_end_matches('=')));
-            assert_eq!(link.contains("show=1"), shows);
-        }
-        let old = &described::version_times(&versions)[1];
+        let times = described::version_times(&versions);
+        page.see("button", &format!("Open the version of {}", times[0]))
+            .await;
+        let old = &times[1];
         page.click("button", &format!("Restore the version of {old}"))
             .await;
         page.read("Restored.").await;
@@ -524,11 +498,12 @@ async fn a_computer_is_renamed_and_removed_on_the_page() {
     .await;
 }
 
-/// Uploads a file through the page.
+/// Uploads a file through the page. It is let go in the question: a browser
+/// reads what is chosen there, which a window doesn't.
 async fn upload(page: &Page, file: &std::path::Path) {
     page.click("button", "Upload").await;
     page.see("dialog", "Upload").await;
-    page.choose("upload-files", file).await;
+    page.drop_in(&[file]).await;
     page.click("button", "Start upload").await;
     page.gone("dialog", "Upload").await;
 }
@@ -540,6 +515,7 @@ async fn a_taken_name_is_asked_about() {
         let old = s.file(&s.folder.id, "a.txt", "old").await;
         let new = s.write("a.txt", b"new");
         let (_site, page) = open(s, Scheme::Light).await;
+        take_drops(&page).await;
         page.click("button", "Upload").await;
         page.click("button", "Start upload").await;
         page.read("Choose a file or a folder first.").await;
@@ -555,7 +531,7 @@ async fn a_taken_name_is_asked_about() {
         upload(&page, &new).await;
         page.see("dialog", "The name is taken").await;
         page.click("button", "Keep both").await;
-        page.see("link", "a (2).txt").await;
+        page.see("button", "a (2).txt").await;
         upload(&page, &new).await;
         page.see("dialog", "The name is taken").await;
         page.click("button", "New version").await;
@@ -565,15 +541,14 @@ async fn a_taken_name_is_asked_about() {
         })
         .await;
 
-        // What went wrong is said on the page, with the way to the transfers.
+        // What went wrong is said on the page.
         page.click("button", "New folder").await;
         page.write("textbox", "Name of the folder", "a/b").await;
         page.press("Enter").await;
         page.read("The name can't be empty or contain a slash.")
             .await;
         page.check("a problem").await;
-        page.click("button", "Show transfers").await;
-        page.see("heading", "Transfers").await;
+        transfers(&page).await;
 
         // Whoever closes the question finds it again under Transfers.
         page.click("button", "Clear finished").await;
@@ -585,10 +560,10 @@ async fn a_taken_name_is_asked_about() {
         page.press("Escape").await;
         transfers(&page).await;
         page.read("Failed").await;
-        page.see("button", "New version").await;
-        page.see("button", "Skip").await;
+        page.see("button", "New version a.txt").await;
+        page.see("button", "Skip a.txt").await;
         page.check("a failed transfer").await;
-        page.click("button", "Keep both").await;
+        page.click("button", "Keep both a.txt").await;
         soon("both are there", async || {
             s.names(&s.folder.id).await == ["a (2).txt", "a (3).txt", "a.txt"]
         })
@@ -600,9 +575,11 @@ async fn a_taken_name_is_asked_about() {
 /// How much of the only transfer on the page has arrived, in percent.
 async fn arrived(page: &Page) -> u32 {
     let text = page.text().await;
-    let words: Vec<&str> = text.split_whitespace().collect();
-    let percent = words.windows(2).find(|two| two[1].starts_with("percent"));
-    percent.and_then(|two| two[0].parse().ok()).unwrap_or(0)
+    // "Moving 7%" or "Paused at 7 percent".
+    let text = text.replace(" percent", "%");
+    let mut words = text.split_whitespace();
+    let percent = words.find_map(|word| word.strip_suffix('%')?.parse().ok());
+    percent.unwrap_or(0)
 }
 
 /// Waits for the only transfer on the page as long as it gets further, however
@@ -636,21 +613,23 @@ async fn uploaded(page: &Page, name: &str) {
 #[ignore = "calls Proton, on the test account"]
 async fn a_transfer_is_paused_on_the_page() {
     live(async |s| {
-        let big = s.write("big.bin", &vec![1; 60 * 1024 * 1024]);
+        let name = "big.bin";
+        let big = s.write(name, &vec![1; 60 * 1024 * 1024]);
         let (_site, page) = open(s, Scheme::Dark).await;
+        take_drops(&page).await;
         upload(&page, &big).await;
         transfers(&page).await;
-        page.click("button", "Pause").await;
+        page.click("button", &format!("Pause {name}")).await;
         page.read("Paused at").await;
         page.see("progressbar", "Progress of big.bin").await;
         page.check("a paused transfer").await;
         keep(&page, "transfers-dark").await;
-        page.click("button", "Go on").await;
-        page.see("button", "Pause").await;
-        page.click("button", "Cancel").await;
+        page.click("button", &format!("Go on {name}")).await;
+        page.see("button", &format!("Pause {name}")).await;
+        page.click("button", "Cancel big.bin").await;
         page.read("Cancelled").await;
         assert!(s.names(&s.folder.id).await.is_empty());
-        page.click("button", "Try again").await;
+        page.click("button", "Try again big.bin").await;
         // Paused on the way. What is being sent just then still arrives.
         // The first parts take long on a slow line.
         let since = Instant::now();
@@ -658,7 +637,7 @@ async fn a_transfer_is_paused_on_the_page() {
             assert!(since.elapsed() < Duration::from_mins(3), "nothing arrives");
             tokio::time::sleep(Duration::from_secs(1)).await;
         }
-        page.click("button", "Pause").await;
+        page.click("button", &format!("Pause {name}")).await;
         page.read("Paused at").await;
         let (mut before, mut now) = (0, arrived(&page).await);
         for _ in 0..6 {
@@ -671,7 +650,7 @@ async fn a_transfer_is_paused_on_the_page() {
         assert_eq!(before, now, "nothing more is sent");
         println!("it was held at {now} percent");
         assert!(now < 99, "it was sent before it could be held");
-        page.click("button", "Go on").await;
+        page.click("button", &format!("Go on {name}")).await;
         uploaded(&page, "big.bin").await;
         assert_eq!(s.names(&s.folder.id).await, ["big.bin"]);
         page.click("button", "Clear finished").await;
@@ -704,24 +683,23 @@ async fn views_of_all_accounts_have_the_file() {
         }
         eprintln!("Every name was read in {} s", start.elapsed().as_secs());
         page.see("heading", "Recent").await;
-        page.see("link", &name).await;
+        page.see("button", &name).await;
         let field = "Search files in all accounts";
         page.write("searchbox", field, &name).await;
         page.see("heading", &format!("Search: {name}")).await;
-        page.see("link", &name).await;
+        page.see("button", &name).await;
         page.write("searchbox", field, "").await;
         page.see("heading", "Recent").await;
 
         page.click("button", "Settings").await;
         page.read("Storage used").await;
-        page.read("By files").await;
         page.see("progressbar", &format!("Storage of {}", s.account.title()))
             .await;
         page.check("settings").await;
 
         // A change from elsewhere is there after a refresh.
         enter(s, &page).await;
-        page.see("link", &name).await;
+        page.see("button", &name).await;
         s.make("From elsewhere").await;
         page.click("button", "Refresh").await;
         page.see("button", "From elsewhere").await;
