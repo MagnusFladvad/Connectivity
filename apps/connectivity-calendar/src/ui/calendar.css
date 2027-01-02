@@ -33,8 +33,8 @@
 /* Days with their hours. */
 .days { min-height: 0; display: flex; flex-direction: column; }
 .days > .scroll { flex: 1; }
-.dates, .whole, .hours { display: grid; grid-template-columns: calc(var(--clocks) * 3.6rem) repeat(var(--days), minmax(5rem, 1fr)); min-width: calc(var(--clocks) * 3.6rem + var(--days) * 5rem); }
-.top-of-days { position: sticky; top: 0; z-index: 3; background: var(--page); border-bottom: 1px solid var(--line); min-width: calc(var(--clocks) * 3.6rem + var(--days) * 5rem); }
+.dates, .whole, .hours { display: grid; grid-template-columns: calc(var(--clocks) * 3.6rem) repeat(var(--days), minmax(4.4rem, 1fr)); min-width: calc(var(--clocks) * 3.6rem + var(--days) * 4.4rem); }
+.top-of-days { position: sticky; top: 0; z-index: 3; background: var(--page); border-bottom: 1px solid var(--line); min-width: calc(var(--clocks) * 3.6rem + var(--days) * 4.4rem); }
 .top-of-days > * { padding: .15rem 0; }
 .clocks { display: grid; grid-template-columns: repeat(var(--clocks), 3.6rem); }
 .clocks span { padding: .3rem .4rem 0 0; text-align: end; color: var(--quiet); font-size: .84rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
