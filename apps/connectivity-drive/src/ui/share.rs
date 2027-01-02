@@ -7,7 +7,7 @@ use dioxus::prelude::*;
 
 use super::dialogs::close;
 use super::manage::waiting;
-use super::{Here, Question, Shared, send};
+use super::{Here, Question, Shared};
 use crate::{Access, Invite, LinkSettings, Person, PublicLink, Role, Sharing, described};
 
 fn roles() -> Vec<(String, String)> {
@@ -273,7 +273,7 @@ fn PublicLinkOf(here: Here, link: Option<PublicLink>) -> Element {
                         look: Look::Primary,
                         onclick: {
                             let url = link.url.clone();
-                            move |()| send::copy(shared, &url, "The link is copied.")
+                            move |()| shared.window.copy(&url, "The link is copied.")
                         },
                     }
                 }

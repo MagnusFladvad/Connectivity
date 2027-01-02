@@ -1,35 +1,6 @@
-//! The clipboard, and what the page shows while something is dragged over it.
+//! What the page shows while something is dragged over it.
 
 use dioxus::prelude::*;
-
-use super::Shared;
-
-/// Copies a text. Says so once it worked.
-pub(super) fn copy(shared: Shared, text: &str, done: &'static str) {
-    // Not every engine lets the page use the clipboard; the second way is older.
-    let script = format!(
-        "const text = {};
-        try {{ await navigator.clipboard.writeText(text); }} catch {{
-            const field = document.createElement('textarea');
-            field.value = text;
-            document.body.append(field);
-            field.select();
-            const copied = document.execCommand('copy');
-            field.remove();
-            if (!copied) {{ return false; }}
-        }}
-        return true;",
-        serde_json::json!(text)
-    );
-    let mut problem = shared.problem;
-    dioxus::core::spawn_forever(async move {
-        if let Ok(serde_json::Value::Bool(true)) = document::eval(&script).await {
-            shared.say(done);
-        } else {
-            problem.set(Some("The link could not be copied.".to_owned()));
-        }
-    });
-}
 
 /// Shows where files can be dropped while some are dragged over the page. The
 /// window gets the files themselves.

@@ -5,7 +5,7 @@ use accounts_client::AccountInfo;
 use dioxus::prelude::*;
 
 use super::load::{by_account, settle};
-use super::{Here, Offer, Question, Said, Shared, send};
+use super::{Here, Offer, Question, Said, Shared};
 use crate::services::{Feature, has};
 use crate::{Computer, Job, Kind};
 
@@ -103,7 +103,7 @@ fn copy_link(shared: Shared, here: &Here) {
         match sharing.await {
             Ok(sharing) => {
                 if let Some(link) = sharing.link {
-                    send::copy(shared, &link.url, "The link is copied.");
+                    shared.window.copy(&link.url, "The link is copied.");
                 } else {
                     shared.ask(Question::Share(here));
                     shared.say("There is no link yet. Turn it on under Link.");

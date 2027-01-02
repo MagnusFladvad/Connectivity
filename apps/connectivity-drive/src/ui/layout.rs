@@ -382,6 +382,11 @@ async fn files_are_dragged_into_a_folder() {
     page.see("heading", "Documents").await;
     page.see("button", "notes.txt").await;
 
+    // What the test drags can only be copied, and the browser lets nobody drop it
+    // on a page that says it moves. So it says "copy" after the page's own word.
+    let copies = "window.addEventListener('dragover', (event) => { \
+                  event.dataTransfer.dropEffect &&= 'copy'; }) === undefined";
+    page.until("it can be let go", copies).await;
     let is_shown = "getComputedStyle(document.querySelector('.drop-here')).display === 'grid'";
     page.drag(&[&file]).await;
     page.until("it says where they go", is_shown).await;

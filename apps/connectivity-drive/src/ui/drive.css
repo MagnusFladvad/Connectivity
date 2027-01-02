@@ -24,7 +24,7 @@
 .name > button:hover { text-decoration: underline; }
 /* Under each name: where it is, and what else is to know. */
 .sub { display: flex; flex-wrap: wrap; align-items: center; gap: .05rem 1rem; color: var(--quiet); font-size: .92rem; line-height: 1.35; overflow-wrap: anywhere; }
-.sub .status { gap: .35rem; font-size: inherit; }
+.sub .status { flex: 0 1 auto; gap: .35rem; font-size: inherit; white-space: normal; }
 .sub .status .icon { width: 1.05rem; height: 1.05rem; }
 .sub .status:not(.quiet, .failed), .sub .badge { color: var(--text); }
 .sub .button { min-width: 1.6rem; min-height: 1.6rem; padding: 0; margin-left: -.6rem; color: var(--text); }
@@ -110,21 +110,23 @@
   .of-account { display: none; }
   .near { display: inline; }
 }
-@container body (max-width: 29rem) {
-  .of-size { display: none; }
+@container body (max-width: 46rem) {
   .storage { grid-template-columns: auto minmax(0, 1fr) auto; }
   .storage > progress { grid-area: 2 / 2 / auto / -1; }
   .storage > p { grid-column: 2 / -1; }
 }
+@container body (max-width: 29rem) {
+  .of-size { display: none; }
+}
 @container body (max-width: 27rem) {
   .of-changed { display: none; }
 }
-@container app (max-width: 33rem) {
+@media (max-width: 33rem) {
   .file, .columns { padding-inline: .9rem .4rem; gap: .7rem; }
   .transfer, .tiles, .storage { padding-inline: .9rem; }
   .title > nav { flex-basis: 100%; }
 }
 /* The whole hint of the search stays readable. */
-@container app (max-width: 23rem) {
+@media (max-width: 23rem) {
   .top .search .input { padding-right: .3rem; font-size: .9rem; }
 }
