@@ -59,7 +59,7 @@
 .transfer > :is(progress, .buttons, p) { grid-column: 1 / -1; }
 .transfer > .buttons { margin-top: .3rem; }
 .why { color: var(--danger); }
-.storage { display: grid; grid-template-columns: auto minmax(0, 1fr) 9rem minmax(7rem, auto); align-items: center; gap: .3rem .9rem; min-height: 3.1rem; padding: .35rem 1.2rem; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.storage { display: grid; grid-template-columns: auto minmax(0, 22rem) 9rem minmax(7rem, 1fr); align-items: center; gap: .3rem .9rem; min-height: 3.1rem; padding: .35rem 1.2rem; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .storage > span > .quiet { display: block; }
 .storage > p { grid-column: 3 / -1; }
 

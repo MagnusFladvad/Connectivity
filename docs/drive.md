@@ -30,8 +30,6 @@ A press on a file in the window opens it in your default program for it. While D
 
 Press "Upload" and choose them. If you drag more in while it asks, they are added to the list.
 
-The web page also has "Download", because a browser can't open files in your own programs.
-
 ### Moving files
 
 Drag files and folders between Drive and your file explorer, in either direction, or onto folders and accounts inside Drive. On pages without one folder, such as "All files", Drive asks where.
@@ -51,7 +49,6 @@ Drag files and folders between Drive and your file explorer, in either direction
 - **Online documents,** such as Proton Docs, stay where they are.
 - **On Wayland,** hold Ctrl before the pointer leaves Drive's window. After that, Drive isn't told of the key.
 - **GNOME Files copies** what is dragged to it, and the original stays in Drive. Cut and paste moves there too.
-- **The web page** takes files that are dragged in, and copies them. A browser can't move files out.
 
 Other programs get a place in memory from which they read the file. It has a name that can't be guessed and shows no list, and a file is fetched only when it is read.
 
@@ -62,18 +59,14 @@ The [sketch](sketches/README.md) shows both.
 - **Download rules.** A file or folder can have one: always keep it on this computer, keep it after use, or free it up after use. What is in a folder follows the folder's rule unless it has its own.
 - **Folders on the computer.** A folder can be mounted, so that other programs see it as a folder on the computer, and can add, move and delete files there. What an [earlier try](nice-to-have.md#accounts-as-folders-in-the-file-explorer) taught is written down.
 
-## Four ways to use it
-
-The terminal and the browser are [going away](architecture.md#how-an-app-is-used). The window and the assistant stay.
+## Two ways to use it
 
 | Way | How |
 | --- | --- |
 | Window | Open Connectivity Drive from the application launcher |
-| Terminal | `connectivity-drive --help` lists the commands |
-| Browser | `connectivity-drive web` prints a link. [How the link works](connectivity.md#in-a-browser-or-on-your-own-server) |
 | AI assistant (MCP) | Let the assistant run `connectivity-drive mcp` |
 
-In the terminal and for an assistant, an item is written in one of three ways:
+An assistant writes an item in one of three ways:
 
 | Written as | Means |
 | --- | --- |
@@ -93,8 +86,6 @@ Everything is in `~/.local/share/connectivity/drive`, readable only by you:
 | --- | --- |
 | What search uses. Names are stored as Proton encrypted them | `index-….json` |
 | A number that marks this computer's unfinished uploads | `install-id` |
-| The key of the web page | `web-key` |
 | That you have been told once that copies are deleted | `told-of-closing` |
-| Files on their way to or from a browser. They are **not encrypted**. Copies older than a day are deleted when Drive starts | `received`, `packed` |
 
 Files that are open are in `/run/user/…/connectivity/drive-open`, which is in memory.

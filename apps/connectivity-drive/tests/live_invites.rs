@@ -1,5 +1,5 @@
 //! Inviting people from every side of the app, on the test account
-//! (`docs/testing.md`). It sends five emails to someone who agreed to get them.
+//! (`docs/testing.md`). It sends four emails to someone who agreed to get them.
 //! That person never has to answer, and nothing is done as them.
 
 #![allow(

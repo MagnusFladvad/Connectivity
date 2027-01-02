@@ -27,7 +27,7 @@ These send nothing to Proton. They need Chromium or Chrome for the pages, found 
 | Connectivity's window | It opens the other apps, with a made-up one |
 | A service from before an update | It is recognized by its deleted file |
 | The windows of Drive and Calendar | They open, on a screen nobody sees (`xvfb-run` and `xdotool`) |
-| Dragging files in | On the web page, with files and folders in folders: into the open folder, and where Drive has to ask |
+| Dragging files in | With files and folders in folders: into the open folder, and where Drive has to ask |
 | Moving files | `layout.rs`: dragging inside Drive, every shortcut, and one answer for several names. `transfers.rs` and `handed.rs`: an original goes only after all of it has arrived, and never if it was skipped, refused, stopped or changed meanwhile |
 | Opening a file | `apps/connectivity-drive/tests/opened.rs`, with stand-ins for the user's programs: the copy can only be read, and is deleted when the program closes, and the next time if Drive was stopped. It says so when no program can open the file. It needs `fusermount3` |
 | Links in a window | A click opens the page through the desktop: a real window on the same kind of screen, and a stand-in for `xdg-open` that notes the address |
@@ -62,7 +62,7 @@ cargo test --workspace -- --ignored --test-threads=1
 | The change feed of a file, one block of a large file, many small files | `crates/proton-drive/tests/live_offline.rs` |
 | A key dated after Proton's own time, which Proton refuses | `crates/proton-drive/tests/live_clock.rs` |
 | Taken names, changes from elsewhere, deleted items, broken-off uploads, unfinished drafts, wrong use | `crates/proton-drive/tests/live_refusals.rs` |
-| Drive's commands, MCP tools and pages, and the window's own version of the pages in a browser | `apps/connectivity-drive/tests/live*.rs` |
+| Drive's MCP tools, its pages in a browser, and the programs its window opens | `apps/connectivity-drive/tests/live*.rs` |
 | What the session for Calendar and the one for Mail may read | `crates/proton-testkit/tests/reach.rs` |
 | Events, every kind of repeat, changing one, later or all of them, changes from elsewhere, moving, files, calendars | `crates/proton-calendar/tests/live.rs` |
 | Inviting people, telling them about changes, answering invitations | `crates/proton-calendar/tests/live_people.rs` and `apps/connectivity-calendar/tests/live_people.rs`. They send emails: see below |
@@ -74,7 +74,7 @@ cargo test --workspace -- --ignored --test-threads=1
 
 `CONNECTIVITY_TEST_RECEIVER` is the address of someone who agreed to get test invitations by email. Without it, these tests send nothing and say so.
 
-1. With only the test account signed in, the tests above send five invitations from Drive.
+1. With only the test account signed in, the tests above send four invitations from Drive.
 2. Then sign in the receiver and let Drive use it, and run this alone. It sends two more:
 
    ```bash
