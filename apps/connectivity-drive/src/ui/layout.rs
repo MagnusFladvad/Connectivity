@@ -388,6 +388,11 @@ async fn files_are_dragged_into_a_folder() {
 
     take_drops(&page).await;
     let is_shown = "getComputedStyle(document.querySelector('.drop-here')).display === 'grid'";
+    // Files are dragged to a fixed spot. The end of the list is all files, so no
+    // folder can be there, however tall the rows are with this computer's fonts.
+    let to_the_end = "[...document.querySelectorAll('[data-key]')].at(-1).scrollIntoView(false)";
+    page.until("the files are shown", &format!("({to_the_end}, true)"))
+        .await;
     page.drag(&[&file]).await;
     page.until("it says where they go", is_shown).await;
     page.read("Drop to move to Documents").await;

@@ -143,9 +143,9 @@
   .near { display: inline; }
 }
 @container body (max-width: 46rem) {
-  .storage { grid-template-columns: auto minmax(0, 1fr) auto; }
-  .storage > progress { grid-area: 2 / 2 / auto / -1; }
-  .storage > p { grid-column: 2 / -1; }
+  /* The amounts go under the name, which else gets too narrow to read. */
+  .storage { grid-template-columns: auto minmax(0, 1fr); }
+  .storage > :nth-child(n + 3) { grid-column: 2; }
 }
 @container body (max-width: 46rem) {
   .of-rule { display: none; }
