@@ -8,18 +8,15 @@
 
 mod common;
 
-use std::sync::Arc;
-
 use common::{ask, does, event, listed, live, new_word, these, time};
-use connectivity_calendar::mcp::CalendarTools;
 use connectivity_calendar::written_calendar;
-use serde_json::json;
+use serde_json::{Value, json};
 
 #[tokio::test]
 #[ignore = "calls Proton, on the test account"]
 async fn an_assistant_works_with_events() {
     live(async |s| {
-        let tools = CalendarTools::new(Arc::clone(&s.hub));
+        let tools = s.tools();
         let accounts = does(&tools, "list_accounts", json!({})).await;
         assert_eq!(accounts[0]["address"], json!(s.account.email));
         let word = new_word();
@@ -92,7 +89,7 @@ async fn an_assistant_works_with_events() {
 #[ignore = "calls Proton, on the test account"]
 async fn an_assistant_works_with_calendars() {
     live(async |s| {
-        let tools = CalendarTools::new(Arc::clone(&s.hub));
+        let tools = s.tools();
         let id = json!(s.id());
         let change = json!({ "calendar": id, "about": "Changed", "shown": true });
         does(&tools, "change_calendar", change).await;
@@ -152,6 +149,144 @@ async fn an_assistant_works_with_calendars() {
 
         let listed = does(&tools, "list_holidays", json!({})).await;
         assert!(listed.as_array().expect("a list").len() > 20);
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "calls Proton, on the test account"]
+async fn an_assistant_changes_times_and_whole_days() {
+    live(async |s| {
+        let tools = s.tools();
+        let made = json!({ "calendar": s.name(), "title": "Choir", "start": "2027-03-10 18:00",
+            "end": "20:00", "where": "Storgata 1", "note": "Bring the notes",
+            "alerts": ["30m", "email:1d"] });
+        let made = does(&tools, "create_event", made).await;
+        assert_eq!(made["end"], "2027-03-10T20:00:00+01:00");
+        assert_eq!(made["alerts"], json!(["30m", "email:1d"]));
+        // What isn't given stays, and so does its length.
+        let change = json!({ "event": made["id"], "title": "Choir practice",
+            "start": "2027-03-11 19:00" });
+        let changed = does(&tools, "change_event", change).await;
+        assert_eq!(changed["title"], "Choir practice");
+        assert_eq!(changed["end"], "2027-03-11T21:00:00+01:00");
+        assert_eq!(changed["where"], "Storgata 1");
+        assert_eq!(changed["note"], "Bring the notes");
+
+        let trip = json!({ "calendar": s.id(), "title": "Trip", "start": "2027-03-20",
+            "end": "2027-03-22" });
+        let trip = does(&tools, "create_event", trip).await;
+        assert_eq!(trip["last_day"], "2027-03-22");
+        does(&tools, "delete_event", json!({ "event": changed["id"] })).await;
+        assert_eq!(s.march().await, these(&[("Trip", "03-20 00:00")]));
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "calls Proton, on the test account"]
+async fn an_assistant_changes_some_repeats() {
+    live(async |s| {
+        let tools = s.tools();
+        let made = json!({ "calendar": s.name(), "title": "Run", "start": "2027-03-01 07:00",
+            "repeat": "week", "on": "mon,thu", "times": 6 });
+        let made = does(&tools, "create_event", made).await;
+        let words = "Every week on Monday and Thursday, 6 times";
+        assert_eq!(made["repeats"], words);
+        let days = json!({ "first": "2027-03-01", "last": "2027-03-31" });
+        let answer = does(&tools, "list_events", days).await;
+        let all = answer["events"].as_array().expect("events").iter();
+        let runs: Vec<_> = all.filter(|one| one["title"] == "Run").collect();
+        assert_eq!(runs.len(), 6);
+        let change = json!({ "event": runs[1]["id"], "title": "Swim", "scope": "this" });
+        does(&tools, "change_event", change).await;
+        for (at, scope) in [(2, "this"), (4, "later")] {
+            let delete = json!({ "event": runs[at]["id"], "scope": scope });
+            does(&tools, "delete_event", delete).await;
+        }
+        let left = [
+            ("Run", "03-01 07:00"),
+            ("Swim", "03-04 07:00"),
+            ("Run", "03-11 07:00"),
+        ];
+        assert_eq!(s.march().await, these(&left));
+        let delete = json!({ "event": runs[0]["id"], "scope": "all" });
+        does(&tools, "delete_event", delete).await;
+        assert_eq!(s.march().await, []);
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "calls Proton, on the test account"]
+async fn an_assistant_renames_and_hides_a_calendar() {
+    live(async |s| {
+        let tools = s.tools();
+        let here = async || {
+            let answer = does(&tools, "list_calendars", json!({})).await;
+            let all = answer["calendars"].as_array().expect("calendars").clone();
+            let one = all.into_iter().find(|one| one["id"] == json!(s.id()));
+            one.expect("is there")
+        };
+        let before = here().await;
+        let second = format!("Connectivity test {}", new_word());
+        let change = json!({ "calendar": s.name(), "name": second, "color": "Reef",
+            "shown": false });
+        does(&tools, "change_calendar", change).await;
+        let after = here().await;
+        assert_eq!(after["name"], json!(second));
+        assert_eq!(after["shown"], json!(false));
+        assert_ne!(after["color"], before["color"]);
+    })
+    .await;
+}
+
+#[tokio::test]
+#[ignore = "calls Proton, on the test account"]
+async fn an_assistant_is_told_what_is_wrong() {
+    live(async |s| {
+        let tools = s.tools();
+        let wrong = s.write("wrong.ics", "no calendar");
+        let new = |more: Value| {
+            let mut all =
+                json!({ "calendar": s.name(), "title": "x", "start": "2027-03-10 18:00" });
+            let fields = all.as_object_mut().expect("an object");
+            fields.extend(more.as_object().expect("an object").clone());
+            ("create_event", all)
+        };
+        for ((tool, arguments), said) in [
+            (new(json!({ "start": "tomorrow" })), "tomorrow"),
+            (
+                new(json!({ "end": "17:00" })),
+                "The event ends before it starts.",
+            ),
+            (new(json!({ "alerts": ["soon"] })), "soon"),
+            (new(json!({ "zone": "Mars" })), "Mars"),
+            (new(json!({ "color": "Mud" })), "Mud"),
+            (
+                (
+                    "change_calendar",
+                    json!({ "calendar": "no such one", "name": "x" }),
+                ),
+                "no such one",
+            ),
+            (
+                ("add_holidays", json!({ "country": "Atlantis" })),
+                "Atlantis",
+            ),
+            (
+                (
+                    "import_events",
+                    json!({ "calendar": s.name(), "file": wrong }),
+                ),
+                "calendar file",
+            ),
+        ] {
+            let error = ask(&tools, tool, arguments.clone()).await;
+            let error = error.expect_err("is refused");
+            assert!(error.contains(said), "{arguments}: {error}");
+        }
+        assert_eq!(s.march().await, []);
     })
     .await;
 }

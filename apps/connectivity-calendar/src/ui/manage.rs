@@ -2,7 +2,6 @@
 
 use accounts_client::AccountInfo;
 use app_ui::parts::{Button, Choice, Folding, Icon, Line, Look, Section, Switch, TitleBar};
-use app_ui::use_platform;
 use calendar_data::Alert;
 use chrono::Weekday;
 use dioxus::prelude::*;
@@ -160,7 +159,6 @@ fn MoreCalendars(account: AccountInfo) -> Element {
 fn CalendarSettings(account: AccountInfo, calendar: Calendar, called: String) -> Element {
     let shared = Shared::use_it();
     let mut open = use_signal(|| false);
-    let platform = use_platform();
     let is_own = calendar.kind == Kind::Own;
     let ask = |question: fn(AccountInfo, Calendar) -> Question| {
         let (account, calendar) = (account.clone(), calendar.clone());
@@ -174,7 +172,7 @@ fn CalendarSettings(account: AccountInfo, calendar: Calendar, called: String) ->
             shared.act_and_say(move |hub| async move {
                 let service = hub.service(&account).await?;
                 let (text, unreadable) = service.export(&calendar.id, zone).await?;
-                send::save(platform, &calendar.name, &text, unreadable).await
+                send::save(&calendar.name, &text, unreadable)
             });
         }
     };
@@ -204,16 +202,10 @@ fn CalendarSettings(account: AccountInfo, calendar: Calendar, called: String) ->
         Some(Ok(Some(name))) => name.clone(),
         _ => calendar.color.clone(),
     };
-    let kind = words::kind(&calendar);
-    let about = if calendar.is_default {
-        format!("{kind}, for new events")
-    } else {
-        kind
-    };
     rsx! {
         Folding {
             name: calendar.name.clone(),
-            about,
+            about: words::about(&calendar),
             mark: rsx! { Swatch { color: calendar.color.clone() } },
             open: open(),
             ontoggle: move |()| open.set(!open()),

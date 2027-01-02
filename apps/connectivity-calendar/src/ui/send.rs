@@ -1,17 +1,15 @@
-//! What a window and a browser do differently with files, and copying.
+//! Files that go in and out, and copying.
 
-use app_ui::Platform;
 use dioxus::prelude::*;
 
-use super::Shared;
 use app_core::files;
 
+use super::Shared;
 use crate::{Problem, words};
 
 /// Copies a text. Says so once it worked.
 pub(super) fn copy(shared: Shared, text: &str, done: &'static str) {
-    // Browsers have the clipboard only over HTTPS; the second way works
-    // without.
+    // The page may be refused the clipboard; the second way works without.
     let script = format!(
         "const text = {};
         try {{ await navigator.clipboard.writeText(text); }} catch {{
@@ -31,44 +29,19 @@ pub(super) fn copy(shared: Shared, text: &str, done: &'static str) {
         if let Ok(serde_json::Value::Bool(true)) = document::eval(&script).await {
             shared.say(done);
         } else {
-            problem.set(Some("The browser did not allow copying.".to_owned()));
+            problem.set(Some("It can't be copied here.".to_owned()));
         }
     });
 }
 
-/// Gives the user a calendar's file: in their folder for downloads, or as a
-/// download of the browser. Says where it is.
-pub(super) async fn save(
-    platform: Platform,
-    calendar: &str,
-    text: &str,
-    unreadable: usize,
-) -> Result<String, Problem> {
+/// Saves a calendar's file in the user's folder for downloads. Says where it is.
+pub(super) fn save(calendar: &str, text: &str, unreadable: usize) -> Result<String, Problem> {
     let name = files::safe_name(calendar, "ics", "Calendar");
-    if platform == Platform::Desktop {
-        let folder = dirs::download_dir()
-            .or_else(dirs::home_dir)
-            .unwrap_or_else(|| ".".into());
-        let path = files::save_new(&folder, &name, text)?;
-        return Ok(words::exported(&path.display().to_string(), unreadable));
-    }
-    let script = format!(
-        "const file = new Blob([{}], {{ type: 'text/calendar' }});
-        const link = document.createElement('a');
-        link.href = URL.createObjectURL(file);
-        link.download = {};
-        document.body.append(link);
-        link.click();
-        link.remove();
-        setTimeout(() => URL.revokeObjectURL(link.href), 60000);
-        return true;",
-        serde_json::json!(text),
-        serde_json::json!(name)
-    );
-    match document::eval(&script).await {
-        Ok(_) => Ok(words::exported(&name, unreadable)),
-        Err(error) => Err(Problem::other(error.to_string())),
-    }
+    let folder = dirs::download_dir()
+        .or_else(dirs::home_dir)
+        .unwrap_or_else(|| ".".into());
+    let path = files::save_new(&folder, &name, text)?;
+    Ok(words::exported(&path.display().to_string(), unreadable))
 }
 
 /// The text of the file chosen in the input with this ID, or `None` without one.

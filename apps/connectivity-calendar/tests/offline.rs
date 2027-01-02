@@ -1,10 +1,18 @@
-//! What works without a service: the pages, the terminal and the tools when
+//! What works without a service: the window and the tools when
 //! there is no account, or when Proton can't be reached. The account is made
 //! up, and nothing here is sent anywhere.
 
+mod common;
+
+use std::process::Stdio;
+
 use accounts_client::{App, Failure, Way};
 use app_testkit::{Page, Scheme, Site};
+use common::WINDOW;
 use connectivity::TestService;
+use futures_util::future::join_all;
+use serde_json::{Value, json};
+use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 
 const OFFLINE: &str = "Can't reach Proton. Check your internet connection.";
@@ -35,37 +43,69 @@ impl Setup {
             .env("CONNECTIVITY_ACCOUNTS_SOCKET", self.service.socket())
             .env("XDG_DATA_HOME", self.folder.path())
             .env("TZ", "Europe/Oslo")
-            .stdin(std::process::Stdio::null());
+            .stdin(Stdio::null());
         program
     }
 
     async fn open(&self, scheme: Scheme) -> (Site, Page) {
-        let mut program = self.program();
-        let site = Site::start(program.args(["web", "--address", "127.0.0.1:0"])).await;
+        let mut window = WINDOW.command(self.folder.path());
+        window
+            .env("CONNECTIVITY_ACCOUNTS_SOCKET", self.service.socket())
+            .env("XDG_DATA_HOME", self.folder.path())
+            .env("TZ", "Europe/Oslo");
+        let site = Site::start(&mut window).await;
         let page = Page::open(site.link(), scheme).await;
         (site, page)
     }
 
-    async fn says(&self, arguments: &[&str]) -> (String, String) {
-        let output = self.program().args(arguments).output().await.expect("runs");
-        assert!(output.status.success(), "{arguments:?} failed");
-        let text = |bytes| String::from_utf8(bytes).expect("text");
-        (text(output.stdout), text(output.stderr))
+    /// What the program answers an assistant that asks all of this at once.
+    async fn asks(&self, calls: &[(&str, Value)]) -> Vec<Value> {
+        let mut program = self.program();
+        program.arg("mcp").stdin(Stdio::piped());
+        let mut program = program.stdout(Stdio::piped()).spawn().expect("starts");
+        let mut input = program.stdin.take().expect("is open");
+        for (id, (tool, arguments)) in calls.iter().enumerate() {
+            let line = json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call",
+                "params": { "name": tool, "arguments": arguments } });
+            let line = format!("{line}\n");
+            input.write_all(line.as_bytes()).await.expect("writes");
+        }
+        // The end of its input ends it.
+        drop(input);
+        let output = program.wait_with_output().await.expect("ends");
+        let output = String::from_utf8(output.stdout).expect("text");
+        let mut answers: Vec<Value> = output
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("one line for each"))
+            .collect();
+        assert_eq!(answers.len(), calls.len(), "{output}");
+        answers.sort_by_key(|answer| answer["id"].as_u64());
+        answers
     }
 
-    async fn fails(&self, arguments: &[&str]) -> String {
-        let output = self.program().args(arguments).output().await.expect("runs");
-        assert!(!output.status.success(), "{arguments:?} worked");
-        String::from_utf8(output.stderr).expect("text")
+    /// Why a tool doesn't work.
+    async fn refuses(&self, tool: &str, arguments: Value) -> String {
+        let answer = self.asks(&[(tool, arguments)]).await.remove(0);
+        assert_eq!(answer["result"]["isError"], true, "{tool} worked");
+        said(&answer).to_owned()
     }
+}
+
+/// The text of an answer.
+fn said(answer: &Value) -> &str {
+    answer["result"]["content"][0]["text"]
+        .as_str()
+        .expect("text")
+}
+
+fn new_event() -> Value {
+    json!({ "title": "x", "start": "2027-01-14" })
 }
 
 #[tokio::test]
 async fn without_an_account_it_says_where_to_add_one() {
     let setup = Setup::new(&[]).await;
-    let said = setup
-        .fails(&["new", "--title", "x", "--start", "2027-01-14"])
-        .await;
+    let said = setup.refuses("create_event", new_event()).await;
     assert!(said.starts_with("There is no account yet."), "{said}");
     let (_site, page) = setup.open(Scheme::Light).await;
     page.see("heading", "No accounts yet").await;
@@ -80,9 +120,7 @@ async fn an_account_signed_in_only_for_drive_says_what_it_needs() {
     page.read(&format!("drive@example.org (Proton): {needed}"))
         .await;
     page.check("an account without the sign-in").await;
-    let said = setup
-        .fails(&["new", "--title", "x", "--start", "2027-01-14"])
-        .await;
+    let said = setup.refuses("create_event", new_event()).await;
     assert!(said.contains(&needed), "{said}");
 }
 
@@ -165,7 +203,7 @@ async fn settings_are_kept() {
     let setup = Setup::new(&["one@example.org"]).await;
     let (site, page) = setup.open(Scheme::Light).await;
     page.click("button", "Settings").await;
-    page.see("heading", "In this app").await;
+    page.see("heading", "Only in this app").await;
     page.check("settings").await;
     page.set("combobox", "Opens in", "Week").await;
     page.set("combobox", "Week starts on", "Sunday").await;
@@ -254,18 +292,25 @@ async fn questions_work_with_the_keyboard() {
     page.focused("Go to date").await;
 
     page.click("button", "Settings").await;
-    page.click("button", "New calendar").await;
+    page.click("button", "New calendar in one@example.org (Proton)")
+        .await;
     page.see("dialog", "New calendar").await;
     page.focused("Name").await;
     page.check("a new calendar").await;
     page.press("Escape").await;
-    page.focused("New calendar").await;
-    page.click("button", "Subscribe from a link").await;
+    page.focused("New calendar in one@example.org (Proton)")
+        .await;
+    page.click(
+        "button",
+        "Subscribe from a link in one@example.org (Proton)",
+    )
+    .await;
     page.see("dialog", "Subscribe from a link").await;
     page.focused("Link").await;
     page.check("a link").await;
     page.click("button", "Cancel").await;
-    page.click("button", "Public holidays").await;
+    page.click("button", "Public holidays in one@example.org (Proton)")
+        .await;
     page.see("dialog", "Public holidays").await;
     page.read(OFFLINE).await;
     page.check("holidays").await;
@@ -273,105 +318,86 @@ async fn questions_work_with_the_keyboard() {
 }
 
 #[tokio::test]
-async fn the_terminal_goes_on_without_the_service() {
+async fn an_assistant_goes_on_without_the_service() {
     let setup = Setup::new(&["one@example.org"]).await;
-    let (accounts, _) = setup.says(&["accounts"]).await;
-    assert!(accounts.contains("one@example.org"));
-    let (accounts, _) = setup.says(&["accounts", "--json"]).await;
-    let accounts: serde_json::Value = serde_json::from_str(&accounts).expect("JSON");
-    assert_eq!(accounts[0]["address"], "one@example.org");
-    let one = &setup;
+    let day = json!({ "first": "2027-01-14", "last": "2027-01-14" });
+    let words = json!({ "words": "dinner" });
+    let personal = json!({ "calendar": "Personal" });
     // Each waits for the service before it gives up, so they wait together.
-    let mut waiting = Vec::new();
-    for command in [
-        &["calendars"][..],
-        &["agenda"],
-        &["agenda", "2027-01-14", "--days", "1"],
-        &["search", "dinner"],
-        &["invitations"],
-    ] {
-        waiting.push(async move {
-            let (_, said) = one.says(command).await;
-            assert_eq!(
-                said,
-                format!("one@example.org (Proton): {OFFLINE}\n"),
-                "{command:?}"
-            );
-        });
+    let found = [
+        ("list_calendars", json!({})),
+        ("list_events", day),
+        ("search_events", words),
+        ("list_invitations", json!({})),
+    ];
+    let found = found.map(|call| async { setup.asks(&[call]).await.remove(0) });
+    let refused = [
+        ("list_holidays", json!({})),
+        ("create_event", new_event()),
+        ("set_default_calendar", personal.clone()),
+        ("delete_calendar", personal),
+    ];
+    let refused = refused.map(|(tool, arguments)| setup.refuses(tool, arguments));
+    let (found, refused) = futures_util::join!(join_all(found), join_all(refused));
+    for answer in &found {
+        let found: Value = serde_json::from_str(said(answer)).expect("JSON");
+        assert_eq!(found["failed"][0]["name"], "one@example.org (Proton)");
     }
-    futures_util::future::join_all(waiting).await;
-    let (agenda, _) = setup.says(&["agenda", "--json"]).await;
-    let agenda: serde_json::Value = serde_json::from_str(&agenda).expect("JSON");
-    assert_eq!(agenda["zone"], "Europe/Oslo");
-    assert_eq!(agenda["failed"][0]["name"], "one@example.org (Proton)");
-
-    let mut waiting = Vec::new();
-    for command in [
-        &["holidays"][..],
-        &["new", "--title", "x", "--start", "2027-01-14"],
-        &["default", "Personal"],
-        &["rm-calendar", "Personal", "--yes"],
-    ] {
-        waiting.push(async move {
-            let said = one.fails(command).await;
-            assert!(said.contains("Can't reach Proton"), "{command:?}: {said}");
-        });
-    }
-    futures_util::future::join_all(waiting).await;
-    let said = setup.fails(&["show", "dinner"]).await;
-    assert_eq!(said, "Event: \"dinner\" is not like id:… from a listing.\n");
-    let said = setup.fails(&["agenda", "--account", "nobody"]).await;
-    assert_eq!(said, "There is no account nobody.\n");
-    let said = setup.fails(&["import", "/nowhere.ics"]).await;
-    assert!(said.contains("/nowhere.ics"), "{said}");
-    // What the command itself refuses.
-    for wrong in [
-        &["agenda", "tomorrow"][..],
-        &["agenda", "--days", "0"],
-        &["rm", "id:x", "--scope", "some"],
-        &["new", "--until", "2027-01-14", "--times", "3"],
-    ] {
-        assert!(setup.fails(wrong).await.starts_with("error: "), "{wrong:?}");
+    for why in refused {
+        assert!(why.contains("Can't reach Proton"), "{why}");
     }
 }
 
 #[tokio::test]
 async fn an_assistant_talks_to_the_program() {
-    use tokio::io::AsyncWriteExt;
     let setup = Setup::new(&["one@example.org"]).await;
-    let mut program = setup.program();
-    program.arg("mcp").stdin(std::process::Stdio::piped());
-    let mut program = program
-        .stdout(std::process::Stdio::piped())
-        .spawn()
-        .expect("starts");
-    let mut input = program.stdin.take().expect("is open");
-    for (tool, arguments) in [
-        ("list_accounts", "{}"),
-        ("list_events", r#"{"first":"2027-01-14"}"#),
+    let calls = [
+        (("list_accounts", json!({})), "one@example.org"),
         (
-            "list_events",
-            r#"{"first":"2027-01-14","last":"2027-01-13"}"#,
+            (
+                "list_events",
+                json!({ "first": "2027-01-14", "last": "2027-01-13" }),
+            ),
+            "last: must be from 0 to 400 days after first",
         ),
-        ("import_events", r#"{"calendar":"Personal","file":"a.ics"}"#),
-    ] {
-        let line = format!(
-            r#"{{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{{"name":"{tool}","arguments":{arguments}}}}}"#
-        );
-        input
-            .write_all(format!("{line}\n").as_bytes())
-            .await
-            .expect("writes");
+        (
+            ("list_events", json!({ "account": "nobody" })),
+            "There is no account nobody.",
+        ),
+        (("list_events", json!({ "first": "tomorrow" })), "tomorrow"),
+        (
+            (
+                "import_events",
+                json!({ "calendar": "Personal", "file": "a.ics" }),
+            ),
+            "file: must be a full path",
+        ),
+        (
+            (
+                "import_events",
+                json!({ "calendar": "Personal", "file": "/nowhere.ics" }),
+            ),
+            "/nowhere.ics",
+        ),
+        (
+            ("get_event", json!({ "event": "dinner" })),
+            "is not like id:",
+        ),
+    ];
+    let (asked, expected): (Vec<_>, Vec<_>) = calls.into_iter().unzip();
+    for (answer, part) in setup.asks(&asked).await.iter().zip(expected) {
+        assert!(said(answer).contains(part), "no {part} in {answer}");
     }
-    // The end of its input ends it.
-    drop(input);
-    let output = program.wait_with_output().await.expect("ends");
-    let output = String::from_utf8(output.stdout).expect("text");
-    let answers: Vec<&str> = output.lines().collect();
-    assert_eq!(answers.len(), 4, "one line for each: {output}");
-    assert!(output.contains("one@example.org") && output.contains("Can't reach Proton"));
-    assert!(output.contains("last: must be from 0 to 400 days after first"));
-    assert!(output.contains("file: must be a full path"));
+}
+
+/// There are no commands for users, and no way to reach the app by a browser.
+#[tokio::test]
+async fn the_program_knows_no_other_commands() {
+    let setup = Setup::new(&[]).await;
+    for command in ["web", "agenda", "--help"] {
+        let output = setup.program().arg(command).output().await.expect("runs");
+        assert_eq!(output.status.code(), Some(2), "{command}");
+    }
 }
 
 #[tokio::test]

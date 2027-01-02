@@ -75,6 +75,10 @@
 .editing { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: stretch; }
 .editing > .rest { border-left: 1px solid var(--line); }
 .fields { display: flex; flex-direction: column; gap: .8rem; padding: .8rem 1.2rem; max-width: 46rem; }
+.fields .line { grid-template-columns: minmax(min(8rem, 50%), 1fr) auto; padding-inline: 0; }
+.fields .line > .what > .hint { grid-area: 2 / 1 / auto / -1; }
+.fields .line > :is(.input, .switch, .value) { justify-self: end; }
+.fields .line > .value { text-align: end; }
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .7rem; }
 .person { display: flex; align-items: center; gap: .5rem; }
 .person > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }

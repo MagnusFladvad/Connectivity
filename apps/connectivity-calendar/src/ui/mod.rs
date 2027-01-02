@@ -27,11 +27,11 @@ use std::time::Duration;
 
 use account_guard::State;
 use accounts_client::{AccountId, AccountInfo};
+use app_ui::Program;
 use app_ui::parts::{Button, Check, Frame, Icon, Look, Search, SideAccount, SideEntry, letters};
 use app_ui::window::{
     AccountsHeading, Missing, NoAccounts, OpenConnectivity, Shows, WentWrong, Window, signal,
 };
-use app_ui::{Platform, Program, use_platform};
 use calendar_data::Tz;
 use chrono::{NaiveDate, NaiveDateTime, Timelike, Utc};
 use dioxus::prelude::*;
@@ -51,7 +51,7 @@ const COUNT_AFTER: Duration = Duration::from_secs(3);
 /// How often alerts are looked at.
 const TICK: Duration = Duration::from_secs(20);
 
-/// The app, for a window or a browser.
+/// The app.
 #[must_use]
 pub fn program(backend: Backend) -> Program {
     Program::new("Calendar", crate::APP_ID, Root).with(backend)
@@ -253,15 +253,9 @@ async fn follow_alerts(shared: Shared) {
 fn Root() -> Element {
     let mut shared = use_context_provider(Shared::new);
     let backend = use_context::<Backend>();
-    let platform = use_platform();
     shared.window.use_it(&backend);
     use_future(move || keys::follow(shared));
-    use_future(move || async move {
-        // A browser may be far from the computer that this runs on.
-        if platform == Platform::Desktop {
-            follow_alerts(shared).await;
-        }
-    });
+    use_future(move || follow_alerts(shared));
     let calendars = shared.use_loaded(move |hub| async move { hub.calendars(None).await });
     use_effect(move || {
         if let Some(Ok(found)) = &*calendars.read() {
