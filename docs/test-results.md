@@ -10,6 +10,17 @@ Proton showed no sign of a block or a limit in any of these runs.
 
 | Commit | What | Result |
 | --- | --- | --- |
+| `df658ce` | Drive: `a_link_is_made`, after the correction | 1 of 1, in 39 s |
+| `df658ce` | iCloud with the login in Brave, after Brave had been signed in again with "Keep me signed in": `web-login-probe icloud`, at the start and more than 4 hours later, after the computer had restarted | Session, calendar and Drive's top folder answer `200` both times. The calendar's answer was empty and the folder has no file, so events and downloads were not reached |
+| `39aea87` | OneDrive with the login in Brave, right after a sign-in there | **Refused:** the start page let us in, then `403` on the drive. The same call answered `200` from OneDrive's own page. The program did not yet print the error's code |
+| `df658ce` | OneDrive again, after the computer had restarted | **Could not run:** Brave no longer had the login |
+| `39aea87` | `proton-drive` `live_offline`: the change feed of a file, one block alone, many small files ([what Proton answered](apis/proton.md#the-change-feed)) | 4 of 4, in 2 min 31 s. The feed in several parts was not seen: 80 changes came at once |
+| `4c39a7f` | Drive: `live_window`, and `a_computer_is_listed_renamed_and_removed` of `proton-drive` | 1 of 1, 1 of 1. The corrected cleanup works |
+| `4c39a7f` | Drive: `live_pages` | **13 of 14.** `a_link_is_made` failed twice: a fault in the test. Since `63aace1`, `gone` waits until no question is open, and this test used it inside one. Corrected in `df658ce` |
+| `4c39a7f` | Drive's window on a screen that nobody sees, at 1200, 420 and 1200 pixels | The side menu reaches the bottom, every page scrolls to its end, and nothing runs out of its card. **Two faults:** the search field's hint is cut off when the side is 320 to 340 pixels wide, and the side gets 9 pixels wider when an account is selected |
+| `ed67a42` | iCloud, OneDrive and Google with the login in Brave: `tests/web-login-probe` | **Google: let in.** Calendar's and Drive's pages, and all calendars as a zip file ([Google](apis/google.md)). Drive's list is refused without the page's own key. **iCloud and OneDrive could not run:** Brave was signed out of both |
+| `4c39a7f` | Connectivity: `a_sign_in_waits_for_approval_and_can_be_given_up`, on the second test account | 1 of 1, in 12 s |
+| `4c39a7f` | Connectivity's window on a screen that nobody sees, at 1200, 420 and 1200 pixels, light and dark | The side menu reaches the bottom and its width can be dragged, every page scrolls to its end, and nothing runs out of its card. **Two faults:** the search field's hint is cut off at 420 pixels, and the side gets 20 pixels wider when an account is selected, because its name turns bold. Not tried: a real mouse |
 | `a8ba523` | Calendar: an alert in the real window, on the second test account, on a screen that nobody sees | Passed. The notice came once, 5 s after it was due, with the event's name and time. An event without an alert gave none. It went to a stand-in for the desktop, so how KDE shows it was not seen |
 | `63aace1` | Calendar: the published package (r28) as installed on a person's computer, without opening it | No files missing. The entry for the app menu is valid, and its program and icon are there |
 | `c31225e` | Drive's window after the correction, wide, 420 pixels and wide again | The side menu reaches the bottom on All files and Settings |
@@ -19,6 +30,8 @@ Proton showed no sign of a block or a limit in any of these runs.
 | `b4ad7ef` | Connectivity: `live`, on the second test account | **6 of 7.** `the_page_pauses_checks_and_resumes`: the test looked for the account under its old name at the side. Corrected after it. `a_sign_in_waits_for_approval_and_can_be_given_up` did not run |
 | `b4ad7ef` | Connectivity's window with Settings, on a screen that nobody sees | The look changes at once, and in an open Drive window when it is used next. Settings is at the far right at every width. **A fault:** after the window got narrower, text ran out of its card. WebKit keeps the old heights of a grid in a grid, so cards are no grids any more. Not tried: the order of accounts, which takes two |
 | `b4ad7ef` | Connectivity: the apps added to the Claude app and removed again, in a copy of the file that Claude app 20.12914.0 had written | Worked. Everything else in the file stayed the same, and after removing it was the same byte for byte. Started as written there, `connectivity` lists 6 tools and `connectivity-drive` 34. Not tried: the Claude app itself reading it |
+| `0c86b99` | Drive with an account that never opened Proton Drive, in the real window at 1200 and 420 pixels | All files says "Not set up yet". The account's page, Settings, Recent, Shared and Trash say that it has no drive yet. Recent and Shared add "Nothing here.", and Trash "The trash is empty." Not yet tried: whether opening Proton's page makes the drive. The side stops partway down a wide window there, which `c31225e` is meant to correct |
+| `63aace1` | `proton-drive`: `live`, `live_calls`, `live_clock`, `live_refusals` | **22 of 23.** `a_computer_is_listed_renamed_and_removed` failed while cleaning up: Proton answered 2501 (422, "Device not found") for the computer that the test had already removed. Most likely a fault in the test, in `proton-testkit/src/made.rs`. It passed when it ran again. Reading a computer's folder was not reached: the account has no computer |
 | `9579117` | Calendar: a calendar of one's own deleted in the window, with the password typed by a person | Worked. Only that calendar was gone, and the session had no `locked` afterwards. Not yet done for a followed calendar |
 | `9579117` | Calendar: `deleting_a_calendar_asks_for_the_password`, after `locked` was given back | 1 of 1. Without that, `locked` had lasted at least 20 minutes after the sign-in |
 | `a5874e3` | Drive, again what the two corrections touch: two of `live_pages`, three of `live`, and `files_of_every_size_come_back_the_same` of `proton-drive` | 6 of 6. A 60 MB upload was held at 40 percent, and went on evenly from there |
@@ -79,8 +92,11 @@ Drive's real window with made-up files, on 2027-01-01. A script moved the pointe
 | --- | --- | --- | --- | --- |
 | Dolphin 23.08, X11 | Moved | Copied | Moved | Moved, with Ctrl copied |
 | Dolphin 23.08, Wayland (KWin) | Moved | Copied if Ctrl was held before the pointer left Drive, else moved | Moved | Moved, with Ctrl copied |
+| Dolphin 25.12 of Plasma 6, Wayland (KWin 6.6), at `63aace1` | Moved | Copied if Ctrl was held before the pointer left Drive, else moved | Moved | Moved, with Ctrl copied |
 | Thunar, X11 | Moved | Copied | Moved | Not tried |
 | GNOME Files, X11 | **Copied:** it always does that from another disk | Copied | Moved | Not tried |
+
+With Dolphin 25.12 the folders and several files at once went too. One thing stood out: when a made-up file had fewer bytes than its size said, a paste in Dolphin stood still for at least 11 seconds, without an error. It has not been seen with a file whose size is right.
 
 On Wayland, no program is told of the keyboard while the pointer is over another program's window, and Dolphin doesn't tell which it was. So Drive says at the pointer when to hold Ctrl.
 
@@ -111,7 +127,6 @@ On Wayland, no program is told of the keyboard while the pointer is over another
 
 ## Not run yet
 
-- **Plasma 6's own Dolphin with Drive's window.** The one that was tried is from Plasma 5's time.
 - **Calendar:** removing a followed calendar in the page. It works in the terminal and for an assistant, and for one's own calendars in the page.
 - **Drive:** `a_declined_invitation_still_looks_open_to_the_sender`. It sends an email. It, `live_invites` and `receive` need somebody who agreed to get the emails.
 - `the_password_again_unlocks_for_a_while`. A person has done the same in Calendar's window.

@@ -227,7 +227,7 @@ impl Drive {
         account: &AccountKeys,
         client_uid: impl Into<String>,
     ) -> Result<Self, DriveError> {
-        let my_files = api.my_files().await?;
+        let my_files = api.my_files().await.map_err(DriveError::from_opening)?;
         let share = &my_files.share;
         let address = account
             .address(&share.address_id)

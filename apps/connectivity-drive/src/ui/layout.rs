@@ -311,6 +311,32 @@ async fn the_first_reading_of_every_name_tells_how_far_it_is() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn an_account_without_a_drive_says_how_to_get_one() {
+    let setup = start(Platform::Web).await;
+    let accounts = setup.ready.hub.accounts().await.expect("lists");
+    let unopened = Samples {
+        is_unopened: true,
+        ..Samples::default()
+    };
+    setup.ready.hub.put(&accounts[0].id, Arc::new(unopened));
+    let page = Page::open(&setup.link, Scheme::Light).await;
+    page.read("Not set up yet").await;
+    page.read("1.5 GB of 5.0 GB").await;
+    look(&page, "unopened-all").await;
+    let advice = "This account has no drive yet. Open it once in the browser to set it up.";
+    page.click("button", "Settings").await;
+    page.read(advice).await;
+    look(&page, "unopened-settings").await;
+    page.click("button", "All files").await;
+    let service = Service::ALL[0].name();
+    page.click("button", &format!("{ONE}, {service}")).await;
+    page.see("heading", "Can't show this").await;
+    page.read(advice).await;
+    page.see("link", "Open in browser").await;
+    look(&page, "unopened-folder").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_file_tells_whether_it_is_on_this_computer() {
     let setup = start(Platform::Desktop).await;
     let page = Page::open(&setup.link, Scheme::Light).await;

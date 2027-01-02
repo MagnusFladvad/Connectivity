@@ -46,7 +46,7 @@ A work or school account is not suitable for this. Its administrators can limit 
 
 ## What our own calls were allowed (Tested)
 
-Tested on 2027-01-01 with a personal account, reading only. "Rust" means a small test program of ours, signed out. "In the page" means our own request, sent from Microsoft's page in the signed-in browser. No Rust program has made a signed-in call yet.
+Tested on 2027-01-01 with a personal account, reading only. "Rust" means a small test program of ours, signed out. "In the page" means our own request, sent from Microsoft's page in the signed-in browser. No signed-in call from Rust has succeeded yet.
 
 | Service | How | Result |
 | --- | --- | --- |
@@ -66,6 +66,8 @@ Tested on 2027-01-01 with a personal account, reading only. "Rust" means a small
 **Outlook** needs more than the browser's cookies. Its page adds `authorization: MSAuth1.0 usertoken="..."` to its calls, a token that it gets for itself. Asking for such a token from our own code would most likely mean using Outlook's own client ID, which we do not do.
 
 Microsoft Entra has a preview where [a web address serves as the client ID](https://docs.azure.cn/en-us/entra/agent-id/client-id-metadata-documents), without registration (Read). It is described for organisations only, and personal accounts are not mentioned.
+
+On 2027-01-01 `tests/web-login-probe` made the first signed-in call from Rust, with the login in Brave. OneDrive's start page let it in and led to the account's address, and then `GET .../_api/v2.1/drive` there answered `403`, while the same call answered `200` from the page. What it lacks is not known. After the computer had restarted, Brave no longer had the login.
 
 Not tested: any change to an account, uploads, To Do, OneNote, IMAP, how long the OneDrive sign-in lasts, and the Outlook operations one by one.
 
